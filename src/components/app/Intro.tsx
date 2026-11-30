@@ -122,9 +122,7 @@ export function Intro({ onFinish }: { onFinish: (keepExample: boolean) => void }
           return
         if (
           event.target instanceof Element &&
-          event.target.closest(
-            'input, textarea, a, aside, [role="tablist"], [role="tabpanel"], .react-flow__controls',
-          )
+          event.target.closest('input, textarea, a, aside, [role="tablist"], [role="tabpanel"]')
         )
           return
         if (event.key === 'ArrowRight' && step < lastStep) {

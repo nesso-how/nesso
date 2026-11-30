@@ -18,6 +18,7 @@
     "lint": "oxlint",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
+    "check:architecture": "node scripts/check-architecture.ts",
     "analyze": "fallow",
     "entropy": "node scripts/entropy.ts",
     "test": "pnpm build:packages && tsc -p tsconfig.test.json && node --test \"**/*.test.ts\"",

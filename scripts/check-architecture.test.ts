@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import {
+  gitFindings,
+  manifestFindings,
+  sourceFindings,
+  type Finding,
+} from './check-architecture.ts'
+
+const rules = (findings: Finding[]) => findings.map(({ at, rule }) => `${at} ${rule}`)
+
+test('sourceFindings reports comments, JavaScript, React Flow selectors and compact imports', () => {
+  assert.deepEqual(
+    rules(
+      sourceFindings(
+        'electron/probe.ts',
+        "const glob = '/* text */' // note\nquery('.react-flow')\n",
+      ),
+    ),
+    [
+      'electron/probe.ts:2 Keep React Flow selectors in packages/concept-map.',
+      'electron/probe.ts:1 Keep code free of comments.',
+    ],
+  )
+  assert.deepEqual(rules(sourceFindings('scripts/tool.mjs', 'export {}\n')), [
+    'scripts/tool.mjs Write code in TypeScript.',
+  ])
+  assert.deepEqual(
+    rules(
+      sourceFindings(
+        'src/components/Probe.tsx',
+        "import { a } from '@/compact/a'\nexport * from '../compact/b.ts'\nimport('@/components/../compact/c')\n",
+      ),
+    ),
+    [1, 2, 3].map(
+      (line) => `src/components/Probe.tsx:${line} Only src/App.tsx loads src/compact, lazily.`,
+    ),
+  )
+  assert.deepEqual(
+    rules(
+      sourceFindings(
+        'src/App.tsx',
+        "import a from './compact/a'\nlazy(() => import('@/compact/b'))\n",
+      ),
+    ),
+    ['src/App.tsx:1 Only src/App.tsx loads src/compact, lazily.'],
+  )
+})
+
+test('manifestFindings checks schema dependencies and release order', () => {
+  const files: Record<string, object> = {
+    'packages/schema/package.json': {
+      dependencies: { zod: '*' },
+      peerDependencies: { react: '*' },
+    },
+    'scripts/release-packages.json': ['packages/example', 'packages/ui'],
+    'packages/example/package.json': { name: 'example', devDependencies: { '@nesso-how/ui': '*' } },
+    'packages/ui/package.json': { name: '@nesso-how/ui' },
+  }
+  assert.deepEqual(rules(manifestFindings((file) => JSON.stringify(files[file], null, 2))), [
+    'packages/schema/package.json:6 @nesso-how/schema depends at runtime only on zod and @nesso-how/errors.',
+    'scripts/release-packages.json:2 List published packages dependency-first.',
+  ])
+})
+
+test('gitFindings follows the PR title convention', () => {
+  const workflow = readFileSync(
+    new URL('../.github/workflows/pr-title.yml', import.meta.url),
+    'utf8',
+  )
+  const check = (branch: string, subject: string, includesMain: boolean) =>
+    gitFindings({ branch, commits: [{ hash: 'abc', subject }], includesMain }, workflow).map(
+      ({ rule }) => rule.split(' ')[0],
+    )
+  assert.deepEqual(check('ci/architecture-checks', 'feat(maps)!: add map groups', true), [])
+  assert.deepEqual(check('ci/architecture-checks', `feat: ${'a'.repeat(65)}🔍`, true), [])
+  assert.deepEqual(check('feature/Map_groups', 'Added map groups.', false), [
+    'Name',
+    'Write',
+    'Include',
+  ])
+})

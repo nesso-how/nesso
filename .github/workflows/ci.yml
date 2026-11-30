@@ -25,6 +25,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm format:check
+      - run: pnpm check:architecture
       - run: pnpm build
       - run: pnpm test
       - name: Package desktop app

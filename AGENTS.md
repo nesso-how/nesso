@@ -5,8 +5,7 @@ See [README.md](README.md) for the product overview and [docs/architecture.md](d
 ## Code
 
 - Leave changes uncommitted and unpushed unless the user explicitly requests a commit or push.
-- Before opening a PR, fetch `origin` and ensure the branch includes the latest `origin/main`; resolve or report blockers before proceeding.
-- Name branches `<type>/<name>` in lowercase kebab-case, and write commits and PR titles as Conventional Commits with the types in `.github/workflows/pr-title.yml`; squash merges turn PR titles into the `CHANGELOG.md` entries.
+- Before opening a PR, run `pnpm check:architecture --git` and resolve or report blockers before proceeding. Squash merges turn PR titles into the `CHANGELOG.md` entries.
 - Complete applicable sections of `.github/pull_request_template.md` for PRs and the matching `.github/ISSUE_TEMPLATE/` template for issues, when available.
 - Before implementing an issue, resolve its open decisions with the user and record them in the issue body. During implementation, stop and ask before choices that are costly to reverse or outside the agreed scope, such as persisted formats, compatibility, plugin API, dependencies, security, or user-visible behavior the issue leaves open, and record the answers; settle other choices with the simplest option consistent with the issue.
 - Enable auto-merge only on explicit request; watch the PR until merged or blocked, and report blockers.
@@ -17,11 +16,11 @@ See [README.md](README.md) for the product overview and [docs/architecture.md](d
 - Keep `docs/compatibility.md` to durable policy and the format index; describe version-specific changes, such as plugin API bumps, in the commit's `BREAKING CHANGE:` footer, which feeds `CHANGELOG.md`.
 - Prefer the smallest clear implementation. Reuse existing code; avoid unnecessary abstractions, duplication, and redundant tests without sacrificing readability, correctness, or essential coverage.
 - Keep tests proportional to the change: extend existing tests and fixtures first, and cover each behavior at the lowest reliable level. Reserve E2E for UI or platform integration that lower levels cannot exercise.
-- Keep AGENTS.md files minimal: durable development rules and architectural boundaries only. Do not duplicate inherited instructions, implementation details, functional specifications, or progress reports; keep supported behavior in types, validators, and tests.
-- Use English and TypeScript for code, tests, and scripts; JavaScript only when required by tooling. Keep data and documentation in native formats. No code comments.
-- Use `NessoError` from `@nesso-how/errors` for structured failures. Package-scoped errors extend it, retaining domain-specific identity and validation.
-- When adding or changing an external link in the app, review `electron/links.ts` and update its allowlist if the destination is not already covered. Keep external links restricted to trusted HTTPS destinations and open them in the system browser.
-- After code changes, run `pnpm format` (oxfmt; never Prettier) and `pnpm analyze --summary`. Inspect findings introduced by the branch with `pnpm analyze audit --base origin/main` and verify unused exports with `pnpm analyze dead-code --trace FILE:EXPORT` before deleting them. Do not run Fallow autofix or add suppressions to make a check pass.
+- Keep AGENTS.md files minimal: durable development rules and architectural boundaries only. Do not duplicate inherited instructions, implementation details, functional specifications, or progress reports; keep supported behavior in types, validators, and tests. Enforce rules that types, Fallow, oxlint, or `scripts/check-architecture.ts` can check exactly instead of stating them here.
+- Use English for code, tests, and scripts. Keep data and documentation in native formats.
+- Package-scoped errors extend `NessoError` from `@nesso-how/errors`, retaining domain-specific identity and validation.
+- When adding or changing an external link in the app, review the destination policies in `shared/link-policy.ts` and update them if the destination is not already covered. Keep external links restricted to trusted HTTPS destinations; Electron opens renderer links in the system browser through `electron/shell/links.ts`.
+- After code changes, run `pnpm format` (oxfmt; never Prettier), `pnpm check:architecture`, and `pnpm analyze --summary`. Inspect findings introduced by the branch with `pnpm analyze audit --base origin/main` and verify unused exports with `pnpm analyze dead-code --trace FILE:EXPORT` before deleting them. Do not run Fallow autofix or add suppressions to make a check pass.
 
 ## Self-improvement
 
@@ -30,14 +29,13 @@ See [README.md](README.md) for the product overview and [docs/architecture.md](d
 
 ## Release
 
-- Release the app, UI, plugin SDK, and official example together from clean `main` using `pnpm release`; see `pnpm release --help` for options and behavior. Keep published packages in `scripts/release-packages.json`, in dependency-first publication order.
+- Release the app, UI, plugin SDK, and official example together from clean `main` using `pnpm release`; see `pnpm release --help` for options and behavior. Keep published packages in `scripts/release-packages.json`.
 
 ## Architecture
 
 - Keep app, plugin SDK, plugin API, JSON-LD profile, persisted record, backup envelope, and private plugin data versions independent. Choose data migrations by format version, never app version; private plugin schemas remain plugin-owned.
 - Keep modules focused and interfaces small and cohesive. Depend on explicit contracts at architectural boundaries; introduce abstractions only for concrete needs.
 - Consolidate repeated app UI in `@nesso-how/ui`; keep app-specific state and domain logic in the host.
-- Plugins and trusted renderers use only injected APIs, never app internals or a concrete store. Keep instances independent; no module-global mutable store, except ephemeral UI state in preloaded built-in panels. React subscriptions use the injected instance with `useSyncExternalStore`.
+- Plugins and trusted renderers use only injected APIs. Keep instances independent; no module-global mutable store, except ephemeral UI state in preloaded built-in panels. React subscriptions use the injected instance with `useSyncExternalStore`.
 - Only the host materializes `mapGraph`; plugins never recompute it. Do not persist selection, plugin definitions, or `mapGraph`.
 - The host workspace owns editing policy, shortcuts, clipboard I/O, confirmations, and editing forms independently of the active renderer. Renderers own geometry and local gestures, subscribe to injected state, map gestures to store operations, and request host actions only for behavior outside the store.
-- Keep React Flow components, types, event mapping, and renderer-specific styles in trusted `packages/concept-map`; the host never imports React Flow. Keep trusted renderers outside the isolated plugin runtime.

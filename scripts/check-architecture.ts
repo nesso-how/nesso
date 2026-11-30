@@ -1,0 +1,244 @@
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+import { parseSync } from 'rolldown/utils'
+import { NessoError } from '@nesso-how/errors'
+
+const help = `usage: pnpm check:architecture [--git]
+
+Check the AGENTS.md rules that need no build: Fallow boundaries and policies,
+then sources and package manifests.
+
+--git       Also fetch origin and check the branch name, the commit subjects
+            since origin/main, and that the branch includes origin/main.
+--help, -h  Show this help.`
+
+export type Finding = { at: string; rule: string; fix: string }
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+const fallow = fileURLToPath(import.meta.resolve('fallow/bin/fallow'))
+const source = /\.[cm]?[jt]sx?$/
+const javascript = /\.(?:[cm]?js|jsx)$/
+const reactFlowScope =
+  /^(?:src|electron|shared|packages|plugins|site)\/.*\.(?:[cm]?[jt]sx?|css|html)$/
+const reactFlowSelector = /\.react-flow\b|react-flow__/
+const runtimeFields = ['dependencies', 'peerDependencies', 'optionalDependencies'] as const
+const dependencyFields = [...runtimeFields, 'devDependencies'] as const
+const schemaDependencies = new Set(['zod', '@nesso-how/errors'])
+
+const lineAt = (text: string, offset: number) => text.slice(0, offset).split('\n').length
+
+const inCompact = (file: string, specifier: string) => {
+  const target = specifier.startsWith('@/')
+    ? path.posix.normalize(`src/${specifier.slice(2)}`)
+    : specifier.startsWith('.')
+      ? path.posix.join(path.posix.dirname(file), specifier)
+      : undefined
+  return target === 'src/compact' || !!target?.startsWith('src/compact/')
+}
+
+export function sourceFindings(file: string, text: string): Finding[] {
+  const findings: Finding[] = []
+  if (javascript.test(file))
+    findings.push({
+      at: file,
+      rule: 'Write code in TypeScript.',
+      fix: 'Rename the file to .ts or .tsx. If a tool requires JavaScript, add an exception to scripts/check-architecture.ts and explain it in the PR.',
+    })
+  if (reactFlowScope.test(file) && !file.startsWith('packages/concept-map/'))
+    text.split('\n').forEach((line, index) => {
+      if (reactFlowSelector.test(line))
+        findings.push({
+          at: `${file}:${index + 1}`,
+          rule: 'Keep React Flow selectors in packages/concept-map.',
+          fix: 'Use a renderer-independent signal, such as an ARIA role or a host-owned element.',
+        })
+    })
+  if (!source.test(file)) return findings
+  const parsed = parseSync(file, text)
+  for (const comment of parsed.comments)
+    findings.push({
+      at: `${file}:${lineAt(text, comment.start)}`,
+      rule: 'Keep code free of comments.',
+      fix: 'Express the intent in names, types, or tests, and keep documentation in Markdown.',
+    })
+  if (file.startsWith('src/compact/')) return findings
+  const { staticImports, staticExports, dynamicImports } = parsed.module
+  const requests = [
+    ...staticImports.map(({ start, moduleRequest }) => ({ start, specifier: moduleRequest.value })),
+    ...staticExports.flatMap(({ entries }) =>
+      entries.flatMap(({ start, moduleRequest }) =>
+        moduleRequest ? [{ start, specifier: moduleRequest.value }] : [],
+      ),
+    ),
+    ...(file === 'src/App.tsx'
+      ? []
+      : dynamicImports.map(({ start, moduleRequest }) => ({
+          start,
+          specifier: text.slice(moduleRequest.start + 1, moduleRequest.end - 1),
+        }))),
+  ]
+  for (const { start, specifier } of requests)
+    if (inCompact(file, specifier))
+      findings.push({
+        at: `${file}:${lineAt(text, start)}`,
+        rule: 'Only src/App.tsx loads src/compact, lazily.',
+        fix: 'Move shared code out of src/compact, or load the module in src/App.tsx with a dynamic import().',
+      })
+  return findings
+}
+
+const manifestLine = (text: string, key: string) => {
+  const index = text.indexOf(JSON.stringify(key))
+  return index < 0 ? 1 : lineAt(text, index)
+}
+
+export function manifestFindings(read: (file: string) => string): Finding[] {
+  const findings: Finding[] = []
+  const schemaFile = 'packages/schema/package.json'
+  const schemaText = read(schemaFile)
+  const schema = JSON.parse(schemaText) as Record<string, Record<string, string> | undefined>
+  for (const field of runtimeFields)
+    for (const name of Object.keys(schema[field] ?? {}))
+      if (!schemaDependencies.has(name))
+        findings.push({
+          at: `${schemaFile}:${manifestLine(schemaText, name)}`,
+          rule: '@nesso-how/schema depends at runtime only on zod and @nesso-how/errors.',
+          fix: `Remove ${name} from ${field}, or move it to devDependencies if only tests or builds use it.`,
+        })
+  const listFile = 'scripts/release-packages.json'
+  const listText = read(listFile)
+  const directories = JSON.parse(listText) as string[]
+  const manifests = directories.map(
+    (directory) =>
+      JSON.parse(read(`${directory}/package.json`)) as {
+        name: string
+      } & Partial<Record<(typeof dependencyFields)[number], Record<string, string>>>,
+  )
+  manifests.forEach((manifest, index) => {
+    const dependencies = new Set(
+      dependencyFields.flatMap((field) => Object.keys(manifest[field] ?? {})),
+    )
+    manifests.forEach(({ name }, later) => {
+      if (later > index && dependencies.has(name))
+        findings.push({
+          at: `${listFile}:${manifestLine(listText, directories[index])}`,
+          rule: 'List published packages dependency-first.',
+          fix: `Move ${directories[later]} before ${directories[index]}, which depends on ${name}.`,
+        })
+    })
+  })
+  return findings
+}
+
+export function gitFindings(
+  {
+    branch,
+    commits,
+    includesMain,
+  }: { branch?: string; commits: { hash: string; subject: string }[]; includesMain: boolean },
+  workflow: string,
+): Finding[] {
+  const convention = /pattern='([^']+)'[\s\S]*?-gt (\d+)/.exec(workflow)
+  const types = convention && /^\^\(([a-z|]+)\)/.exec(convention[1])
+  if (!convention || !types)
+    throw new NessoError([
+      {
+        path: '.github/workflows/pr-title.yml',
+        message: 'Expected a title pattern with commit types and a length limit',
+      },
+    ])
+  const subject = new RegExp(convention[1])
+  const limit = Number(convention[2])
+  const branchName = new RegExp(`^(?:${types[1]})/[a-z0-9]+(?:-[a-z0-9]+)*$`)
+  const findings: Finding[] = []
+  const at = `branch ${branch ?? '(detached HEAD)'}`
+  if (!branch || !branchName.test(branch) || branch.length > 30)
+    findings.push({
+      at,
+      rule: 'Name branches <type>/<name> in lowercase kebab-case, at most 30 characters, with a type from .github/workflows/pr-title.yml.',
+      fix: 'Rename the branch with git branch -m, such as fix/map-selection.',
+    })
+  for (const commit of commits)
+    if (!subject.test(commit.subject) || [...commit.subject].length > limit)
+      findings.push({
+        at: `commit ${commit.hash} "${commit.subject}"`,
+        rule: `Write commit subjects as Conventional Commits of at most ${limit} characters, with a type from .github/workflows/pr-title.yml.`,
+        fix: "Reword it with git rebase -i origin/main, such as 'fix(maps): preserve selection after rename'.",
+      })
+  if (!includesMain)
+    findings.push({
+      at,
+      rule: 'Include the latest origin/main before opening a PR.',
+      fix: 'Rebase the branch onto origin/main or merge origin/main into it.',
+    })
+  return findings
+}
+
+function git(args: string[]) {
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' })
+  if (result.error || result.status === null || result.status > 1)
+    throw new NessoError([
+      { path: `git ${args.join(' ')}`, message: result.stderr || String(result.error) },
+    ])
+  return { ok: result.status === 0, output: result.stdout.trim() }
+}
+
+function main() {
+  const { values } = parseArgs({
+    options: { git: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+  })
+  if (values.help) {
+    console.log(help)
+    return
+  }
+  const read = (file: string) => readFileSync(path.join(root, file), 'utf8')
+  const architecture = spawnSync(process.execPath, [fallow, 'architecture', '--quiet'], {
+    cwd: root,
+    stdio: 'inherit',
+  })
+  if (architecture.error)
+    throw new NessoError([{ path: 'fallow architecture', message: architecture.error.message }])
+  const files = git(['ls-files', '-z', '--cached', '--others', '--exclude-standard'])
+    .output.split('\0')
+    .filter((file) => file && existsSync(path.join(root, file)))
+  const findings = [
+    ...files.flatMap((file) =>
+      source.test(file) || reactFlowScope.test(file) ? sourceFindings(file, read(file)) : [],
+    ),
+    ...manifestFindings(read),
+  ]
+  if (values.git) {
+    execFileSync('git', ['fetch', 'origin'], { cwd: root, stdio: 'inherit' })
+    const branch = git(['symbolic-ref', '--quiet', '--short', 'HEAD'])
+    const commits = git([
+      'log',
+      '--no-merges',
+      '--no-show-signature',
+      '--format=%h %s',
+      'origin/main..HEAD',
+    ])
+      .output.split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [hash] = line.split(' ', 1)
+        return { hash, subject: line.slice(hash.length + 1) }
+      })
+    findings.push(
+      ...gitFindings(
+        {
+          branch: branch.ok ? branch.output : undefined,
+          commits,
+          includesMain: git(['merge-base', '--is-ancestor', 'origin/main', 'HEAD']).ok,
+        },
+        read('.github/workflows/pr-title.yml'),
+      ),
+    )
+  }
+  for (const { at, rule, fix } of findings) console.error(`${at}: ${rule} ${fix}`)
+  if (architecture.status !== 0 || findings.length) process.exitCode = 1
+}
+
+if (import.meta.main) main()

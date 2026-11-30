@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { actionRunnerCsp, panelRunnerCsp } from '../shared/plugin-policy.ts'
 import { parseDefinition, parsePluginI18n, parsePluginManifest } from '@nesso-how/plugin/runtime'
 import { reactModules } from '../packages/plugin/src/module.ts'
+import { NessoError } from '@nesso-how/errors'
 
 const root = path.resolve(import.meta.dirname, '..')
 const script = (code: string) => `<script>${code.replace(/<\/script/gi, '<\\/script')}</script>`
@@ -67,7 +68,10 @@ try {
     const directory = path.join(root, 'plugins', name)
     const source = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'))
     const manifest = parsePluginManifest(source.nesso)
-    if (manifest.kind !== kind) throw new Error(`Expected a ${kind} package: ${name}`)
+    if (manifest.kind !== kind)
+      throw new NessoError([
+        { path: `plugins/${name}/package.json`, message: `Expected a ${kind} package` },
+      ])
     parsePluginI18n(source.i18n)
     const module = (await import(pathToFileURL(path.join(directory, 'src/index.ts')).href)) as {
       create: () => unknown
