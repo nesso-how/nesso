@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-beta.34 — 2026-11-30
+
+### Breaking Changes
+
+- **app:** Redesign the phone demo and concept inspector (#432)
+  preferences move to format v5, which drops the retired `inspector.connections`, `inspector.maps` and `inspector.nodes` section ids. Plugin `preferences.section` operations accept only `sidebar`, `sidebar.pinned-maps`, `sidebar.maps` and `inspector`.
+
 ## 1.0.0-beta.33 — 2026-11-28
 
 ### Fixes

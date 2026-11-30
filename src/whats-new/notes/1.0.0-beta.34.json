@@ -1,0 +1,14 @@
+{
+  "en": [
+    "Nesso has a refreshed look across the desktop app, with more rounded controls, updated typography, and a new app icon.",
+    "The redesigned **Details** panel shows which maps contain a concept. Follow its connections to explore related concepts, then go back the way you came."
+  ],
+  "it": [
+    "Nesso ha un nuovo look su desktop, con controlli più arrotondati, una tipografia rivista e una nuova icona dell’app.",
+    "Il nuovo pannello **Dettagli** mostra in quali mappe compare un concetto. Segui le connessioni per esplorare i concetti collegati e torna indietro lungo il percorso."
+  ],
+  "zh-CN": [
+    "Nesso 桌面应用换上了新外观：控件的边角更圆润，文字样式有所更新，应用图标也换新了。",
+    "新版**详情**面板会显示概念所在的导图。你可以沿着连接探索相关概念，再按原路返回。"
+  ]
+}
