@@ -167,7 +167,7 @@ export function createAiChat(
             effects.concepts.removed < confirmedRemovals ||
             approveRemovals(effects, controller.signal),
         )
-        if (commit.status === 'cancelled') return
+        if (commit.status !== 'applied') return
         const { effects } = commit
         const changed = run.historyAvailable || hasAiEffects(effects)
         outcome = changed && !run.historyAvailable ? 'applied' : 'complete'

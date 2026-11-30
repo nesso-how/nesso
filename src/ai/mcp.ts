@@ -90,24 +90,24 @@ export function connectMcpHost(
           ? await executeAiPluginTool(plugins, event.name, event.input, signal)
           : turn.execute(event.name, event.input)
       if (event.name === 'edit' || event.name === 'history') {
-        const approved =
-          event.name === 'edit'
-            ? await approve(value as AiToolResults['edit'], signal)
-            : await approveHistory((value as AiToolResults['history']).action, signal)
-        if (!approved || signal.aborted) result = { value: { status: 'cancelled' } }
+        const history = event.name === 'history' ? (value as AiToolResults['history']) : undefined
+        if (history && (!(await approveHistory(history.action, signal)) || signal.aborted))
+          result = { value: { status: 'cancelled' } }
         else {
-          const commit = await turn.commit()
-          const effects = value as AiToolResults['edit']
-          const changed =
-            event.name === 'history'
-              ? (value as AiToolResults['history']).available
-              : hasAiEffects(effects)
+          const commit = history
+            ? await turn.commit()
+            : await turn.commit((effects) => approve(effects, signal), { recheckEdit: true })
           result = {
-            value: {
-              ...commit,
-              status: commit.status === 'applied' && !changed ? 'unchanged' : commit.status,
-              ...(event.name === 'history' ? value : {}),
-            },
+            value:
+              commit.status === 'applied'
+                ? {
+                    ...commit,
+                    ...history,
+                    status: (history ? history.available : hasAiEffects(commit.effects))
+                      ? 'applied'
+                      : 'unchanged',
+                  }
+                : { status: commit.status },
           }
         }
       } else result = { value }

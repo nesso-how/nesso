@@ -25,6 +25,8 @@ Tool schemas validate input, and the host supplies execution. Assistants cannot 
 
 Chat applies all of a turn's writes together, and only after the response completes successfully. Over MCP, reads are immediate, while each `edit` or `history` call requires approval in the app and commits on its own. A plugin proposal is separate from document edits. It installs as soon as the user approves it and returns `installed`, `cancelled`, or `failed` with validation or load issues. MCP requests time out after 120 seconds, including the time spent waiting for approval.
 
+If the document context changes during MCP `edit` approval, Nesso verifies that the batch still produces the approved before-and-after changes in the same document. If it cannot, `edit` returns `{"status":"stale"}` and applies nothing. Read the relevant state again and call `edit` again immediately. A new call requires its own approval.
+
 ## API
 
 - `aiTools`: tool descriptions and Zod input schemas, with `AiToolResults` and `AiEffects` result types.
