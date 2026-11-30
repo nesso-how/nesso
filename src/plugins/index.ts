@@ -327,9 +327,12 @@ export async function initializeExternalPlugins(signal: AbortSignal) {
       const entry = packageEntry(plugin, { error: t('pluginIncompatible'), incompatible: true })
       recordLocalError(
         entry,
-        new Error(
-          `Targets plugin API ${plugin.apiVersion}; this app supports only API ${pluginApiVersion}`,
-        ),
+        new NessoError([
+          {
+            path: 'apiVersion',
+            message: `Targets plugin API ${plugin.apiVersion}; this app supports only API ${pluginApiVersion}`,
+          },
+        ]),
       )
       entries.push(entry)
     }

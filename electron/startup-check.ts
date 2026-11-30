@@ -34,7 +34,7 @@ export function connectStartupCheck(profile: string, update: boolean): void {
         window.addEventListener('unhandledrejection', (event) => reject(stage + ': ' + (event.reason?.stack ?? String(event.reason))))
         const timer = setInterval(() => {
           document.querySelector('.intro-skip')?.click()
-          if (!document.querySelector('#canvas .react-flow')) return
+          if (!document.querySelector('#canvas [role="application"]')) return
           clearInterval(timer)
           if (!window.nessoPersistence || !window.nessoPlugins || !window.nessoDataLocation || !window.nessoBackups || !window.nessoUpdater) {
             reject('Desktop preload bridges are missing')
