@@ -97,15 +97,17 @@ export function conceptHomes(maps: readonly WorkspaceMap[], conceptId: string) {
 }
 
 export function noteExcerpt(label: string, notes: string | undefined, query: string) {
-  const text = normalize(query)
-  if (!text || !notes || normalize(label).includes(text)) return undefined
+  const name = normalize(label)
+  const token = normalize(query)
+    .split(/\s+/)
+    .find((word) => word && !name.includes(word))
+  if (!token || !notes) return undefined
   const plain = notes
     .normalize('NFC')
     .replace(/[*_`#>[\]]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
   const folded = plain.replace(/[\s\S]/g, (char) => char.normalize('NFD')[0].toLowerCase()[0])
-  const token = text.split(/\s+/)[0]
   const index = folded.indexOf(token)
   if (index < 0) return undefined
   const start = Math.max(0, index - 24)

@@ -170,5 +170,6 @@ test('compact search adds the maps containing found concepts and excerpts matchi
     '…face before we practice recall at increasing intervals, every day and night.',
   )
   assert.equal(noteExcerpt('Memory', 'Practice recall.', 'mem'), undefined)
+  assert.equal(noteExcerpt('Memory', 'Practice recall.', 'memory recall'), 'Practice recall.')
   assert.equal(noteExcerpt('Coffee', 'Un Café al giorno.', 'cafe'), 'Un Café al giorno.')
 })
