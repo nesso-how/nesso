@@ -58,6 +58,10 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Run e2e tests
         run: node e2e/run.ts ${{ matrix.platform }}
+      - name: Check snap scenes
+        run: |
+          pnpm snap --no-build --platform ${{ matrix.platform }}
+          pnpm snap --no-build --platform ${{ matrix.platform }} --compact
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

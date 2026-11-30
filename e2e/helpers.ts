@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { ipcMain, type BrowserWindow } from 'electron'
-import { build } from 'vite'
 import { preparePluginPackage } from '@nesso-how/plugin/package'
 import example from '../packages/plugin/example/package.json' with { type: 'json' }
-import type { Platform } from './scenarios.ts'
+import type { Platform } from './shell.ts'
 import { themeTokens, type ActionState } from '@nesso-how/plugin/runtime'
 import { createBackup } from '../src/store/backup.ts'
 
@@ -35,7 +34,24 @@ export function connectFixtureStorage() {
       cleanupPending: false,
     },
   }))
+  ipcMain.handle('backup:automatic-state', () => ({
+    value: {
+      directory: 'test-profile/backups',
+      defaultDirectory: 'test-profile/backups',
+      failed: false,
+      configurationFailed: false,
+    },
+  }))
+  ipcMain.handle('mcp:state', () => ({
+    value: { url: 'http://127.0.0.1/mcp', token: '', running: false, changing: false },
+  }))
   return saved
+}
+
+export function listPlugins(packages: readonly unknown[] = []) {
+  ipcMain.handle('plugins:list', () => ({
+    value: { safeMode: false, packages, incompatible: [], issues: [] },
+  }))
 }
 
 export async function openFixtureWorkspace(
@@ -95,6 +111,7 @@ export async function waitFor<T>(
 }
 
 export async function listExamplePlugin() {
+  const { build } = await import('vite')
   const output = await build({
     configFile: new URL('../packages/plugin/example/vite.config.ts', import.meta.url).pathname,
     logLevel: 'silent',
@@ -108,14 +125,7 @@ export async function listExamplePlugin() {
     manifest: example,
     files: [{ path: example.nesso.entry, bytes: new TextEncoder().encode(chunk.code) }],
   })
-  ipcMain.handle('plugins:list', () => ({
-    value: {
-      safeMode: false,
-      packages: [{ ...prepared, enabled: true }],
-      incompatible: [],
-      issues: [],
-    },
-  }))
+  listPlugins([{ ...prepared, enabled: true }])
 }
 
 export async function chooseTab(evaluate: <T>(script: string) => Promise<T>, name: string) {
