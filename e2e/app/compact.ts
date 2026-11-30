@@ -21,14 +21,23 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
       return !!node && !!sheet && node.bottom<sheet.top && Math.abs((node.top+node.bottom)/2-(canvas.top+sheet.top)/2)<2;
     })()`)
 
+  const send = (method: string, params?: object, sessionId?: string) =>
+    window.webContents.debugger.sendCommand(method, params, sessionId)
+  const resize = async (width: number, height: number) => {
+    await send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+  }
+
   window.setContentSize(390, 844)
   await window.loadURL(url)
   await ready(`!!document.querySelector('.intro-explorer')`)
   window.webContents.debugger.attach('1.3')
-  await window.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', {
-    enabled: true,
-    maxTouchPoints: 5,
-  })
+  await resize(390, 844)
   await ready(`!!document.querySelector('.compact-intro-footer button')`)
   await ready(`!document.querySelector('.splash')`)
   assert.equal(
@@ -85,10 +94,10 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
   await ready(`document.querySelector('.compact-map-bar h1')?.textContent==='Energy'`)
   await centered()
 
-  window.setContentSize(1280, 900)
+  await resize(1280, 900)
   await ready(`!document.querySelector('.compact-toolbar')`)
   await click('[data-id="urn:nesso:example:coffee"]')
-  window.setContentSize(568, 320)
+  await resize(568, 320)
   await ready(
     `!!document.querySelector('.compact-toolbar') && !document.querySelector('.nesso-sheet')`,
   )
@@ -108,7 +117,7 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
   let frame = await openReview()
   const reviewReady = (script: string) => waitFor(() => frame.executeJavaScript(script), Boolean)
   await reviewReady(`!!document.querySelector('.review-reveal button')`)
-  window.setContentSize(1000, 900)
+  await resize(1000, 900)
   await ready(`!document.querySelector('.compact-toolbar')`)
   await reviewReady(
     `innerWidth<768 && getComputedStyle(document.querySelector('.review-reveal kbd')).display!=='none'`,
@@ -119,7 +128,7 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
     ),
     '14px',
   )
-  window.setContentSize(568, 320)
+  await resize(568, 320)
   await ready(
     `!document.querySelector('.compact-toolbar') && document.querySelector('.compact-panel-bar h1')?.textContent==='Review'`,
   )
@@ -132,14 +141,14 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
   const retained = frame
   frame = await openReview()
   assert.equal(frame, retained)
-  const { targetInfos } = await window.webContents.debugger.sendCommand('Target.getTargets')
+  const { targetInfos } = await send('Target.getTargets')
   const panel = targetInfos.find((target: { type: string }) => target.type === 'iframe')
   if (panel) {
-    const { sessionId } = await window.webContents.debugger.sendCommand('Target.attachToTarget', {
+    const { sessionId } = await send('Target.attachToTarget', {
       targetId: panel.targetId,
       flatten: true,
     })
-    await window.webContents.debugger.sendCommand(
+    await send(
       'Emulation.setTouchEmulationEnabled',
       { enabled: true, maxTouchPoints: 5 },
       sessionId,
