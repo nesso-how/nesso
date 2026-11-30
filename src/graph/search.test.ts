@@ -3,7 +3,14 @@ import test from 'node:test'
 import type { GraphSnapshot, WorkspaceMap } from '@nesso-how/core'
 import { createSeedDocument } from '../data/seed.ts'
 import { createNessoStore } from '../store/create.ts'
-import { addToActiveMap, openSearchResult, searchGraph, type SearchResult } from './search.ts'
+import {
+  addToActiveMap,
+  noteExcerpt,
+  openSearchResult,
+  searchGraph,
+  withContainingMaps,
+  type SearchResult,
+} from './search.ts'
 
 const graph: GraphSnapshot = {
   concepts: [
@@ -90,7 +97,6 @@ test('opening search results is atomic navigation, preserves document history an
     )!
   store.setMap('energy')
   store.applyOperations([
-    { kind: 'preferences.section', id: 'inspector', open: false },
     { kind: 'preferences.inspectorTab', value: 'chat' },
     { kind: 'map-group.setVisible', id: null, visible: false },
   ])
@@ -103,7 +109,6 @@ test('opening search results is atomic navigation, preserves document history an
   assert.equal(store.getState().workspace.activeMapId, 'energy')
   assert.deepEqual(store.getState().selected, [{ kind: 'concept', id: 'urn:nesso:example:energy' }])
   assert.equal(store.getState().preferences.inspectorTab, 'details')
-  assert.ok(!store.getState().preferences.collapsedSections?.includes('inspector'))
   openSearchResult(store, conceptResult('Sleep'))
   const after = store.getState()
   assert.equal(after.workspace.activeMapId, null)
@@ -144,4 +149,27 @@ test('adding a concept joins the active map and selects it', () => {
   addToActiveMap(store, null, sleep)
   assert.ok(members().includes(sleep))
   assert.deepEqual(store.getState().selected, [{ kind: 'concept', id: sleep }])
+})
+
+test('compact search adds the maps containing found concepts and excerpts matching notes', () => {
+  const results = searchGraph(graph, maps, 'recall', 'Graph')
+  assert.deepEqual(
+    withContainingMaps(results, maps).map(({ kind, id }) => [kind, id]),
+    [
+      ['concept', 'urn:test:memory'],
+      ['concept', 'urn:test:spacing'],
+      ['map', 'memory'],
+    ],
+  )
+  assert.equal(
+    noteExcerpt(
+      'Spaced repetition',
+      'Some **long** preface before we practice recall at increasing intervals, every day and night.',
+      'recall',
+    ),
+    '…face before we practice recall at increasing intervals, every day and night.',
+  )
+  assert.equal(noteExcerpt('Memory', 'Practice recall.', 'mem'), undefined)
+  assert.equal(noteExcerpt('Memory', 'Practice recall.', 'memory recall'), 'Practice recall.')
+  assert.equal(noteExcerpt('Coffee', 'Un Café al giorno.', 'cafe'), 'Un Café al giorno.')
 })

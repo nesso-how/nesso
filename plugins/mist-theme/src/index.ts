@@ -60,5 +60,5 @@ export const create = (): ThemeDefinition => ({
       'preset-lavender': '#393850',
     },
   },
-  metrics: { 'radius-control': 3, 'radius-object': 5, 'duration-state': 140 },
+  metrics: { 'radius-control': 7, 'radius-object': 9, 'duration-state': 140 },
 })

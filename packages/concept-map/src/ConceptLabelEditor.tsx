@@ -118,9 +118,7 @@ export function ConceptLabelEditor({
         finalFocus={false}
       >
         {suggesting && hint}
-        <p className="px-2.5 pt-1.5 pb-1 font-mono text-[10px] text-muted-foreground">
-          {t('reuseConcept')}
-        </p>
+        <p className="px-2.5 pt-1.5 pb-1 text-[11px] text-muted-foreground">{t('reuseConcept')}</p>
         <Combobox.List>
           {(concept: (typeof suggestions)[number]) => (
             <ComboboxItem key={concept.id} value={concept} className="truncate">

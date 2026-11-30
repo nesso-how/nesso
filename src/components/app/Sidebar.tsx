@@ -36,7 +36,7 @@ import { Sidebar } from './SidebarLayout'
 import { NewMapButton } from './NewMapButton'
 import { DeleteMapDialog } from './DeleteMapDialog'
 import { nessoStore, useNessoStore } from '@/store'
-import { hiddenConceptIds } from '@/store/operations'
+import { graphConceptCount } from '@/store/operations'
 import { maxMapNameLength } from '@/store/settings'
 import type { HostStore } from '@/store/types'
 import { useTranslation } from '@/i18n'
@@ -66,14 +66,7 @@ export function AppSidebar({
 }) {
   const t = useTranslation(store)
   const workspace = useNessoStore((state) => state.workspace, store)
-  const conceptCount = useNessoStore(
-    (state) =>
-      state.workspace.activeMapId === null
-        ? state.mapGraph.concepts.length
-        : state.graph.concepts.length -
-          hiddenConceptIds(state.graph, state.workspace.maps, state).size,
-    store,
-  )
+  const conceptCount = useNessoStore(graphConceptCount, store)
   const collapsed = useNessoStore((state) => state.preferences.collapsedSections, store)
   const pinnedOpen = !collapsed?.includes('sidebar.pinned-maps')
   const mapsOpen = !collapsed?.includes('sidebar.maps')
@@ -211,7 +204,7 @@ export function AppSidebar({
           aria-current={workspace.activeMapId === map.id ? 'page' : undefined}
         >
           <ListRowTitle>{map.name}</ListRowTitle>
-          {group && <ListRowDetail className="font-sans break-words">{group.name}</ListRowDetail>}
+          {group && <ListRowDetail className="break-words">{group.name}</ListRowDetail>}
         </ListRowButton>
         {actions(
           key,
@@ -315,8 +308,8 @@ export function AppSidebar({
           >
             <Search />
             {t('search')}
-            <Kbd className="ml-auto h-5 min-w-0 border-transparent px-1 text-[9px]">
-              {/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K
+            <Kbd className="ml-auto h-5 min-w-0 px-1 text-[10px]">
+              {/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}
             </Kbd>
           </Button>
         )}
@@ -333,13 +326,15 @@ export function AppSidebar({
           </Button>
         )}
         <div aria-hidden className="my-2 h-px bg-border" />
-        <ListRow className="has-[[aria-current]]:bg-pressed">
+        <ListRow className="min-h-9 has-[[aria-current]]:bg-pressed">
           <ListRowButton
+            className="flex items-center justify-between gap-2 self-stretch"
             onClick={() => navigate(null)}
             aria-current={workspace.activeMapId === null ? 'page' : undefined}
+            aria-label={`${t('completeGraph')} ${t('conceptCount', { count: conceptCount })}`}
           >
             <ListRowTitle>{t('completeGraph')}</ListRowTitle>
-            <ListRowDetail>{t('conceptCount', { count: conceptCount })}</ListRowDetail>
+            <ListRowDetail className="mt-0 shrink-0">{conceptCount}</ListRowDetail>
           </ListRowButton>
         </ListRow>
         <div

@@ -1,23 +1,12 @@
-import {
-  Button,
-  Combobox,
-  ComboboxItem,
-  ComboboxPopup,
-  IconButton,
-  Input,
-  ListRow,
-  ListRowButton,
-  ListRowDetail,
-  ListRowTitle,
-} from '@nesso-how/ui'
+import { Combobox, ComboboxItem, ComboboxPopup, IconButton, Input } from '@nesso-how/ui'
 import { Plus } from 'lucide-react'
+import { CanvasIcon } from './CanvasIcon'
 import type { WorkspaceMap } from '@nesso-how/core'
 import type { ConceptMapHandle } from '@nesso-how/concept-map'
 import { useRef, useState, type RefObject } from 'react'
 import { nessoStore, useNessoStore } from '@/store'
 import type { HostStore } from '@/store/types'
 import { maxMapNameLength } from '@/store/settings'
-import { InspectorSection } from './InspectorSection'
 import { useTranslation } from '@/i18n'
 import { mapSections } from './map-sections'
 
@@ -39,6 +28,7 @@ export function ConceptMaps({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const trigger = useRef<HTMLButtonElement>(null)
+  const row = useRef<HTMLDivElement>(null)
   const coverage = (map: WorkspaceMap) =>
     conceptIds.filter((id) => map.members.some((member) => member.id === id)).length
   const listed = workspace.maps.filter((map) => coverage(map) > 0)
@@ -72,50 +62,44 @@ export function ConceptMaps({
     ])
 
   return (
-    <InspectorSection
-      store={store}
-      id="inspector.maps"
-      title={t('maps')}
-      onOpenChange={(expanded) => {
-        if (!expanded) setOpen(false)
-      }}
-    >
-      {listed.length > 0 && (
-        <div className="mt-1.5 flex flex-col gap-0.5">
-          {listed.map((map) => {
-            const count = coverage(map)
-            return (
-              <ListRow key={map.id} className="min-h-0 has-[[aria-current]]:bg-accent">
-                <ListRowButton
-                  className="py-1.5"
-                  onClick={() => {
-                    store.setMap(map.id)
-                    focus()
-                  }}
-                  aria-current={map.id === workspace.activeMapId ? 'page' : undefined}
-                >
-                  <ListRowTitle>{map.name}</ListRowTitle>
-                  {conceptIds.length > 1 && (
-                    <ListRowDetail>
-                      {count}/{conceptIds.length}
-                    </ListRowDetail>
-                  )}
-                </ListRowButton>
-                {count < conceptIds.length && (
-                  <IconButton
-                    disabled={readonly}
-                    className="mr-1"
-                    aria-label={t('addSelectionToMap', { name: map.name })}
-                    onClick={() => addTo(map.id)}
-                  >
-                    <Plus />
-                  </IconButton>
-                )}
-              </ListRow>
-            )
-          })}
-        </div>
-      )}
+    <div ref={row} className="mt-1 flex flex-wrap gap-1.5">
+      {listed.map((map) => {
+        const count = coverage(map)
+        return (
+          <span
+            key={map.id}
+            className="inline-flex h-6 max-w-full items-center rounded-full bg-sidebar has-[[aria-current]]:bg-accent"
+          >
+            <button
+              type="button"
+              className="inline-flex h-full min-w-0 items-center gap-1 rounded-full px-2 text-xs hover:bg-accent aria-[current]:font-medium"
+              onClick={() => {
+                store.setMap(map.id)
+                focus()
+              }}
+              aria-current={map.id === workspace.activeMapId ? 'page' : undefined}
+            >
+              <CanvasIcon map className="size-3 shrink-0 text-muted-foreground" />
+              <span className="truncate">{map.name}</span>
+              {conceptIds.length > 1 && (
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  {count}/{conceptIds.length}
+                </span>
+              )}
+            </button>
+            {count < conceptIds.length && (
+              <IconButton
+                disabled={readonly}
+                className="-ml-1 size-6 rounded-full"
+                aria-label={t('addSelectionToMap', { name: map.name })}
+                onClick={() => addTo(map.id)}
+              >
+                <Plus />
+              </IconButton>
+            )}
+          </span>
+        )
+      })}
       <Combobox.Root<Option>
         disabled={readonly}
         items={options}
@@ -141,17 +125,18 @@ export function ConceptMaps({
         <Combobox.Trigger
           ref={trigger}
           aria-label={t('otherMaps')}
-          render={<Button variant="outline" className="mt-2 w-full justify-start bg-transparent" />}
+          render={
+            <button
+              type="button"
+              className="inline-flex h-6 items-center gap-1 rounded-full border border-dashed border-border px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+            />
+          }
         >
-          <Plus />
+          <Plus aria-hidden="true" className="size-3" />
           {t('otherMaps')}
-          {others.length > 0 && (
-            <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-              {others.length}
-            </span>
-          )}
+          {others.length > 0 && <span className="text-[11px] tabular-nums">{others.length}</span>}
         </Combobox.Trigger>
-        <ComboboxPopup aria-label={t('otherMaps')} finalFocus={trigger}>
+        <ComboboxPopup anchor={row} aria-label={t('otherMaps')} finalFocus={trigger}>
           <div className="p-1">
             <Combobox.Input
               aria-label={t('findMap')}
@@ -164,7 +149,7 @@ export function ConceptMaps({
             {(group: (typeof options)[number]) => (
               <Combobox.Group key={group.id} items={group.items}>
                 {group.label && (
-                  <Combobox.GroupLabel className="px-2.5 pt-2 pb-1 font-mono text-[11px] leading-4 break-words text-muted-foreground">
+                  <Combobox.GroupLabel className="px-2.5 pt-2 pb-1 text-xs leading-4 break-words text-muted-foreground">
                     {group.label}
                   </Combobox.GroupLabel>
                 )}
@@ -196,6 +181,6 @@ export function ConceptMaps({
           </Combobox.Empty>
         </ComboboxPopup>
       </Combobox.Root>
-    </InspectorSection>
+    </div>
   )
 }

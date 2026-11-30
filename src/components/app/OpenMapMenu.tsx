@@ -1,5 +1,6 @@
 import type { RefObject } from 'react'
-import { Layers, LayersPlus, Pin } from 'lucide-react'
+import { Pin, Workflow } from 'lucide-react'
+import { WorkflowPlus } from './workflow-plus'
 import { Menu, MenuItem, MenuPopup } from '@nesso-how/ui'
 import { useTranslation } from '@/i18n'
 import { useNessoStore } from '@/store'
@@ -47,7 +48,7 @@ export function OpenMapMenu({
         >
           {maps.length === 0 ? (
             <MenuItem onClick={onCreate}>
-              <LayersPlus aria-hidden="true" />
+              <WorkflowPlus aria-hidden="true" />
               {t('createMapWithConcept')}
             </MenuItem>
           ) : (
@@ -59,7 +60,7 @@ export function OpenMapMenu({
                   {workspace.pinnedMapIds.includes(map.id) ? (
                     <Pin aria-hidden="true" />
                   ) : (
-                    <Layers aria-hidden="true" />
+                    <Workflow aria-hidden="true" />
                   )}
                   {map.name}
                 </MenuItem>

@@ -86,6 +86,16 @@ export async function verifyIntro({ window, url, name }: CheckContext) {
   )
   await handle('Connect to Sleep')
   await ready(`document.activeElement?.id==='relation-label'`)
+  assert.deepEqual(
+    await evaluate(
+      `[...document.querySelectorAll('.intro-inspector dl dd')].filter(row=>row.checkVisibility()).map(row=>[
+        row.firstElementChild.textContent,
+        !!row.querySelector('svg.lucide-arrow-right'),
+        row.lastElementChild.textContent,
+      ])`,
+    ),
+    [['Coffee', true, 'Sleep']],
+  )
   for (const label of ['Invert direction', 'Delete']) {
     assert.equal(
       await evaluate(

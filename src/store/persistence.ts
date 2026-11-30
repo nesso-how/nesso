@@ -18,6 +18,7 @@ import {
   migrateDocument,
   migratePluginStorage,
   migratePreferences,
+  preferencesVersion,
 } from './migrations.ts'
 
 export type LoadedState = {
@@ -203,7 +204,7 @@ export const connectPersistence = (
                   workspace: state.workspace,
                 }
               : section === 'preferences'
-                ? { version: 4, preferences: state.preferences }
+                ? { version: preferencesVersion, preferences: state.preferences }
                 : section === 'conversation'
                   ? { version: 2, messages: state.conversation.messages }
                   : { version: 4, documentId: state.documentId, plugins: state.pluginStorage }

@@ -17,7 +17,7 @@ export function About({
   return (
     <div className="about">
       <h2 ref={titleRef} tabIndex={-1} className="outline-none">
-        <img src="/logo.svg" width="148" height="32" alt="Nesso" />
+        <img src="/logo.svg" width="85" height="20" alt="Nesso" />
       </h2>
       <p className="about-description">{t('aboutDescription')}</p>
       <div className="about-links">
@@ -72,7 +72,12 @@ export function About({
         </a>
         <div className="flex items-center gap-3">
           {whatsNew}
-          <a href={releasesUrl} target="_blank" rel="noopener noreferrer">
+          <a
+            href={releasesUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-mono text-[10px]"
+          >
             v{appPackage.version}
           </a>
         </div>

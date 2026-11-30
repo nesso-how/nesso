@@ -1,5 +1,5 @@
 import { useState, type Ref } from 'react'
-import { LayersPlus } from 'lucide-react'
+import { WorkflowPlus } from './workflow-plus'
 import { Button, Dialog, TextPromptDialog } from '@nesso-how/ui'
 import { mapPositions } from '@nesso-how/knowledge-graph/layout'
 import { newIri } from '@nesso-how/schema'
@@ -28,7 +28,7 @@ export function NewMapButton({
             <Button variant="ghost" className="w-full justify-start" aria-label={t('newMap')} />
           }
         >
-          <LayersPlus />
+          <WorkflowPlus />
           {t('newMap')}
         </Dialog.Trigger>
       }

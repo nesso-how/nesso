@@ -116,11 +116,11 @@ export function relationEdge(
         ? undefined
         : graph.relationTypes.get(relation.predicate)?.label,
     labelStyle: {
-      fontFamily: 'var(--font-mono)',
+      fontFamily: 'var(--font-sans)',
       fontSize: 11,
       fill: selected ? 'var(--foreground)' : 'var(--muted-foreground)',
+      fillOpacity: selected ? 1 : 0.9,
     },
-    labelBgStyle: { fill: 'var(--background)', fillOpacity: 0.94 },
     labelBgPadding: [6, 3],
     style: {
       stroke: selected ? 'var(--primary)' : 'var(--edge)',

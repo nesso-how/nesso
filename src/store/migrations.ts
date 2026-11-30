@@ -74,9 +74,15 @@ const preferencesV2 = z.strictObject({
   preferences: legacyPreferences.omit({ canvasTabOrder: true }),
 })
 const preferencesV3 = z.strictObject({ version: z.literal(3), preferences: legacyPreferences })
-const preferencesV4 = z.strictObject({ version: z.literal(4), preferences: preferencesSchema })
+const preferencesV4 = z.strictObject({ version: z.literal(4), preferences: legacyPreferences })
+const retiredSections = new Set(['inspector.nodes', 'inspector.connections', 'inspector.maps'])
+export const preferencesVersion = 5
+const preferencesV5 = z.strictObject({
+  version: z.literal(preferencesVersion),
+  preferences: preferencesSchema,
+})
 
-export function migratePreferences(value: unknown): z.infer<typeof preferencesV4> {
+export function migratePreferences(value: unknown): z.infer<typeof preferencesV5> {
   const { version } = parseSettings(versionSchema, value)
   switch (version) {
     case 1:
@@ -102,8 +108,22 @@ export function migratePreferences(value: unknown): z.infer<typeof preferencesV4
               },
       })
     }
-    case 4:
-      return parseSettings(preferencesV4, value)
+    case 4: {
+      const { preferences } = parseSettings(preferencesV4, value)
+      const { collapsedSections, ...rest } = preferences
+      return migratePreferences({
+        version: 5,
+        preferences:
+          collapsedSections === undefined
+            ? rest
+            : {
+                ...rest,
+                collapsedSections: collapsedSections.filter((id) => !retiredSections.has(id)),
+              },
+      })
+    }
+    case preferencesVersion:
+      return parseSettings(preferencesV5, value)
     default:
       return fail('version', 'Unsupported preferences version')
   }

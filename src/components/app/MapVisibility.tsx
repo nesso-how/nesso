@@ -30,7 +30,7 @@ function VisibilityRow({
   const shown = visible && !locked
   return (
     <div
-      className="group/row flex items-center justify-between gap-3 text-xs data-group:font-mono data-group:text-muted-foreground"
+      className="group/row flex items-center justify-between gap-3 text-xs data-group:text-muted-foreground"
       data-hidden={shown ? undefined : ''}
       data-group={group || undefined}
     >

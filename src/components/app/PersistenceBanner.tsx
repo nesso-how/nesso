@@ -25,6 +25,18 @@ const failureLabels = {
   conversation: 'persistenceFailureConversation',
   'plugin-storage': 'persistenceFailurePluginStorage',
 } as const
+const replaceActions = {
+  document: 'persistenceReplaceDocument',
+  preferences: 'persistenceReplacePreferences',
+  conversation: 'persistenceReplaceConversation',
+  'plugin-storage': 'persistenceReplacePluginStorage',
+} as const
+const retryActions = {
+  document: 'persistenceRetryDocument',
+  preferences: 'persistenceRetryPreferences',
+  conversation: 'persistenceRetryConversation',
+  'plugin-storage': 'persistenceRetryPluginStorage',
+} as const
 const replaceTitles = {
   document: 'persistenceReplaceTitleDocument',
   preferences: 'persistenceReplaceTitlePreferences',
@@ -123,7 +135,7 @@ export function PersistenceBanner({
                     else void recover(section)
                   }}
                 >
-                  {unreadable ? t('persistenceReplace') : t('persistenceRetry')}
+                  {t((unreadable ? replaceActions : retryActions)[section])}
                 </Button>
               )
             })}

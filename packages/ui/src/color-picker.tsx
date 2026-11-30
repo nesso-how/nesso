@@ -272,7 +272,7 @@ export function ColorPicker({
             )}
           </PopoverPopup>
         </Popover.Root>
-        <span className="min-w-0 flex-1 truncate font-mono text-[10px] leading-4 text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate text-[11px] leading-4 text-muted-foreground">
           {mixed
             ? labels.mixed
             : (selected?.label ?? (color ? value.toUpperCase() : labels.default))}

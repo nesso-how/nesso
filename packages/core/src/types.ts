@@ -137,14 +137,7 @@ export type PanelSizes = {
   readonly inspectorWidth: number
 }
 
-export type SectionId =
-  | 'sidebar'
-  | 'sidebar.pinned-maps'
-  | 'sidebar.maps'
-  | 'inspector'
-  | 'inspector.connections'
-  | 'inspector.maps'
-  | 'inspector.nodes'
+export type SectionId = 'sidebar' | 'sidebar.pinned-maps' | 'sidebar.maps' | 'inspector'
 
 export type Preferences = {
   readonly locale?: Locale

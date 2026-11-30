@@ -82,7 +82,7 @@ test('the site build emits complete localized pages with matching language links
       assert.ok(html.includes(`id="${section}"`))
       assert.ok(html.includes(`href="#${section}"`))
     }
-    const navigation = html.match(/<nav class="section-links mono"[^>]*>([\s\S]*?)<\/nav>/)
+    const navigation = html.match(/<nav class="section-links"[^>]*>([\s\S]*?)<\/nav>/)
     assert.ok(navigation)
     assert.deepEqual(
       [...navigation[1].matchAll(/href="#(\w+)"/g)].map((link) => link[1]),
@@ -97,7 +97,7 @@ test('the site build emits complete localized pages with matching language links
     assert.ok(html.includes(messages.createPlugin))
     assert.ok(html.includes(`data-copied="${messages.pluginPromptCopied}"`))
     assert.ok(html.includes(`data-copy-failed="${messages.pluginPromptCopyFailed}"`))
-    assert.ok(html.includes('<span class="mono" role="status" id="plugin-prompt-status">'))
+    assert.ok(html.includes('<span class="caption" role="status" id="plugin-prompt-status">'))
     assert.ok(html.includes(`<summary>${messages.pluginPromptShow}</summary>`))
     const prompt = html.match(/<textarea\b[^>]*readonly[^>]*>([\s\S]*?)<\/textarea>/)
     assert.ok(prompt)

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Button, useMediaQuery } from '@nesso-how/ui'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Button } from '@nesso-how/ui'
 import { resolveRelationTypeLabel } from '@nesso-how/core'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import {
@@ -17,7 +17,6 @@ import { AppSidebar } from './Sidebar'
 import { Inspector } from './Inspector'
 import { GraphWorkspace } from './GraphWorkspace'
 import { MapHeader } from './MapHeader'
-import { CompactIntro } from './CompactIntro'
 import { IntroDescription } from './IntroDescription'
 import notesPackage from '../../../plugins/notes/package.json'
 import reviewPackage from '../../../plugins/review/package.json'
@@ -46,9 +45,8 @@ const introTabs = [
   },
 ] as const
 
-export function Intro({ onFinish }: { onFinish: (keepExample: boolean) => void }) {
+function useExampleChoice() {
   const t = useTranslation()
-  const compact = useMediaQuery('(max-width: 767px)')
   const canDiscardExample = useNessoStore(canDiscardIntroExample)
   const [keepExample, setKeepExample] = useState(true)
   const exampleChoice = canDiscardExample && (
@@ -62,21 +60,11 @@ export function Intro({ onFinish }: { onFinish: (keepExample: boolean) => void }
       {t('introKeepExample')}
     </label>
   )
-  const finish = () => onFinish(keepExample)
-  return compact ? (
-    <CompactIntro onFinish={finish} exampleChoice={exampleChoice} />
-  ) : (
-    <DesktopIntro onFinish={finish} exampleChoice={exampleChoice} />
-  )
+  return { keepExample, exampleChoice }
 }
 
-function DesktopIntro({
-  onFinish,
-  exampleChoice,
-}: {
-  onFinish: () => void
-  exampleChoice: ReactNode
-}) {
+export function Intro({ onFinish }: { onFinish: (keepExample: boolean) => void }) {
+  const { keepExample, exampleChoice } = useExampleChoice()
   const t = useTranslation()
   const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale)
   const panels = useNessoStore((state) => state.preferences.panels)
@@ -198,7 +186,12 @@ function DesktopIntro({
               {step === lastStep && exampleChoice && <div className="mt-4">{exampleChoice}</div>}
               <nav className="intro-navigation" aria-label={t('introNavigation')}>
                 <span aria-label={t('introStep', progress)}>{t('introStepCount', progress)}</span>
-                <Button className="intro-skip" variant="ghost" size="sm" onClick={onFinish}>
+                <Button
+                  className="intro-skip"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onFinish(keepExample)}
+                >
                   {t('introSkip')}
                 </Button>
                 <Button
@@ -212,7 +205,7 @@ function DesktopIntro({
                 </Button>
                 <Button
                   size="sm"
-                  onClick={() => (step === lastStep ? onFinish() : setStep(step + 1))}
+                  onClick={() => (step === lastStep ? onFinish(keepExample) : setStep(step + 1))}
                 >
                   {t(step === lastStep ? 'introExplore' : 'introContinue')}
                   <ArrowRight aria-hidden="true" />

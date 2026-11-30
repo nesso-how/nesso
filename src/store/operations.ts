@@ -129,6 +129,11 @@ export const hiddenConceptIds = (
   return new Set(candidates.filter((id) => !visible.has(id)))
 }
 
+export const graphConceptCount = (state: HostState): number =>
+  state.workspace.activeMapId === null
+    ? state.mapGraph.concepts.length
+    : state.graph.concepts.length - hiddenConceptIds(state.graph, state.workspace.maps, state).size
+
 const visibleGraph = (
   graph: GraphSnapshot,
   workspace: WorkspaceState,

@@ -33,6 +33,8 @@ export type CanvasProps = {
   readonly readOnly?: boolean
   readonly preview?: boolean
   readonly bottomInset?: number
+  readonly controlsPosition?: 'bottom-left' | 'top-right'
+  readonly showZoomLevel?: boolean
   readonly conceptLabelMaxLength?: number
   readonly restoreViewport?: boolean
 }

@@ -35,8 +35,8 @@
   --hover: #1a202b0a;
   --pressed: #e6e8eb;
   --border: #dcdfe3;
-  --radius-control: 4px;
-  --radius-object: 6px;
+  --radius-control: 8px;
+  --radius-object: 10px;
   --duration-state: 140ms;
 }
 
@@ -104,16 +104,14 @@ h3 {
   font-weight: 500;
   letter-spacing: -0.01em;
 }
-.mono,
+.caption,
 .eyebrow {
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   font-weight: 400;
 }
 .eyebrow {
   color: var(--muted-foreground);
-  letter-spacing: 0.02em;
 }
 .container {
   width: 100%;
@@ -146,37 +144,15 @@ h3 {
   flex-shrink: 0;
 }
 .brand-mark {
-  width: 28px;
+  width: auto;
   height: 28px;
   display: block;
-  image-rendering: pixelated;
-}
-.wordmark {
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 17px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  line-height: 1;
-}
-.cursor {
-  display: inline-block;
-  width: 9px;
-  height: 2px;
-  margin-left: 4px;
-  background: var(--primary);
-  vertical-align: -2px;
-  animation: cursor-blink 1.06s steps(1) infinite;
-}
-@keyframes cursor-blink {
-  50% {
-    visibility: hidden;
-  }
 }
 .section-links {
   display: flex;
   align-items: center;
   gap: 24px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted-foreground);
 }
 .section-links a,
@@ -382,8 +358,8 @@ html:not([data-desktop]) .web-cta:hover {
   line-height: 1.65;
   color: var(--muted-foreground);
 }
-.section-copy > p.mono {
-  font-size: 11px;
+.section-copy > p.caption {
+  font-size: 12px;
 }
 .section-copy > .button {
   margin-top: 8px;
@@ -404,8 +380,8 @@ html:not([data-desktop]) .web-cta:hover {
   border-radius: var(--radius-control);
   background: var(--sidebar);
   color: var(--foreground);
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-size: 12px;
+  font-family: inherit;
+  font-size: 13px;
   line-height: 1.6;
   resize: vertical;
 }
@@ -435,9 +411,6 @@ html:not([data-desktop]) .web-cta:hover {
   font-size: 14px;
   line-height: 1.6;
   color: var(--muted-foreground);
-}
-.plugin-list .plugin-kind {
-  font-size: 10px;
 }
 .ai-grid {
   display: grid;
@@ -532,9 +505,9 @@ pre:focus-visible {
   line-height: 1.6;
   color: var(--muted-foreground);
 }
-.final-cta > p.mono {
+.final-cta > p.caption {
   max-width: none;
-  font-size: 11px;
+  font-size: 12px;
 }
 .final-cta .actions {
   justify-content: center;
@@ -561,11 +534,7 @@ pre:focus-visible {
   gap: 12px;
 }
 .footer-brand .brand-mark {
-  width: 22px;
   height: 22px;
-}
-.footer-brand .wordmark {
-  font-size: 13px;
 }
 .footer-links,
 .language-switcher {
@@ -662,16 +631,8 @@ pre:focus-visible {
 }
 
 @media (max-width: 380px) {
-  .header .wordmark {
-    font-size: 15px;
-  }
   .header .brand-mark {
-    width: 24px;
     height: 24px;
-  }
-  .header .cursor {
-    width: 6px;
-    margin-left: 2px;
   }
   .ai-grid {
     grid-template-columns: 1fr;

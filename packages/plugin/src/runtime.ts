@@ -160,15 +160,7 @@ const operation = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('preferences.section'),
-    id: z.enum([
-      'sidebar',
-      'sidebar.pinned-maps',
-      'sidebar.maps',
-      'inspector',
-      'inspector.connections',
-      'inspector.maps',
-      'inspector.nodes',
-    ]),
+    id: z.enum(['sidebar', 'sidebar.pinned-maps', 'sidebar.maps', 'inspector']),
     open: z.boolean(),
   }),
 ])
