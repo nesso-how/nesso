@@ -1,0 +1,131 @@
+import { createTranslator, type Locale } from '@nesso-how/i18n'
+import notesPackage from '../../plugins/notes/package.json' with { type: 'json' }
+import reviewPackage from '../../plugins/review/package.json' with { type: 'json' }
+import { messages as reviewMessages } from '../../plugins/review/src/i18n.ts'
+import { createSeedDocument } from '../../src/data/seed.ts'
+import en from '../../src/i18n/en.json' with { type: 'json' }
+import it from '../../src/i18n/it.json' with { type: 'json' }
+import zhCN from '../../src/i18n/zh-CN.json' with { type: 'json' }
+import type { HostOperation, HostState } from '../../src/store/types.ts'
+import type { PersistenceSection } from '../../shared/persistence.ts'
+import type { Platform } from '../shell.ts'
+import type { Step } from './steps.ts'
+
+export type Labels = ReturnType<typeof labels>
+export type Scene = {
+  readonly platforms?: readonly Platform[]
+  readonly fixture?: (state: HostState) => readonly HostOperation[]
+  readonly records?: Partial<Record<PersistenceSection, unknown>>
+  readonly examplePlugin?: true
+  readonly steps?: (labels: Labels, compact: boolean) => readonly Step[]
+  readonly compact?: false
+}
+
+const translate = createTranslator(en, { it, 'zh-CN': zhCN })
+
+export function labels(lang: Locale) {
+  const t = translate(lang)
+  const { graph, workspace } = createSeedDocument(lang)
+  const coffee = workspace.maps.find(({ id }) => id === 'coffee')!
+  const name = ({ i18n }: { i18n: { metadata: { name: Partial<Record<Locale, string>> } } }) =>
+    i18n.metadata.name[lang] ?? i18n.metadata.name.en!
+  const review = name(reviewPackage)
+  return {
+    coffeeMap: `${coffee.name} ${t('conceptCount', { count: coffee.members.length })}`,
+    graph: `${t('completeGraph')} ${t('conceptCount', { count: graph.concepts.length })}`,
+    coffee: graph.concepts.find(({ id }) => id === 'urn:nesso:example:coffee')!.label,
+    notes: name(notesPackage),
+    quiz: 'Concept Quiz',
+    review,
+    reviewTab: `${review}, ${t('actionBadgeCount', { count: coffee.members.length })}`,
+    start: reviewMessages[lang].start,
+    settings: t('settings'),
+  }
+}
+
+const click = (role: string, name: string): Step => ({ kind: 'click', role, name })
+const openCoffee = (labels: Labels, compact: boolean) =>
+  compact ? [click('button', labels.coffeeMap)] : []
+const openPanel = (panel: 'notes' | 'quiz') => (labels: Labels, compact: boolean) => [
+  ...openCoffee(labels, compact),
+  click(compact ? 'button' : 'tab', labels[panel]),
+]
+const seen: HostOperation = { kind: 'preferences.intro-seen' }
+const notes = `# Why coffee keeps me awake
+
+Caffeine blocks **adenosine**, the signal that builds *sleep pressure* during the day.
+
+- Half-life of about five hours
+- Effects vary with [genetics](https://en.wikipedia.org/wiki/CYP1A2)
+
+| Dose | Effect |
+| ---- | ------ |
+| 50 mg | Alert |
+| 400 mg | Upper daily limit |
+
+\`\`\`text
+cut-off = bedtime - 8 h
+\`\`\`
+`
+
+export const scenes: Record<string, Scene> = {
+  intro: {},
+  map: { fixture: () => [seen], steps: openCoffee },
+  graph: {
+    fixture: () => [seen, { kind: 'map.activate', id: null }],
+    steps: (labels, compact) => (compact ? [click('button', labels.graph)] : []),
+  },
+  'map-groups': {
+    fixture: () => [
+      seen,
+      { kind: 'map-group.create', id: 'urn:nesso:snap:study', name: 'Study' },
+      { kind: 'map-group.create', id: 'urn:nesso:snap:archive', name: 'Archive' },
+      { kind: 'map.group', id: 'energy', groupId: 'urn:nesso:snap:study' },
+      { kind: 'map.group', id: 'rest', groupId: 'urn:nesso:snap:archive' },
+      { kind: 'map-group.setOpen', id: 'urn:nesso:snap:archive', open: false },
+      { kind: 'map.pin', id: 'coffee', pinned: true },
+    ],
+  },
+  concept: {
+    fixture: () => [seen],
+    steps: (labels, compact) => [...openCoffee(labels, compact), click('group', labels.coffee)],
+  },
+  notes: {
+    fixture: ({ documentId, workspace }) => [
+      seen,
+      {
+        kind: 'plugin-storage.set',
+        pluginId: '@nesso-how/notes',
+        local: false,
+        documentId,
+        revision: 0,
+        record: {
+          key: 'notes',
+          scope: { kind: 'map', id: workspace.activeMapId! },
+          value: { version: 1, text: notes },
+        },
+      },
+    ],
+    steps: openPanel('notes'),
+  },
+  'plugin-panel': {
+    platforms: ['desktop'],
+    fixture: () => [seen],
+    examplePlugin: true,
+    steps: openPanel('quiz'),
+  },
+  review: {
+    fixture: () => [seen],
+    steps: (labels, compact) => [
+      ...openCoffee(labels, compact),
+      click(compact ? 'button' : 'tab', compact ? labels.review : labels.reviewTab),
+      click('button', labels.start),
+    ],
+  },
+  settings: {
+    fixture: () => [seen],
+    steps: (labels) => [click('button', labels.settings)],
+    compact: false,
+  },
+  'storage-error': { fixture: () => [seen], records: { 'plugin-storage': 'unreadable' } },
+}

@@ -1,6 +1,5 @@
 import type { CheckContext } from './helpers.ts'
-
-export type Platform = 'desktop' | 'static-web'
+import type { Platform } from './shell.ts'
 
 type Scenario = {
   platforms: readonly Platform[]

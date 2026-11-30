@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict'
-import { ipcMain } from 'electron'
 import { NessoError } from '@nesso-how/errors'
-import { openFixtureWorkspace, waitFor, type CheckContext } from '../helpers.ts'
+import { listPlugins, openFixtureWorkspace, waitFor, type CheckContext } from '../helpers.ts'
 
 export async function verifyMapGroups(context: CheckContext) {
   const { window } = context
-  ipcMain.handle('plugins:list', () => ({
-    value: { safeMode: false, packages: [], incompatible: [], issues: [] },
-  }))
+  listPlugins()
   window.setContentSize(1280, 900)
   const { evaluate } = await openFixtureWorkspace(context, false)
   window.webContents.debugger.attach()

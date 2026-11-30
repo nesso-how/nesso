@@ -2,15 +2,13 @@ import assert from 'node:assert/strict'
 import { ipcMain, nativeImage } from 'electron'
 import type { FileSaveOptions } from '@nesso-how/plugin/runtime'
 import { imageBounds } from '../../packages/concept-map/src/image-bounds.ts'
-import { openFixtureWorkspace, waitFor, type CheckContext } from '../helpers.ts'
+import { listPlugins, openFixtureWorkspace, waitFor, type CheckContext } from '../helpers.ts'
 
 export async function verifyImages(context: CheckContext) {
   context.window.setSize(1280, 900)
   const scale = 4
   let written: FileSaveOptions | undefined
-  ipcMain.handle('plugins:list', () => ({
-    value: { safeMode: false, packages: [], incompatible: [], issues: [] },
-  }))
+  listPlugins()
   ipcMain.handle('files:save', (_event, _id: string, options: FileSaveOptions) => {
     written = options
     return { saved: true }

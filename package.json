@@ -36,6 +36,7 @@
     "dist:win": "pnpm build && electron-builder --win nsis --x64 --publish never",
     "dist:linux": "pnpm build && electron-builder --linux AppImage deb --x64 --publish never",
     "perf": "pnpm build:packages && node --expose-gc scripts/perf.ts",
+    "snap": "node scripts/snap.ts",
     "release": "node scripts/release.ts"
   },
   "dependencies": {

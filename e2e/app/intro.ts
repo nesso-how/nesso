@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict'
-import { ipcMain } from 'electron'
-import { connectFixtureStorage, waitFor, type CheckContext } from '../helpers.ts'
+import { connectFixtureStorage, listPlugins, waitFor, type CheckContext } from '../helpers.ts'
 
 export async function verifyIntro({ window, url, name }: CheckContext) {
   const saved = connectFixtureStorage()
-  ipcMain.handle('plugins:list', () => ({
-    value: { safeMode: false, packages: [], incompatible: [], issues: [] },
-  }))
+  listPlugins()
   const evaluate = <T>(script: string) => window.webContents.executeJavaScript(script) as Promise<T>
   const ready = (script: string) => waitFor(() => evaluate<boolean>(script), Boolean)
   const next = () =>

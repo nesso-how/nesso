@@ -1,17 +1,15 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { app, ipcMain, Menu } from 'electron'
+import { app, Menu } from 'electron'
 import { createTrustedRequest } from '../../electron/ipc.ts'
 import { connectMenu } from '../../electron/shell/menu.ts'
 import { recordReleaseLaunch } from '../../electron/shell/release-launch.ts'
-import { openFixtureWorkspace, waitFor, type CheckContext } from '../helpers.ts'
+import { listPlugins, openFixtureWorkspace, waitFor, type CheckContext } from '../helpers.ts'
 
 export async function verifyWhatsNew({ window, url }: CheckContext) {
   await recordReleaseLaunch(app.getPath('userData'), '1.0.0-beta.24')
   connectMenu(createTrustedRequest(url), false)
-  ipcMain.handle('plugins:list', () => ({
-    value: { safeMode: false, packages: [], incompatible: [], issues: [] },
-  }))
+  listPlugins()
   window.setContentSize(1100, 800)
   const { evaluate } = await openFixtureWorkspace({ window, url })
   const button = (label: string, scope = 'document') =>
