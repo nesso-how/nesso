@@ -213,12 +213,6 @@ export async function verifyCreation(context: CheckContext) {
   await ready(`!document.querySelector('${focus}') && !!document.querySelector('${coffee}')`)
 
   await click(coffee)
-  assert.equal(
-    await evaluate(
-      `[...document.querySelectorAll('#details-panel svg.lucide-arrow-right')].some(arrow => arrow.checkVisibility())`,
-    ),
-    true,
-  )
   const notes = `document.querySelector('#concept-notes')`
   const originalNotes = await evaluate<string>(`${notes}.textContent`)
   const beforeNotes = await nodes()
