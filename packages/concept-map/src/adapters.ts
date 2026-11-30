@@ -2,9 +2,11 @@ import { resolveRelationTypeLabel, type Selection, type VocabDefinition } from '
 import { defaultLocale, type Locale } from '@nesso-how/i18n'
 import { relationKey } from '@nesso-how/schema'
 import { MarkerType, Position } from '@xyflow/react'
-import type { ConceptNode, PresentedGraph, RelationEdge } from './types'
+import type { BundleSegment, ConceptNode, PresentedGraph, RelationEdge } from './types.ts'
 import { reconnectableEndpoints, selectedRelations } from './reconnection.ts'
 import type { RelationGroup } from './groups.ts'
+import type { RelationBundle } from './bundles.ts'
+import { oppositeSide } from './relation-curve.ts'
 
 type ConceptView = PresentedGraph['concepts'][number]
 type RelationView = PresentedGraph['relations'][number]
@@ -86,6 +88,26 @@ export function conceptNode(
   }
 }
 
+const relationAppearance = (selected: boolean) => ({
+  selected,
+  labelStyle: {
+    fontFamily: 'var(--font-sans)',
+    fontSize: 11,
+    fill: selected ? 'var(--foreground)' : 'var(--muted-foreground)',
+    fillOpacity: selected ? 1 : 0.9,
+  },
+  style: {
+    stroke: selected ? 'var(--primary)' : 'var(--edge)',
+    strokeWidth: selected ? 1.5 : 1.2,
+  },
+  markerEnd: {
+    type: MarkerType.ArrowClosed,
+    width: 14,
+    height: 14,
+    color: selected ? 'var(--primary)' : 'var(--edge)',
+  },
+})
+
 export function relationEdge(
   relation: RelationView,
   selected: boolean,
@@ -115,42 +137,33 @@ export function relationEdge(
       relation.predicate === defaultTypeId
         ? undefined
         : graph.relationTypes.get(relation.predicate)?.label,
-    labelStyle: {
-      fontFamily: 'var(--font-sans)',
-      fontSize: 11,
-      fill: selected ? 'var(--foreground)' : 'var(--muted-foreground)',
-      fillOpacity: selected ? 1 : 0.9,
-    },
+    ...relationAppearance(selected),
     labelBgPadding: [6, 3],
-    style: {
-      stroke: selected ? 'var(--primary)' : 'var(--edge)',
-      strokeWidth: selected ? 1.5 : 1.2,
-    },
     interactionWidth: 18,
-    selected,
     reconnectable: selected && reconnectable,
-    markerEnd: {
-      type: MarkerType.ArrowClosed,
-      width: 14,
-      height: 14,
-      color: selected ? 'var(--primary)' : 'var(--edge)',
-    },
   }
 }
 
 const endpointGap = 14
 const cornerInset = 12
 
+const horizontalSide = (side: Position) => side === Position.Left || side === Position.Right
+
+const centerAlongSide = (box: ConceptBounds, side: Position) =>
+  horizontalSide(side) ? box.position.y + box.height / 2 : box.position.x + box.width / 2
+
 function spreadEndpoints(
   edges: readonly RelationEdge[],
   boxes: ReadonlyMap<string, ConceptBounds>,
 ): RelationEdge[] {
-  type Endpoint = { index: number; end: 'source' | 'target'; key: number }
+  type Endpoint = { id: string; end: 'source' | 'target'; key: number }
   const sides = new Map<string, { length: number; endpoints: Endpoint[] }>()
-  edges.forEach((edge, index) => {
+  for (const edge of edges) {
+    const bundle = edge.data?.bundle
     for (const end of ['source', 'target'] as const) {
+      if (bundle && (edge.id === bundle.id) !== (end === bundle.anchorEnd)) continue
       const side = edge[`${end}Handle`] as Position
-      const horizontal = side === Position.Top || side === Position.Bottom
+      const horizontal = !horizontalSide(side)
       const box = boxes.get(edge[end])!
       const other = boxes.get(end === 'source' ? edge.target : edge.source)!
       const key =
@@ -158,19 +171,17 @@ function spreadEndpoints(
           ? horizontal
             ? Infinity
             : -Infinity
-          : horizontal
-            ? other.position.x + other.width / 2
-            : other.position.y + other.height / 2
+          : centerAlongSide(other, side)
       const id = `${side}:${edge[end]}`
       const group = sides.get(id) ?? {
         length: horizontal ? box.width : box.height,
         endpoints: [],
       }
-      group.endpoints.push({ index, end, key })
+      group.endpoints.push({ id: edge.id, end, key })
       sides.set(id, group)
     }
-  })
-  const offsets = edges.map(() => ({ sourceOffset: 0, targetOffset: 0 }))
+  }
+  const offsets = new Map(edges.map(({ id }) => [id, { sourceOffset: 0, targetOffset: 0 }]))
   for (const { length, endpoints } of sides.values()) {
     if (endpoints.length < 2) continue
     const step = Math.min(
@@ -178,20 +189,36 @@ function spreadEndpoints(
       Math.max(0, length - 2 * cornerInset) / (endpoints.length - 1),
     )
     endpoints
-      .sort((a, b) => a.key - b.key || edges[a.index].id.localeCompare(edges[b.index].id))
-      .forEach(({ index, end }, order) => {
-        offsets[index][`${end}Offset`] = (order - (endpoints.length - 1) / 2) * step
+      .sort((a, b) => a.key - b.key || a.id.localeCompare(b.id))
+      .forEach(({ id, end }, order) => {
+        offsets.get(id)![`${end}Offset`] = (order - (endpoints.length - 1) / 2) * step
       })
   }
-  return edges.map((edge, index) => {
-    const { sourceOffset, targetOffset } = offsets[index]
+  return edges.map((edge) => {
+    const offset = offsets.get(edge.id)!
+    const bundle = edge.data?.bundle
+    if (bundle && edge.id !== bundle.id) {
+      const anchor = `${bundle.anchorEnd}Offset` as const
+      offset[anchor] = offsets.get(bundle.id)![anchor]
+    }
+    const { sourceOffset, targetOffset } = offset
     return sourceOffset || targetOffset
       ? { ...edge, data: { ...edge.data, sourceOffset, targetOffset } }
       : edge
   })
 }
 
+const sameBundleSegment = (previous?: BundleSegment, segment?: BundleSegment) =>
+  previous === segment ||
+  (previous &&
+    segment &&
+    previous.id === segment.id &&
+    previous.length === segment.length &&
+    previous.fan === segment.fan)
+
 const sameEdge = (previous: RelationEdge, edge: RelationEdge) =>
+  previous.source === edge.source &&
+  previous.target === edge.target &&
   previous.sourceHandle === edge.sourceHandle &&
   previous.targetHandle === edge.targetHandle &&
   previous.data?.sourceOffset === edge.data?.sourceOffset &&
@@ -200,10 +227,65 @@ const sameEdge = (previous: RelationEdge, edge: RelationEdge) =>
   previous.data?.targetReferenceOffset === edge.data?.targetReferenceOffset &&
   previous.data?.bend === edge.data?.bend &&
   previous.data?.editable === edge.data?.editable &&
+  sameBundleSegment(previous.data?.bundle, edge.data?.bundle) &&
   previous.label === edge.label &&
   previous.ariaLabel === edge.ariaLabel &&
   previous.selected === edge.selected &&
   previous.reconnectable === edge.reconnectable
+
+function addBundleEdges(
+  edges: RelationEdge[],
+  bundles: readonly RelationBundle[],
+  boxes: ReadonlyMap<string, ConceptBounds>,
+) {
+  if (!bundles.length) return
+  const edgeIndices = new Map(edges.map(({ id }, index) => [id, index]))
+  for (const { id, anchorEnd, side, length, members } of bundles) {
+    const memberEnd = anchorEnd === 'source' ? 'target' : 'source'
+    const indices = members.map((id) => edgeIndices.get(id) ?? -1)
+    if (indices.includes(-1)) continue
+    indices.sort(
+      (a, b) =>
+        centerAlongSide(boxes.get(edges[a][memberEnd])!, side) -
+        centerAlongSide(boxes.get(edges[b][memberEnd])!, side),
+    )
+    const middle = edges[indices[Math.floor(indices.length / 2)]]
+    const bundle = { id, anchorEnd, length }
+    const appearance = relationAppearance(indices.every((index) => edges[index].selected))
+    edges.push({
+      ...middle,
+      ...appearance,
+      id,
+      [`${anchorEnd}Handle`]: side,
+      markerEnd: anchorEnd === 'target' ? appearance.markerEnd : undefined,
+      data: {
+        relations: indices.flatMap((index) => edges[index].data?.relations ?? edges[index].id),
+        bundle,
+      },
+      reconnectable: false,
+      selectable: false,
+      ariaLabel: indices.map((index) => edges[index].ariaLabel).join('; '),
+      className: 'relation-bundle-shared',
+    })
+    const fanStep = Math.min(40, 120 / (indices.length - 1))
+    indices.forEach((index, order) => {
+      const edge = edges[index]
+      edges[index] = {
+        ...edge,
+        [`${anchorEnd}Handle`]: side,
+        [`${memberEnd}Handle`]: oppositeSide[side],
+        label: undefined,
+        markerEnd: anchorEnd === 'source' ? edge.markerEnd : undefined,
+        reconnectable:
+          edge.reconnectable === true || edge.reconnectable === memberEnd ? memberEnd : false,
+        data: {
+          relations: edge.data?.relations,
+          bundle: { ...bundle, fan: (order - (indices.length - 1) / 2) * fanStep },
+        },
+      }
+    })
+  }
+}
 
 export function createGraphElements() {
   let previousNodes = new Map<string, ConceptNode>()
@@ -220,6 +302,7 @@ export function createGraphElements() {
     editing,
     interactive = false,
     groups = [],
+    bundles = [],
     preview = new Set(),
     onGroupSelect,
   }: {
@@ -231,6 +314,7 @@ export function createGraphElements() {
     interactive?: boolean
     label: (relation: RelationView) => string
     groups?: readonly RelationGroup[]
+    bundles?: readonly RelationBundle[]
     preview?: ReadonlySet<string>
     onGroupSelect?: ConceptNode['data']['onGroupSelect']
     editing?: {
@@ -370,6 +454,7 @@ export function createGraphElements() {
           .join('; '),
       })
     }
+    addBundleEdges(edges, bundles, boxes)
     const automatic = spreadEndpoints(
       edges.map((edge) => {
         if (!edge.data?.bend) return edge

@@ -55,6 +55,10 @@
   outline: none;
 }
 
+.react-flow__edge.relation-bundle-shared {
+  cursor: pointer;
+}
+
 .relation-bend-handle {
   cursor: grab;
   pointer-events: all;

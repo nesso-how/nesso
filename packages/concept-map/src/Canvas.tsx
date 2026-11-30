@@ -56,7 +56,6 @@ import { ConceptNodeView } from './ConceptNodeView'
 import { GroupNodeView } from './GroupNodeView'
 import { RelationEdgeView } from './RelationEdgeView'
 import { arrange, inViewport, type LayoutBounds } from './layout'
-import { groupRelations } from './groups'
 import { ConnectionPreview } from './ConnectionPreview'
 import { GraphContextMenu } from './GraphContextMenu'
 import {
@@ -74,6 +73,7 @@ import { useTranslation } from './i18n'
 import { reconnectOperations, selectedRelations, type Reconnection } from './reconnection'
 import { canConnect } from './connection'
 import { reuseConceptOperations } from './creation'
+import { compactRelations, noCompaction } from './presentation'
 
 const nodeTypes: NodeTypes = {
   concept: ConceptNodeView,
@@ -149,7 +149,7 @@ export function Canvas({
   const visibleCount = graph.concepts.length
   const { store, commands, connection } = useCanvasContext()
   const write = store.applyOperations
-  const flow = useStoreApi()
+  const flow = useStoreApi<ConceptNode, RelationEdge>()
   const [locked, setLocked] = useState(false)
   const interactive = !readOnly && !locked
   const LockIcon = interactive ? LockOpen : Lock
@@ -231,9 +231,12 @@ export function Canvas({
   )
 
   const singleSelection = selected.length === 1
-  const groups = useMemo(
-    () => (grouping && measured ? groupRelations({ ...displayed, sizes }) : []),
-    [grouping, measured, displayed, sizes],
+  const { groups, bundles } = useMemo(
+    () =>
+      grouping && measured
+        ? compactRelations({ graph: displayed, index: indexed, sizes, defaultTypeId })
+        : noCompaction,
+    [grouping, measured, displayed, indexed, sizes, defaultTypeId],
   )
   useLayoutEffect(() => {
     if (dragged || (grouping && !measured)) return
@@ -246,8 +249,9 @@ export function Canvas({
         ).length
         return count === 0 || count === group.relations.length
       }),
+      bundles,
     })
-  }, [groups, dragged, onPresentation, graph, map, grouping, measured, selected])
+  }, [groups, bundles, dragged, onPresentation, graph, map, grouping, measured, selected])
   const groupDrag = useRef<{
     pointerId: number
     members: readonly string[]
@@ -368,6 +372,7 @@ export function Canvas({
   const elements = adapt({
     interactive,
     groups,
+    bundles,
     preview: new Set(
       dragged
         ? groups
@@ -402,7 +407,7 @@ export function Canvas({
     if (!reconnectDrag) return elements.edges
     const ids = new Set(reconnectDrag.relations.map(relationKey))
     return elements.edges.map((edge) =>
-      ids.has(edge.id) || edge.data?.relations?.some((id) => ids.has(id))
+      ids.has(edge.id) || edge.data?.relations?.every((id) => ids.has(id))
         ? { ...edge, className: 'graph-reconnecting-edge' }
         : edge,
     )
@@ -647,6 +652,21 @@ export function Canvas({
           handleContextMenu(event, undefined, 'relation')
         } else handleContextMenu(event, { kind: 'relation', id: edge.id })
       },
+      onEdgeClick:
+        !readOnly || hasOverlay
+          ? (_event: ReactMouseEvent, edge: RelationEdge) => {
+              if (edge.data?.bundle?.id !== edge.id) return
+              const { addSelectedEdges, unselectNodesAndEdges, multiSelectionActive, edges } =
+                flow.getState()
+              const branches = edges.filter(
+                ({ id, data }) => id !== edge.id && data?.bundle?.id === edge.id,
+              )
+              flow.setState({ nodesSelectionActive: false })
+              if (multiSelectionActive && edge.selected)
+                unselectNodesAndEdges({ nodes: [], edges: branches })
+              else addSelectedEdges(branches.map(({ id }) => id))
+            }
+          : undefined,
       onReconnect: interactive
         ? (_edge: RelationEdge, connection: { source: string; target: string }) => {
             const reconnect = reconnecting.current
@@ -672,7 +692,17 @@ export function Canvas({
         setReconnectDrag(null)
       },
     }),
-    [handleContextMenu, interactive, write, store, selection, selectGroup],
+    [
+      handleContextMenu,
+      interactive,
+      write,
+      store,
+      selection,
+      selectGroup,
+      readOnly,
+      hasOverlay,
+      flow,
+    ],
   )
 
   const handlePaneDoubleClick = (event: ReactMouseEvent) => {
@@ -976,13 +1006,12 @@ export function Canvas({
           onObjectChanges(
             'relation',
             changes.flatMap((change) => {
-              const group =
-                'id' in change
-                  ? groups.find((group) => `#group:${group.key}` === change.id)
-                  : undefined
-              return group && change.type === 'select'
-                ? group.relations.map((id) => ({ ...change, id }))
-                : [change]
+              if (change.type !== 'select') return []
+              const data = flow.getState().edgeLookup.get(change.id)?.data
+              if (!data?.relations) return [change]
+              return data.bundle?.id === change.id
+                ? []
+                : data.relations.map((id) => ({ ...change, id }))
             }),
           )
         }

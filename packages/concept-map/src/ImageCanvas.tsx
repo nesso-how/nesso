@@ -10,10 +10,9 @@ import { defaultLocale } from '@nesso-how/i18n'
 import { ConceptNodeView } from './ConceptNodeView'
 import { GroupNodeView } from './GroupNodeView'
 import { RelationEdgeView } from './RelationEdgeView'
-import { groupRelations } from './groups'
 import { conceptNode, conceptNodeMinSize, createGraphElements, indexGraph } from './adapters'
 import { StoreContext, type ConceptMapContext } from './store'
-import type { ConceptMapPresentation } from './presentation'
+import { compactRelations, noCompaction, type ConceptMapPresentation } from './presentation'
 import { presentedGraph } from './types'
 import { ConceptMapImageError } from './image-bounds'
 
@@ -52,15 +51,11 @@ function ImageFlow({ store, ready, presentation }: ImageProps) {
     ({ id }) => id === state.preferences.activeVocabId,
   )?.defaultTypeId
   const adapt = useMemo(() => createGraphElements(), [])
-  const groups = !(state.preferences.relationGroups ?? true)
-    ? []
+  const { groups, bundles } = !(state.preferences.relationGroups ?? true)
+    ? noCompaction
     : presentation?.graph === graph && presentation.mapId === state.workspace.activeMapId
-      ? presentation.groups
-      : groupRelations({
-          concepts: graph.concepts,
-          relations: graph.relations,
-          sizes,
-        })
+      ? presentation
+      : compactRelations({ graph, index: initial.indexed, sizes, defaultTypeId })
   const elements = adapt({
     graph,
     indexed: initial.indexed,
@@ -68,6 +63,7 @@ function ImageFlow({ store, ready, presentation }: ImageProps) {
     sizes,
     defaultTypeId,
     groups,
+    bundles,
     label: () => '',
   })
   useEffect(() => {
