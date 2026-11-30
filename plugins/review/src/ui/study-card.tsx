@@ -34,7 +34,7 @@ export function StudyCard({
   const card = useRef<HTMLDivElement>(null)
   const compact = useMediaQuery('(pointer: coarse) and (max-width: 767px)')
   const { revealed, index, ids } = session
-  useSwipeRating(card, revealed && ready, onRate)
+  useSwipeRating(card, compact && revealed && ready, onRate)
   return (
     <div className={`review-deck${index + 1 < ids.length ? ' has-next' : ''}`}>
       <PluginContent
