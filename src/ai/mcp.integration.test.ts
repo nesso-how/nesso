@@ -213,6 +213,20 @@ test('MCP reads are immediate; edits and shared history require consent and reje
     { source: 'urn:one', predicate: 'urn:links', target: 'urn:linked' },
   ])
   assert.equal(f.host.store.getState().conversation, before.conversation)
+  const staleUndo = f.emit({
+    type: 'tool',
+    id: 'stale-undo',
+    name: 'history',
+    input: { action: 'undo' },
+  })
+  f.host.store.setSelection([])
+  const afterSelection = f.host.store.getState()
+  f.decide(true)
+  await staleUndo
+  assert.deepEqual(f.replies.get('stale-undo'), {
+    issues: [{ path: 'ai.stale', message: 'Document or context changed; start a new turn' }],
+  })
+  assert.equal(f.host.store.getState(), afterSelection)
   const undo = f.emit({ type: 'tool', id: 'undo', name: 'history', input: { action: 'undo' } })
   f.decide(true)
   await undo
@@ -276,10 +290,10 @@ test('MCP lists plugins and reports local proposals as installed, cancelled or f
 })
 
 test(
-  'MCP rejection, cancellation, disconnect and stale approvals cannot apply staged writes',
+  'MCP rejection, cancellation and disconnect cannot apply staged writes',
   { timeout: 5000 },
   async () => {
-    for (const action of ['reject', 'cancel', 'dispose', 'stale']) {
+    for (const action of ['reject', 'cancel', 'dispose']) {
       const f = fixture()
       const before = f.host.store.getState()
       const pending = f.emit({
@@ -290,20 +304,123 @@ test(
       })
       if (action === 'reject') f.decide(false)
       else if (action === 'cancel') await f.emit({ type: 'cancel', id: 'edit' })
-      else if (action === 'dispose') f.dispose()
-      else {
-        f.host.store.setConceptLabel('urn:one', 'Manual')
-        f.decide(true)
-      }
+      else f.dispose()
       await pending
-      if (action === 'stale') {
-        assert.ok('issues' in f.replies.get('edit')!)
-        assert.equal(f.host.store.getState().graph.concepts[0].label, 'Manual')
-      } else assert.equal(f.host.store.getState(), before)
+      assert.deepEqual(f.replies.get('edit'), { value: { status: 'cancelled' } })
+      assert.equal(f.host.store.getState(), before)
       f.dispose()
     }
   },
 )
+
+test('MCP applies the approved edit after unrelated changes in the same map', async () => {
+  const f = fixture()
+  const { store } = f.host
+  const other = store.addConcept()
+  store.createMap('Pair', ['urn:one', other])
+  const approvedPosition = { x: 100, y: 120 }
+  const manualPosition = { x: -100, y: -120 }
+  const pending = f.emit({
+    type: 'tool',
+    id: 'edit',
+    name: 'edit',
+    input: {
+      operations: [
+        { kind: 'concept.label', id: 'urn:one', value: 'Approved' },
+        { kind: 'concept.position', id: 'urn:one', value: approvedPosition },
+      ],
+    },
+  })
+  store.setSelection([{ kind: 'concept', id: 'urn:one' }])
+  store.setConceptLabel(other, 'Manual')
+  store.setConceptPosition(other, manualPosition)
+  f.decide(true)
+  await pending
+  assert.equal((f.replies.get('edit') as { value: { status: string } }).value.status, 'applied')
+  assert.deepEqual(
+    store.getState().mapGraph.concepts.map(({ label, position }) => ({ label, position })),
+    [
+      { label: 'Approved', position: approvedPosition },
+      { label: 'Manual', position: manualPosition },
+    ],
+  )
+  f.dispose()
+})
+
+test('MCP rejects changed or invalid previews and accepts a fresh edit', async () => {
+  for (const change of ['move-concept', 'leave-map']) {
+    const f = fixture()
+    const { store } = f.host
+    store.createMap('Map', ['urn:one'])
+    const position = { x: 100, y: 120 }
+    const edit = {
+      type: 'tool',
+      id: 'edit',
+      name: 'edit',
+      input: { operations: [{ kind: 'concept.position', id: 'urn:one', value: position }] },
+    } as const
+    const pending = f.emit(edit)
+    if (change === 'move-concept') store.setConceptPosition('urn:one', { x: 30, y: 40 })
+    else store.setMap(null)
+    const manual = store.getState()
+    f.decide(true)
+    await pending
+    assert.deepEqual(f.replies.get('edit'), { value: { status: 'stale' } }, change)
+    assert.equal(store.getState(), manual)
+    if (change === 'move-concept') {
+      const retry = f.emit(edit)
+      f.decide(true)
+      await retry
+      assert.equal((f.replies.get('edit') as { value: { status: string } }).value.status, 'applied')
+      assert.deepEqual(store.getState().mapGraph.concepts[0].position, position)
+    }
+    f.dispose()
+  }
+})
+
+test('MCP rechecks pin-only changes while approval is pending', async () => {
+  const f = fixture()
+  const { store } = f.host
+  const id = store.createMap('Map', ['urn:one'])
+  const edit = {
+    type: 'tool',
+    id: 'edit',
+    name: 'edit',
+    input: { operations: [{ kind: 'map.pin', id, pinned: true }] },
+  } as const
+  const pending = f.emit(edit)
+  store.setMapPinned(id, true)
+  const manual = store.getState()
+  f.decide(true)
+  await pending
+  assert.deepEqual(f.replies.get('edit'), { value: { status: 'stale' } })
+  const retry = f.emit(edit)
+  f.decide(true)
+  await retry
+  assert.equal((f.replies.get('edit') as { value: { status: string } }).value.status, 'unchanged')
+  assert.equal(store.getState(), manual)
+  f.dispose()
+})
+
+test('MCP approval does not carry over to a replacement document with the same edit delta', async () => {
+  const f = fixture()
+  const { store, previewOperations } = f.host
+  const operations = [{ kind: 'map-group.create', id: 'urn:group', name: 'Study' }] as const
+  const original = store.getState()
+  const pending = f.emit({ type: 'tool', id: 'edit', name: 'edit', input: { operations } })
+  store.resetGraph()
+  const replacement = store.getState()
+  assert.notEqual(replacement.documentId, original.documentId)
+  assert.deepEqual(
+    previewOperations(replacement, operations).delta,
+    previewOperations(original, operations).delta,
+  )
+  f.decide(true)
+  await pending
+  assert.deepEqual(f.replies.get('edit'), { value: { status: 'stale' } })
+  assert.equal(store.getState(), replacement)
+  f.dispose()
+})
 
 test('MCP status prefers live updates over the initial snapshot and stops after unwatching', async () => {
   const state = { url: 'http://127.0.0.1:3210/mcp', token: '0'.repeat(64), changing: false }

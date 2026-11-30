@@ -2,6 +2,7 @@ import type { NessoState } from '@nesso-how/core'
 import { ZodError } from 'zod'
 import { aiTools, type AiDocumentation, type AiEffects, type AiToolResults } from '@nesso-how/ai'
 import type { createNessoStore } from '../store/create.ts'
+import { sameDocumentDelta, type DocumentDelta } from '../store/delta.ts'
 import type { HostOperation } from '../store/types.ts'
 import { NessoError } from '@nesso-how/errors'
 import { summarizeEffects } from './effects.ts'
@@ -39,20 +40,32 @@ export function createAiTurn(
   const base = boundary.store.getState()
   let operations: readonly HostOperation[] = []
   let history: 'undo' | 'redo' | undefined
-  let candidate: NessoState = base
+  let staged: ReturnType<Boundary['previewOperations']> | undefined
   let status: 'staging' | 'committing' | 'closed' = 'staging'
   const cancel = () => {
     status = 'closed'
     operations = []
     history = undefined
-    candidate = base
+    staged = undefined
     signal?.removeEventListener('abort', cancel)
   }
   signal?.addEventListener('abort', cancel, { once: true })
   if (signal?.aborted) cancel()
-  const current = () => {
+  const requireCurrent = () => {
     if (!sameContext(base, boundary.store.getState()))
       fail('stale', 'Document or context changed; start a new turn')
+  }
+  const editStillApplies = (approved: DocumentDelta): boolean => {
+    const state = boundary.store.getState()
+    if (state === base) return true
+    if (state.documentId !== base.documentId) return false
+    try {
+      const { delta } = boundary.previewOperations(state, operations, editOptions)
+      return sameDocumentDelta(approved, delta)
+    } catch (error) {
+      if (error instanceof NessoError) return false
+      throw error
+    }
   }
 
   return {
@@ -60,7 +73,7 @@ export function createAiTurn(
     execute: (name: string, input: unknown): AiToolResults[keyof AiToolResults] => {
       try {
         if (status !== 'staging') fail('turn', 'Turn is closed or applying')
-        current()
+        requireCurrent()
         if (name === 'read_docs') {
           const { topic } = aiTools.read_docs.inputSchema.parse(input)
           return {
@@ -74,10 +87,9 @@ export function createAiTurn(
           if (operations.length + batch.length > 1000)
             fail('operations', 'Turn exceeds 1000 operations')
           const next = [...operations, ...batch]
-          const preview = boundary.previewOperations(base, next, editOptions)
+          staged = boundary.previewOperations(base, next, editOptions)
           operations = next
-          candidate = preview.next
-          return summarizeEffects(preview)
+          return summarizeEffects(staged)
         }
         if (name === 'history') {
           if (operations.length || history)
@@ -88,7 +100,7 @@ export function createAiTurn(
             available: base.history[history === 'undo' ? 'canUndo' : 'canRedo'],
           }
         }
-        const result = readAiTool(candidate, name, input)
+        const result = readAiTool(staged?.next ?? base, name, input)
         if (result === undefined) return fail('tool', 'Unknown tool or map')
         return structuredClone(result)
       } catch (error) {
@@ -96,17 +108,21 @@ export function createAiTurn(
         throw errorOf(error)
       }
     },
-    commit: async (approve?: (effects: AiEffects) => boolean | Promise<boolean>) => {
+    commit: async (
+      approve?: (effects: AiEffects) => boolean | Promise<boolean>,
+      { recheckEdit = false } = {},
+    ) => {
       try {
         if (status !== 'staging') fail('turn', 'Turn is closed or applying')
         status = 'committing'
-        current()
-        const preview = boundary.previewOperations(base, operations, editOptions)
+        requireCurrent()
+        const preview = staged ?? boundary.previewOperations(base, operations, editOptions)
         const effects = summarizeEffects(preview)
         if (!history && approve && !(await approve(effects)))
           return { status: 'cancelled' as const, effects }
         if (signal?.aborted) return { status: 'cancelled' as const, effects }
-        current()
+        if (!recheckEdit || history) requireCurrent()
+        else if (!editStillApplies(preview.delta)) return { status: 'stale' as const }
         boundary.store.applyOperations(
           history ? [{ kind: history === 'undo' ? 'history.undo' : 'history.redo' }] : operations,
           editOptions,

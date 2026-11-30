@@ -394,8 +394,12 @@ export const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
   a === b || (a.length === b.length && a.every((id, index) => id === b[index]))
 export const sameMembers = (a: readonly Member[], b: readonly Member[]): boolean =>
   a === b || (a.length === b.length && a.every((member, index) => sameMember(member, b[index])))
+const sameRelation = (
+  a: GraphSnapshot['relations'][number],
+  b: GraphSnapshot['relations'][number],
+): boolean => relationKey(a) === relationKey(b)
 export const sameBend = (a: RelationBend, b: RelationBend): boolean =>
-  relationKey(a) === relationKey(b) && a.bend === b.bend
+  sameRelation(a, b) && a.bend === b.bend
 export const sameBends = (
   a: readonly RelationBend[] = [],
   b: readonly RelationBend[] = [],
@@ -423,6 +427,43 @@ export type DocumentDelta = {
   readonly pinnedMapIds: readonly Change<string>[]
   readonly mapGroups: readonly Change<WorkspaceMapGroup>[]
 }
+
+const sameChanges = <T, C extends Change<T>>(
+  left: readonly C[],
+  right: readonly C[],
+  equal: (a: T, b: T) => boolean,
+  sameDetails?: (a: C, b: C) => boolean,
+): boolean => {
+  if (left.length !== right.length) return false
+  const byId = new Map(right.map((change) => [change.id, change]))
+  const sameEntry = (a: Entry<T> | undefined, b: Entry<T> | undefined): boolean =>
+    a === b ||
+    (!!a && !!b && a.index === b.index && (a.value === b.value || equal(a.value, b.value)))
+  return left.every((change) => {
+    const other = byId.get(change.id)
+    return (
+      !!other &&
+      sameEntry(change.before, other.before) &&
+      sameEntry(change.after, other.after) &&
+      (sameDetails?.(change, other) ?? true)
+    )
+  })
+}
+
+export const sameDocumentDelta = (left: DocumentDelta, right: DocumentDelta): boolean =>
+  sameChanges(left.concepts, right.concepts, sameConcept) &&
+  sameChanges(left.relations, right.relations, sameRelation) &&
+  sameChanges(left.relationTypes, right.relationTypes, sameType) &&
+  sameChanges(
+    left.maps,
+    right.maps,
+    sameMapMetadata,
+    (a, b) =>
+      sameChanges(a.members, b.members, sameMember) &&
+      sameChanges(a.relationBends, b.relationBends, sameBend),
+  ) &&
+  sameChanges(left.pinnedMapIds, right.pinnedMapIds, (a, b) => a === b) &&
+  sameChanges(left.mapGroups, right.mapGroups, sameMapGroup)
 
 const listChanges = <T>(
   oldItems: readonly T[],
