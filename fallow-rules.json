@@ -10,6 +10,47 @@
       "exclude": ["packages/concept-map/**"],
       "message": "Keep React Flow imports in packages/concept-map.",
       "severity": "error"
+    },
+    {
+      "id": "zustand-in-store",
+      "kind": "banned-import",
+      "specifiers": ["zustand"],
+      "exclude": ["src/store/**"],
+      "message": "Keep Zustand in src/store; use the injected NessoStore in a renderer or plugin, or useNessoStore in the host.",
+      "severity": "error"
+    },
+    {
+      "id": "native-fs-behind-bridge",
+      "kind": "banned-import",
+      "specifiers": ["fs", "node:fs"],
+      "files": ["src/**", "shared/**", "packages/**", "plugins/**"],
+      "exclude": ["**/*.test.{ts,tsx}"],
+      "message": "Keep native file access behind the Electron bridge; use the shared persistence API or an Electron IPC handler.",
+      "severity": "error"
+    },
+    {
+      "id": "electron-isolation",
+      "kind": "banned-import",
+      "specifiers": ["electron"],
+      "files": ["src/**", "shared/**", "packages/**", "plugins/**"],
+      "message": "Keep Electron imports in electron/; reach native features through the bridge the preload script exposes.",
+      "severity": "error"
+    },
+    {
+      "id": "framework-independent-packages",
+      "kind": "banned-import",
+      "specifiers": ["react", "react-dom", "@nesso-how/ui"],
+      "files": ["packages/ai/**", "packages/core/**", "packages/schema/**"],
+      "message": "Keep @nesso-how/ai, @nesso-how/core and @nesso-how/schema framework-independent; move React code to @nesso-how/ui, a renderer, or the host.",
+      "severity": "error"
+    },
+    {
+      "id": "structured-errors",
+      "kind": "banned-call",
+      "callees": ["Error", "TypeError", "RangeError"],
+      "exclude": ["**/*.test.{ts,tsx}"],
+      "message": "Throw NessoError from @nesso-how/errors or the owning package's error type, such as SchemaError or PluginError, with structured { path, message } issues.",
+      "severity": "error"
     }
   ]
 }

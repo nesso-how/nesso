@@ -56,13 +56,9 @@ export function connectMcp(trusted: TrustedRequest, location: DataLocation) {
     }
   }
   const publish = () => {
-    if (host && !host.isDestroyed()) {
-      try {
-        host.send('mcp:state', snapshot())
-      } catch {
-        /* best effort */
-      }
-    }
+    if (!host || host.isDestroyed()) return
+    const state = current()
+    if ('value' in state) host.send('mcp:state', state.value)
   }
   const stop = async () => {
     const previous = server

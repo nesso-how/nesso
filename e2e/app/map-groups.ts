@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { ipcMain } from 'electron'
+import { NessoError } from '@nesso-how/errors'
 import { openFixtureWorkspace, waitFor, type CheckContext } from '../helpers.ts'
 
 export async function verifyMapGroups(context: CheckContext) {
@@ -16,7 +17,11 @@ export async function verifyMapGroups(context: CheckContext) {
   const ready = (script: string) =>
     waitFor(() => evaluate<boolean>(script), Boolean).catch(async (cause: unknown) => {
       const active = await evaluate<string>(`document.activeElement?.outerHTML.slice(0, 300)`)
-      throw new Error(`Timed out: ${script}\nFocused element: ${active}`, { cause })
+      throw new NessoError([
+        { path: 'timeout', message: cause instanceof Error ? cause.message : String(cause) },
+        { path: 'condition', message: script },
+        { path: 'focus', message: String(active) },
+      ])
     })
   const element = (selector: string, text: string) =>
     `[...document.querySelectorAll(${JSON.stringify(selector)})].find(element => element.textContent.trim()===${JSON.stringify(text)})`
