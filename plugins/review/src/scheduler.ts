@@ -1,10 +1,4 @@
-import {
-  DefaultScheduler,
-  type DefaultSchedulerCard,
-  type DefaultSchedulerRevlog,
-  type Grade,
-} from 'ts-fsrs'
-import { z } from 'zod'
+import { DefaultScheduler, type Grade } from 'ts-fsrs'
 import {
   PluginError,
   type ActionBadgeInput,
@@ -12,12 +6,9 @@ import {
   type ActionContext,
   type PluginStorageRecord,
 } from '@nesso-how/plugin'
+import { readProgress } from './migrations.ts'
+import { serializeProgress, type Progress } from './progress.ts'
 
-type Progress = {
-  readonly model: 'FSRS-6'
-  readonly card: DefaultSchedulerCard<'FSRS-6'>
-  readonly logs: readonly DefaultSchedulerRevlog<'FSRS-6'>[]
-}
 type Session = {
   readonly ids: readonly string[]
   readonly index: number
@@ -33,60 +24,7 @@ type Snapshot = {
   readonly failed: boolean
 }
 
-const dates = {
-  dueAt: z.iso.datetime().transform((value) => new Date(value)),
-  lastReviewAt: z.iso
-    .datetime()
-    .transform((value) => new Date(value))
-    .nullable(),
-}
-const fields = {
-  ...dates,
-  stability: z.number().nonnegative(),
-  difficulty: z.number().min(0).max(10),
-  state: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
-  scheduleStatus: z.enum(['new', 'learning', 'review']),
-  cardId: z.string(),
-  scheduledDays: z.number().int().nonnegative(),
-  learningStep: z.number().int().nonnegative(),
-}
-const storedCard = z.strictObject({
-  ...fields,
-  reps: z.number().int().nonnegative(),
-  lapses: z.number().int().nonnegative(),
-})
-const storedLog = z.strictObject({
-  ...fields,
-  rating: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
-  reviewTime: z.iso.datetime().transform((value) => new Date(value)),
-})
-const maxLogs = 20
-const progressV1 = z.strictObject({
-  model: z.literal('FSRS-6'),
-  card: storedCard,
-  logs: z.array(storedLog),
-})
-const progressV2 = z.strictObject({
-  version: z.literal(2),
-  model: z.literal('FSRS-6'),
-  card: storedCard,
-  logs: z.array(storedLog).max(maxLogs),
-})
 const storageKey = 'progress'
-
-function upgradeV1(value: z.infer<typeof progressV1>): z.infer<typeof progressV2> {
-  if (value.card.reps !== value.logs.length) throw new PluginError('invalid-input', [])
-  return { version: 2, ...value, logs: value.logs.slice(-maxLogs) }
-}
-
-function parseProgress(value: unknown): Progress {
-  const { model, card, logs } =
-    typeof value === 'object' && value !== null && Object.hasOwn(value, 'version')
-      ? progressV2.parse(value)
-      : upgradeV1(progressV1.parse(value))
-  if (logs.length !== Math.min(card.reps, maxLogs)) throw new PluginError('invalid-input', [])
-  return { model, card, logs }
-}
 
 function restoreProgress(records: readonly PluginStorageRecord[]) {
   const progress = new Map<string, Progress>()
@@ -94,12 +32,8 @@ function restoreProgress(records: readonly PluginStorageRecord[]) {
     if (record.key !== storageKey) continue
     try {
       if (record.scope?.kind !== 'concept') throw new PluginError('invalid-input', [])
-      const conceptId = record.scope.id
-      const value = parseProgress(record.value)
-      const { card, logs } = value
-      if (card.cardId !== conceptId || logs.some((log) => log.cardId !== conceptId))
-        throw new PluginError('invalid-input', [])
-      progress.set(conceptId, value)
+      const value = readProgress(record.value, record.scope.id)
+      if (value) progress.set(record.scope.id, value)
     } catch {
       throw new PluginError('invalid-input', [
         { path: 'progress', message: 'Review progress could not be restored safely' },
@@ -126,11 +60,12 @@ export async function createReview(
   now: () => Date = () => new Date(),
 ) {
   const scheduler = await DefaultScheduler({
-    version: 'FSRS-6',
+    version: 'FSRS-7',
     desiredRetention: 0.9,
     enableShortTerm: true,
     learningSteps: ['1m', '10m'],
     relearningSteps: ['10m'],
+    allowModelOverride: true,
     enableFuzz: false,
     maximumInterval: 36500,
   })
@@ -160,10 +95,7 @@ export async function createReview(
   const card = (id: string, time = now()) =>
     snapshot.progress.get(id)?.card ?? scheduler.newCard({ now: time, cardId: id })
   const save = (id: string, value: Progress) =>
-    storage.set(storageKey, JSON.parse(JSON.stringify({ version: 2, ...value })), {
-      kind: 'concept',
-      id,
-    })
+    storage.set(storageKey, serializeProgress(value), { kind: 'concept', id })
   return {
     getSnapshot: () => snapshot,
     subscribe: (listener: () => void) => {
@@ -221,9 +153,9 @@ export async function createReview(
         const time = now()
         const result = scheduler.review({ card: card(id, time), now: time, grade })
         const next: Progress = {
-          model: 'FSRS-6',
+          model: 'FSRS-7',
           card: result.card,
-          logs: [...(previous?.logs ?? []), result.revlog].slice(-maxLogs),
+          logs: [...(previous?.logs ?? []), result.revlog],
         }
         await save(id, next)
         const progress = new Map(snapshot.progress).set(id, next)

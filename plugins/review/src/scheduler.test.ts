@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { DefaultScheduler, type Grade } from 'ts-fsrs'
 import { PluginError, type ActionContext, type PluginStorageRecord } from '@nesso-how/plugin'
 import { createReview, reviewBadge } from './scheduler.ts'
 
@@ -125,7 +126,7 @@ test('progress restores across maps and repeated reviews update one schedule', a
   const due = reopened.getSnapshot().progress.get('urn:a')!.card.dueAt
   assert.deepEqual(reopened.due(['urn:a'], new Date(due.getTime() - 1)), [])
   assert.deepEqual(reopened.due(['urn:a'], due), ['urn:a'])
-  f.advance(20 * 60_000)
+  f.advance(5 * 86_400_000)
   reopened.setScope(['urn:a'])
   reopened.start()
   reopened.reveal()
@@ -145,7 +146,7 @@ test('undo restores the round and progress rating by rating, including after com
   await review.rate(3)
   const before = review.getSnapshot().progress.get('urn:a')!
   const stored = structuredClone(f.records.get('urn:a'))
-  f.advance(20 * 60_000)
+  f.advance(5 * 86_400_000)
   review.setScope(['urn:a', 'urn:b'])
   review.start()
   assert.deepEqual(review.getSnapshot().history, [])
@@ -285,51 +286,147 @@ test('failed writes block progress and retries; invalid records remain untouched
   }
 })
 
-test('version 1 progress keeps its schedule and only the latest logs from the next rating', async () => {
-  const f = fixture()
-  const first = await createReview(f.storage, f.now)
-  first.setScope(['urn:a'])
-  first.start()
-  first.reveal()
-  await first.rate(3)
-  const { version, ...stored } = f.records.get('urn:a')!.value as {
-    version: number
-    card: { reps: number }
-    logs: Value[]
-  }
-  assert.equal(version, 2)
-  const logs = Array.from({ length: 30 }, () => stored.logs[0])
-  const legacy = { ...stored, card: { ...stored.card, reps: 30 }, logs }
-  f.records.set('urn:a', {
-    key: 'progress',
-    scope: { kind: 'concept', id: 'urn:a' },
-    value: legacy,
+async function legacy(id: string, grades: readonly Grade[], start: Date) {
+  const scheduler = await DefaultScheduler({
+    version: 'FSRS-6',
+    desiredRetention: 0.9,
+    learningSteps: ['1m', '10m'],
+    relearningSteps: ['10m'],
+    enableFuzz: false,
+    maximumInterval: 36500,
   })
-  const reopened = await createReview(f.storage, f.now)
-  assert.equal(reopened.getSnapshot().progress.get('urn:a')!.logs.length, 20)
-  assert.equal(reopened.getSnapshot().progress.get('urn:a')!.card.reps, 30)
-  assert.deepEqual(f.records.get('urn:a')!.value, legacy)
-  f.advance(400 * 86_400_000)
-  reopened.setScope(['urn:a'])
-  reopened.start()
-  reopened.reveal()
-  await reopened.rate(3)
-  const upgraded = f.records.get('urn:a')!.value as typeof stored & { version: number }
-  assert.equal(upgraded.version, 2)
-  assert.equal(upgraded.card.reps, 31)
-  assert.equal(upgraded.logs.length, 20)
-  assert.deepEqual(
-    upgraded.logs.at(-1),
-    JSON.parse(JSON.stringify(reopened.getSnapshot().progress.get('urn:a')!.logs.at(-1))),
-  )
-  const invalid = [
-    { ...legacy, card: { ...legacy.card, reps: 29 } },
-    { ...legacy, version: 2 },
-    { ...legacy, version: 2, logs: logs.slice(0, 5) },
-    { ...upgraded, version: 3 },
-  ]
-  for (const value of invalid) {
-    f.records.set('urn:a', { key: 'progress', scope: { kind: 'concept', id: 'urn:a' }, value })
-    await assert.rejects(createReview(f.storage, f.now), PluginError)
+  let card = scheduler.newCard({ now: start, cardId: id })
+  const logs = []
+  for (const grade of grades) {
+    const result = scheduler.review({ card, now: card.reps ? card.dueAt : start, grade })
+    card = result.card
+    logs.push(result.revlog)
   }
+  return JSON.parse(JSON.stringify({ model: 'FSRS-6', card, logs }))
+}
+
+const record = (id: string, value: Value): PluginStorageRecord => ({
+  key: 'progress',
+  scope: { kind: 'concept', id },
+  value,
+})
+
+test('complete FSRS-6 histories are rebuilt as FSRS-7 and others start over', async () => {
+  const f = fixture()
+  const start = new Date('2026-01-01T00:00:00.000Z')
+  const long = Array.from({ length: 25 }, (_, index) => (index % 3 ? 3 : 1) as Grade)
+  const complete = await legacy('urn:a', [3, 3, 2], start)
+  const truncated = await legacy('urn:b', long, start)
+  const v1 = await legacy('urn:c', long, start)
+  const mismatched = await legacy('urn:d', [3, 3], start)
+  mismatched.logs[1].reviewTime = mismatched.logs[0].reviewTime
+  const unsorted = await legacy('urn:e', [3, 3, 2], start)
+  unsorted.logs[1].reviewTime = new Date(start.getTime() + 400 * 86_400_000).toISOString()
+  const stored: Record<string, Value> = {
+    'urn:a': { version: 2, ...complete },
+    'urn:b': { version: 2, ...truncated, logs: truncated.logs.slice(-20) },
+    'urn:c': v1,
+    'urn:d': { version: 2, ...mismatched },
+    'urn:e': { version: 2, ...unsorted },
+  }
+  for (const [id, value] of Object.entries(stored)) f.records.set(id, record(id, value))
+  const review = await createReview(f.storage, () => start)
+  const progress = review.getSnapshot().progress
+  assert.deepEqual(
+    [...progress].map(([id, { model, logs }]) => [id, model, logs.length]),
+    [
+      ['urn:a', 'FSRS-7', 3],
+      ['urn:c', 'FSRS-7', 25],
+    ],
+  )
+  assert.deepEqual(review.due(['urn:a', 'urn:b', 'urn:c', 'urn:d', 'urn:e']), [
+    'urn:b',
+    'urn:d',
+    'urn:e',
+  ])
+  const fsrs7 = await DefaultScheduler()
+  let replayed = fsrs7.newCard({ now: start, cardId: 'urn:a' })
+  for (const { rating, reviewTime } of complete.logs)
+    replayed = fsrs7.review({ card: replayed, now: new Date(reviewTime), grade: rating }).card
+  const { stability, stabilityFast, difficulty, ...schedule } = progress.get('urn:a')!.card
+  assert.deepEqual(
+    { stability, stabilityFast, difficulty },
+    {
+      stability: replayed.stability,
+      stabilityFast: replayed.stabilityFast,
+      difficulty: replayed.difficulty,
+    },
+  )
+  const { stability: _, difficulty: __, ...original } = complete.card
+  assert.deepEqual(JSON.parse(JSON.stringify(schedule)), original)
+  assert.equal(f.calls.length, 0)
+  const invalid: [string, Value][] = [
+    ['urn:c', { ...v1, card: { ...v1.card, reps: 24 } }],
+    ['urn:c', { ...v1, version: 2 }],
+    ['urn:c', { ...v1, version: 2, logs: v1.logs.slice(0, 5) }],
+    ['urn:a', { ...complete, version: 3 }],
+    ['urn:f', stored['urn:b']],
+  ]
+  for (const [id, value] of invalid) {
+    const g = fixture()
+    g.records.set(id, record(id, value))
+    await assert.rejects(createReview(g.storage, g.now), PluginError)
+  }
+})
+
+test('rebuilt, reset and new concepts are reviewed and undone in one session', async () => {
+  const f = fixture()
+  const start = new Date('2026-01-01T00:00:00.000Z')
+  const long = Array.from({ length: 25 }, (_, index) => (index % 3 ? 3 : 1) as Grade)
+  const truncated = await legacy('urn:b', long, start)
+  const v1 = await legacy('urn:c', long, start)
+  const stored: Record<string, Value> = {
+    'urn:a': { version: 2, ...(await legacy('urn:a', [3, 3], start)) },
+    'urn:b': { version: 2, ...truncated, logs: truncated.logs.slice(-20) },
+    'urn:c': { ...v1, logs: [v1.logs.at(-1), ...v1.logs.slice(0, -1)] },
+  }
+  for (const [id, value] of Object.entries(stored)) f.records.set(id, record(id, value))
+  f.advance(400 * 86_400_000)
+  const review = await createReview(f.storage, f.now)
+  const before = review.getSnapshot().progress
+  review.setScope(['urn:a', 'urn:b', 'urn:c', 'urn:d'])
+  review.start()
+  for (const id of review.getSnapshot().session!.ids) {
+    const preview = review.preview(id).find((item) => item.grade === 3)!
+    review.reveal()
+    await review.rate(3)
+    assert.deepEqual(review.getSnapshot().progress.get(id)!.card, preview.card)
+  }
+  const models = () =>
+    Object.fromEntries(
+      [...f.records].map(([id, { value }]) => {
+        const { model, logs } = value as { model: string; logs: unknown[] }
+        return [id, [model, logs.length]]
+      }),
+    )
+  assert.deepEqual(models(), {
+    'urn:a': ['FSRS-7', 3],
+    'urn:b': ['FSRS-7', 1],
+    'urn:c': ['FSRS-7', 20],
+    'urn:d': ['FSRS-7', 1],
+  })
+  const added = review.getSnapshot().progress.get('urn:c')!.logs.at(-1)!
+  assert.equal('stabilityFast' in added, true)
+  assert.deepEqual(
+    (f.records.get('urn:c')!.value as { logs: unknown[] }).logs,
+    JSON.parse(JSON.stringify([...v1.logs.slice(-19), added])),
+  )
+  const reopened = await createReview(f.storage, f.now)
+  assert.deepEqual(
+    reopened.getSnapshot().progress.get('urn:c')!.card,
+    review.getSnapshot().progress.get('urn:c')!.card,
+  )
+  for (let index = 0; index < 4; index++) await review.undo()
+  assert.deepEqual(review.getSnapshot().progress, before)
+  assert.deepEqual(models(), { 'urn:a': ['FSRS-7', 2], 'urn:c': ['FSRS-7', 20] })
+  const restored = await createReview(f.storage, f.now)
+  assert.deepEqual(
+    restored.getSnapshot().progress.get('urn:a'),
+    review.getSnapshot().progress.get('urn:a'),
+  )
 })
