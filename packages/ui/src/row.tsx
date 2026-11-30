@@ -55,7 +55,7 @@ export function ListRowDetail({
   return (
     <span
       className={cn(
-        'mt-[3px] block font-mono text-[10px] leading-[14px] text-muted-foreground',
+        'mt-[3px] block text-[11px] leading-[14px] text-muted-foreground tabular-nums',
         className,
       )}
     >

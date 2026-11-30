@@ -10,6 +10,7 @@
   "scripts": {
     "postinstall": "pnpm build:packages",
     "dev": "pnpm build:plugins && vite",
+    "dev:mobile": "pnpm build:plugins && node scripts/dev-mobile.ts",
     "build": "pnpm build:plugins && tsc -b && vite build",
     "build:packages": "pnpm --filter \"./packages/*\" -r --if-present build",
     "build:plugins": "pnpm build:packages && node scripts/build-plugins.ts",

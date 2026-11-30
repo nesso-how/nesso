@@ -28,6 +28,8 @@ export function GraphWorkspace({
   connection,
   suspended = false,
   bottomInset = 0,
+  controlsPosition,
+  showZoomLevel,
   onDeleteMap,
   onConfirmDelete,
   focusRef,
@@ -39,6 +41,8 @@ export function GraphWorkspace({
   connection?: ComponentProps<typeof ConceptMap>['connection']
   suspended?: boolean
   bottomInset?: number
+  controlsPosition?: 'bottom-left' | 'top-right'
+  showZoomLevel?: boolean
   onDeleteMap?: () => void
   onConfirmDelete?: () => void
   focusRef?: RefObject<HTMLDivElement | null>
@@ -128,6 +132,8 @@ export function GraphWorkspace({
           store={store}
           layout={store.knowledgeGraphLayout}
           readOnly={readOnly}
+          controlsPosition={controlsPosition}
+          bottomInset={bottomInset}
           focusRef={target}
           onOpen={preview ? undefined : open}
         />
@@ -140,6 +146,8 @@ export function GraphWorkspace({
           preview={preview}
           connection={connection}
           bottomInset={bottomInset}
+          controlsPosition={controlsPosition}
+          showZoomLevel={showZoomLevel}
           focusRef={target}
           conceptLabelMaxLength={maxConceptLabelLength}
           onPresentation={preview ? undefined : store.setConceptMapPresentation}

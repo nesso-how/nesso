@@ -373,7 +373,7 @@ Set `nesso.kind` to `"vocab"`, set `entry` to a JSON file inside the package, su
 
 Use stable absolute IRIs for relation types and pick the default from your own list. [Base Vocab](../../plugins/base-vocab/) is a larger example.
 
-`label` is the canonical label saved in the graph, and the optional `translations` field gives display labels for `en`, `it`, and `zh-CN`, each nonempty and at most 30 characters. The app tries the current locale first, then English, then `label`, and leaves document data unchanged. Translations apply only when the type's IRI and canonical label match an installed vocabulary, so custom labels stay as they are. When the vocabulary is missing or disabled, the app shows the stored label.
+`label` is the canonical label saved in the graph, and the optional `translations` field gives display labels for `en`, `it`, and `zh-CN`, each nonempty and at most 30 characters. Write every label so it reads between the two concepts, as in "Coffee _boosts_ Energy", because the app shows relations as short phrases in that order. The app tries the current locale first, then English, then `label`, and leaves document data unchanged. Translations apply only when the type's IRI and canonical label match an installed vocabulary, so custom labels stay as they are. When the vocabulary is missing or disabled, the app shows the stored label.
 
 ## Themes
 

@@ -120,7 +120,7 @@ const savedStorage = () => {
     graph: serializeGraph(state.graph as Graph),
     workspace: state.workspace,
   })
-  storage.records.set('preferences', { version: 4, preferences: state.preferences })
+  storage.records.set('preferences', { version: 5, preferences: state.preferences })
   storage.records.set('conversation', { version: 2, messages: state.conversation.messages })
   return storage
 }
@@ -277,7 +277,13 @@ test('earlier records rename views to maps in documents, sections and plugin sco
     version: 3,
     preferences: {
       ...preferences,
-      collapsedSections: ['sidebar.pinned-views', 'sidebar.views', 'inspector.views'],
+      collapsedSections: [
+        'sidebar.pinned-views',
+        'inspector.nodes',
+        'sidebar.views',
+        'inspector.views',
+        'inspector.connections',
+      ],
     },
   })
   const record = { key: 'notes', scope: { kind: 'view', id: activeMapId }, value: 'Notes' }
@@ -290,11 +296,7 @@ test('earlier records rename views to maps in documents, sections and plugin sco
   const loaded = await loadPersistence(storage)
   assert.deepEqual(loaded.blocked, [])
   assert.deepEqual(loaded.workspace, saved.workspace)
-  assert.deepEqual(loaded.preferences?.collapsedSections, [
-    'sidebar.pinned-maps',
-    'sidebar.maps',
-    'inspector.maps',
-  ])
+  assert.deepEqual(loaded.preferences?.collapsedSections, ['sidebar.pinned-maps', 'sidebar.maps'])
   assert.deepEqual(loaded.pluginStorage, [
     { ...plugin, records: [{ ...record, scope: { kind: 'map', id: activeMapId } }] },
   ])
@@ -385,7 +387,7 @@ test('earlier preferences migrate losslessly and seed the tab order after preser
     assert.deepEqual(storage.writes, ['preferences'])
     assert.equal(storage.backups.length, 1)
     assert.deepEqual(storage.backups[0].get('preferences'), original)
-    assert.deepEqual(storage.records.get('preferences'), { version: 4, preferences: expected })
+    assert.deepEqual(storage.records.get('preferences'), { version: 5, preferences: expected })
     await persistence.dispose()
   }
 })
@@ -426,7 +428,7 @@ test('plugin resolution saves corrected preferences without rewriting other reco
   const storage = savedStorage()
   const original = await loadPersistence(storage)
   storage.records.set('preferences', {
-    version: 4,
+    version: 5,
     preferences: {
       ...original.preferences,
       activeVocabId: 'unavailable-vocab',
@@ -683,7 +685,7 @@ test('autosave debounces durable sections and drains edits on shutdown', async (
   await persistence.flush()
   assert.equal((await loadPersistence(storage)).graph?.concepts[0].label, 'Last')
   storage.writes.length = 0
-  host.store.setSectionOpen('inspector.connections', false)
+  host.store.setSectionOpen('sidebar.maps', false)
   await persistence.flush()
   assert.deepEqual(storage.writes, ['preferences'])
   storage.writes.length = 0
@@ -845,29 +847,29 @@ test('malformed records stay protected while the other sections save', async () 
         workspace: state.workspace,
       },
     ],
-    ['preferences', { version: 4, preferences: { ...state.preferences, activeThemeId: null } }],
+    ['preferences', { version: 5, preferences: { ...state.preferences, activeThemeId: null } }],
     ...[null, 'invalid', 1].map((inspectorTab): [PersistenceSection, unknown] => [
       'preferences',
-      { version: 4, preferences: { ...state.preferences, inspectorTab } },
+      { version: 5, preferences: { ...state.preferences, inspectorTab } },
     ]),
     [
       'preferences',
       {
-        version: 4,
+        version: 5,
         preferences: { ...state.preferences, panels: { explorerWidth: 0, inspectorWidth: 280 } },
       },
     ],
     ...[null, ['missing'], ['sidebar', 'sidebar']].map(
       (collapsedSections): [PersistenceSection, unknown] => [
         'preferences',
-        { version: 4, preferences: { ...state.preferences, collapsedSections } },
+        { version: 5, preferences: { ...state.preferences, collapsedSections } },
       ],
     ),
-    ['preferences', { version: 4, preferences: { ...state.preferences, locale: 'fr' } }],
-    ['preferences', { version: 4, preferences: { ...state.preferences, introSeen: 'true' } }],
+    ['preferences', { version: 5, preferences: { ...state.preferences, locale: 'fr' } }],
+    ['preferences', { version: 5, preferences: { ...state.preferences, introSeen: 'true' } }],
     [
       'preferences',
-      { version: 4, preferences: { ...state.preferences, inspectorTab: 'content' } },
+      { version: 5, preferences: { ...state.preferences, inspectorTab: 'content' } },
       'preferences.inspectorTab',
     ],
   ]

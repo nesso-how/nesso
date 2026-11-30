@@ -42,7 +42,7 @@ export function PluginRow({
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
           <span className="min-w-0 grow basis-40">
             <ListRowTitle>{pluginMetadata(entry, locale).name}</ListRowTitle>
-            <ListRowDetail className="break-all">
+            <ListRowDetail className="font-mono text-[10px] break-all">
               {entry.name}@{entry.version}
             </ListRowDetail>
           </span>

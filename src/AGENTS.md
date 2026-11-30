@@ -18,7 +18,7 @@
 
 ## Plugins and UI
 
-- Keep registry/lifecycle in `src/plugins`, notifications in `src/notifications`, theme application in `src/theme`, and app-specific UI in `src/components/app`. Keep implementation tests nearby and contract tests in `packages/plugin/test`.
+- Keep registry/lifecycle in `src/plugins`, notifications in `src/notifications`, theme application in `src/theme`, and app-specific UI in `src/components/app`. Keep the compact touch layout in `src/compact`; only `App` loads it, lazily, and shared code never imports from it. Keep implementation tests nearby and contract tests in `packages/plugin/test`.
 - Use the same isolated runtime for bundled and external actions; never import executable plugin modules into the host. Keep registry entries data-only, with preinstalled fallback and recovery independent of external code. Themes and vocabularies are validated JSON data, never executed.
 - Require authorization bound to exact received content and declarations before executing received code; keep product confirmations separate from authorization.
 - Validate raw channel requests against accepted declarations, instance identity, and execution mode. Project only authorized data and reject undeclared access without dynamic permission prompts.

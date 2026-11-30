@@ -101,7 +101,7 @@ function ZoomLevel({
   return (
     <Panel
       position="bottom-right"
-      className="canvas-label pointer-events-none font-mono text-[10px] text-muted-foreground select-none"
+      className="canvas-label pointer-events-none text-[11px] text-muted-foreground tabular-nums select-none"
       aria-label={t('zoomLevel')}
     >
       {Math.round(zoom * 100)}%
@@ -115,6 +115,8 @@ export function Canvas({
   readOnly = false,
   preview = false,
   bottomInset = 0,
+  controlsPosition = 'bottom-left',
+  showZoomLevel = true,
   conceptLabelMaxLength,
   restoreViewport = true,
   focusRef: canvas,
@@ -161,6 +163,7 @@ export function Canvas({
   const hasOverlay = preview
   const selectable = interactive || hasOverlay || readOnly
   const framed = useRef(false)
+  const framing = useRef<Promise<unknown> | null>(null)
   const framedGraph = useRef(graph)
   const width = useFlowStore((state) => state.width)
   const height = useFlowStore((state) => state.height)
@@ -720,15 +723,20 @@ export function Canvas({
       setFocusTarget(null)
       if (!graph.concepts.some(({ id }) => id === focusTarget)) return
       const bounds = getNodesBounds([focusTarget])
-      const viewport = getViewport()
       if (bottomInset > 0) {
-        void setCenter(
-          bounds.x + bounds.width / 2,
-          bounds.y + bounds.height / 2 + bottomInset / 2 / viewport.zoom,
-          { zoom: viewport.zoom, duration, ease: easeOut, interpolate: 'linear' },
-        )
+        const initial = framing.current
+        framing.current = null
+        void (initial ?? Promise.resolve()).then(() => {
+          const { zoom } = getViewport()
+          void setCenter(
+            bounds.x + bounds.width / 2,
+            bounds.y + bounds.height / 2 + bottomInset / 2 / zoom,
+            initial ? { zoom } : { zoom, duration, ease: easeOut, interpolate: 'linear' },
+          )
+        })
         return
       }
+      const viewport = getViewport()
       canvas.current?.focus()
       if (settledInViewport(framingUntil.current, bounds, viewport, { width, height })) return
       framingUntil.current = performance.now() + duration
@@ -755,7 +763,13 @@ export function Canvas({
     if (initialViewport || hasOverlay || framed.current || !nodesInitialized || !width || !height)
       return
     framed.current = true
-    void fitView(fitViewOptions)
+    const initial = fitView(fitViewOptions)
+    framing.current = initial
+    void initial.then(() =>
+      requestAnimationFrame(() => {
+        if (framing.current === initial) framing.current = null
+      }),
+    )
   }, [initialViewport, hasOverlay, nodesInitialized, width, height, fitView])
 
   useEffect(() => {
@@ -1054,6 +1068,7 @@ export function Canvas({
         />
         {!hasOverlay && (
           <Controls
+            position={controlsPosition}
             showZoom={false}
             showFitView={false}
             showInteractive={false}
@@ -1103,7 +1118,7 @@ export function Canvas({
             )}
           </Controls>
         )}
-        <ZoomLevel target={canvas} visible={!hasOverlay} />
+        <ZoomLevel target={canvas} visible={!hasOverlay && showZoomLevel} />
         {!readOnly && (
           <>
             <Controls

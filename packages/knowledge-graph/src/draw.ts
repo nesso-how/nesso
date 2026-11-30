@@ -12,8 +12,7 @@ export type Theme = Readonly<
     | 'selection-halo'
     | 'node-border'
     | 'background'
-    | 'font-sans'
-    | 'font-mono',
+    | 'font-sans',
     string
   >
 >
@@ -40,7 +39,6 @@ export const readTheme = (value: (token: keyof Theme) => string): Theme =>
         'node-border',
         'background',
         'font-sans',
-        'font-mono',
       ] as const
     ).map((token) => [token, value(token)]),
   ) as Theme
@@ -163,7 +161,7 @@ export function draw(
     context.strokeText(label, x, y + radius + 4 * labelScale)
     context.fillText(label, x, y + radius + 4 * labelScale)
   }
-  context.font = `${11 * labelScale}px ${theme['font-mono']}`
+  context.font = `${11 * labelScale}px ${theme['font-sans']}`
   context.textBaseline = 'middle'
   for (const line of shown) {
     const label = labels.get(line.predicate)
@@ -173,10 +171,10 @@ export function draw(
     const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
     const width = context.measureText(label).width + 12 * labelScale
     context.globalAlpha = 0.94
-    context.fillStyle = theme.background
+    context.fillStyle = theme.canvas
     context.fillRect(middle.x - width / 2, middle.y - 9 * labelScale, width, 18 * labelScale)
-    context.globalAlpha = 1
-    context.fillStyle = theme['muted-foreground']
+    context.globalAlpha = lit(line.id) ? 1 : 0.9
+    context.fillStyle = lit(line.id) ? theme.foreground : theme['muted-foreground']
     context.fillText(label, middle.x, middle.y)
   }
   context.globalAlpha = 1

@@ -63,7 +63,7 @@ export async function renderConceptMapImage({
     }
     const indexed = indexGraph(graph, state.vocabs, state.preferences.locale ?? defaultLocale)
     texts.set(
-      `11px ${theme['font-mono']}`,
+      `11px ${theme['font-sans']}`,
       [...indexed.relationTypes.values()].map(({ label }) => label),
     )
     await Promise.all(

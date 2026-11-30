@@ -16,9 +16,6 @@ export const sectionIds = [
   'sidebar.pinned-maps',
   'sidebar.maps',
   'inspector',
-  'inspector.connections',
-  'inspector.maps',
-  'inspector.nodes',
 ] as const satisfies readonly SectionId[]
 
 export type MapVisibility = {

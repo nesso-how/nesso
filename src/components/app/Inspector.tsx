@@ -16,12 +16,13 @@ import {
   Label,
   MarkdownInput,
 } from '@nesso-how/ui'
-import { ArrowUpDown, Trash2 } from 'lucide-react'
+import { ArrowUpDown, ChevronLeft, Trash2 } from 'lucide-react'
 import { MapDetails } from './MapDetails'
 import { ConceptMaps } from './ConceptMaps'
 import { ConceptConnections } from './ConceptConnections'
+import { ConnectionArrow } from './RelationPhrase'
+import { showConcept, useConceptTrail } from './concept-trail'
 import { ConceptColor } from './ConceptColor'
-import { InspectorSection } from './InspectorSection'
 import { DeleteConceptsDialog } from './DeleteConceptsDialog'
 import { nessoStore, useNessoStore } from '@/store'
 import type { HostStore } from '@/store/types'
@@ -107,7 +108,7 @@ function RelationInput({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor="relation-label">{t('relation')}</Label>
+      <Label htmlFor="relation-label">{t('name')}</Label>
       <Autocomplete.Root
         items={relationTypes}
         filteredItems={visible}
@@ -218,14 +219,20 @@ export function Inspector({
   )
   const concept =
     item?.kind === 'concept' ? graph.concepts.find((concept) => concept.id === item.id) : undefined
+  const activeMapId = useNessoStore((state) => state.workspace.activeMapId, store)
+  const trail = useConceptTrail(concept?.id, activeMapId)
+  const back = () => {
+    const id = trail.back()
+    if (id !== undefined) showConcept(store, id, renderer)
+  }
+  const previous =
+    trail.previous === undefined
+      ? undefined
+      : graph.concepts.find((concept) => concept.id === trail.previous)
   const selectedEdges = relationSelection(graph, selected)
   const selectedEdge = selectedEdges[0]
-  const labels = (ids: readonly string[]) =>
-    [...new Set(ids)]
-      .map((id) => graph.concepts.find((concept) => concept.id === id)?.label ?? '?')
-      .join(', ')
-  const sourceLabel = labels(selectedEdges.map(({ source }) => source))
-  const targetLabel = labels(selectedEdges.map(({ target }) => target))
+  const conceptName = (id: string) =>
+    graph.concepts.find((concept) => concept.id === id)?.label || t('concept')
   const selectedRelationId = selectedEdge?.predicate
   const selectedRelationLabel =
     selectedRelationId === activeVocab?.defaultTypeId
@@ -262,7 +269,24 @@ export function Inspector({
       className="nesso-scroll flex h-full flex-col gap-[26px] overflow-y-auto bg-background px-5 py-6 text-sm"
     >
       {selected.length > 0 && (
-        <ContextLabel>{t(selectedEdge ? 'relation' : item ? item.kind : 'selection')}</ContextLabel>
+        <div className="-my-2 flex min-h-8 items-center gap-2">
+          {previous ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ml-2 min-w-0 pl-1"
+              aria-label={t('backTo', { name: previous.label })}
+              onClick={back}
+            >
+              <ChevronLeft />
+              <span className="truncate">{previous.label}</span>
+            </Button>
+          ) : (
+            <ContextLabel>
+              {t(selectedEdge ? 'relation' : item ? item.kind : 'selection')}
+            </ContextLabel>
+          )}
+        </div>
       )}
       {selected.length === 0 ? (
         <MapDetails store={store} readonly={readonly} />
@@ -289,10 +313,11 @@ export function Inspector({
             <p className="text-xs text-muted-foreground">{t('outsideConcept')}</p>
           )}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="concept-label">{t('label')}</Label>
+            <Label htmlFor="concept-label">{t('name')}</Label>
             <Input
               key={concept.id}
               id="concept-label"
+              className="h-9 text-[15px] font-medium"
               maxLength={maxConceptLabelLength}
               aria-describedby={readonly ? undefined : conceptLabelHintId}
               data-document-edit
@@ -322,6 +347,13 @@ export function Inspector({
                 limitText={t('labelLengthLimitReached', { limit: maxConceptLabelLength })}
               />
             )}
+            <ConceptMaps
+              key={`maps:${concept.id}`}
+              store={store}
+              conceptIds={conceptIds}
+              readonly={readonly}
+              renderer={renderer}
+            />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="concept-notes">{t('notes')}</Label>
@@ -376,40 +408,39 @@ export function Inspector({
             readonly={readonly}
             autoFocus={focusRelation}
           />
-          <InspectorSection store={store} id="inspector.nodes" title={t('nodes')}>
-            <div className="mt-2 space-y-3">
-              <div className="flex flex-col gap-1">
-                <span className="font-mono text-[10px] leading-[14px] text-muted-foreground">
-                  {t('from')}
-                </span>
-                <span className="text-[13px] leading-[19px] break-words">{sourceLabel}</span>
-              </div>
-              <div className="flex flex-col gap-1">
-                <span className="font-mono text-[10px] leading-[14px] text-muted-foreground">
-                  {t('to')}
-                </span>
-                <span className="text-[13px] leading-[19px] break-words">{targetLabel}</span>
-              </div>
-              <Button
-                variant="outline"
-                className="w-full justify-start"
-                disabled={readonly || relationTypeOnly || invertedExists}
-                onClick={() => {
-                  store.applyOperations(
-                    selectedEdges.map((edge) => ({
-                      kind: 'relation.reconnect',
-                      id: relationKey(edge),
-                      source: edge.target,
-                      target: edge.source,
-                    })),
-                  )
-                }}
-              >
-                <ArrowUpDown />
-                {t('invertRelation')}
-              </Button>
-            </div>
-          </InspectorSection>
+          <div className="space-y-3">
+            <dl className="flex flex-col gap-1.5">
+              <dt className="text-xs leading-4 text-muted-foreground">{t('concepts')}</dt>
+              {selectedEdges.map((edge) => (
+                <dd
+                  key={relationKey(edge)}
+                  className="flex items-start gap-2 text-[13px] leading-[19px]"
+                >
+                  <span className="min-w-0 wrap-anywhere">{conceptName(edge.source)}</span>
+                  <ConnectionArrow outgoing label={t('to')} className="mt-[3.5px] size-3" />
+                  <span className="min-w-0 wrap-anywhere">{conceptName(edge.target)}</span>
+                </dd>
+              ))}
+            </dl>
+            <Button
+              variant="outline"
+              className="w-full justify-start"
+              disabled={readonly || relationTypeOnly || invertedExists}
+              onClick={() => {
+                store.applyOperations(
+                  selectedEdges.map((edge) => ({
+                    kind: 'relation.reconnect',
+                    id: relationKey(edge),
+                    source: edge.target,
+                    target: edge.source,
+                  })),
+                )
+              }}
+            >
+              <ArrowUpDown />
+              {t('invertRelation')}
+            </Button>
+          </div>
         </section>
       ) : null}
       {conceptIds.length > 0 && styled.length === conceptIds.length && (
@@ -425,19 +456,22 @@ export function Inspector({
           key={`connections:${concept.id}`}
           store={store}
           conceptId={concept.id}
-          defaultTypeId={activeVocab?.defaultTypeId}
           readonly={readonly}
           renderer={renderer}
+          onFollow={trail.follow}
         />
       )}
-      {conceptIds.length > 0 && (
-        <ConceptMaps
-          key={JSON.stringify(conceptIds)}
-          store={store}
-          conceptIds={conceptIds}
-          readonly={readonly}
-          renderer={renderer}
-        />
+      {!concept && conceptIds.length > 0 && (
+        <section className="flex flex-col gap-1.5">
+          <ContextLabel>{t('maps')}</ContextLabel>
+          <ConceptMaps
+            key={JSON.stringify(conceptIds)}
+            store={store}
+            conceptIds={conceptIds}
+            readonly={readonly}
+            renderer={renderer}
+          />
+        </section>
       )}
       {concept && (
         <Button

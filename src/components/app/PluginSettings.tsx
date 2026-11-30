@@ -315,7 +315,9 @@ export function PluginSettings({
               onClick={() => onPageChange('plugins')}
             >
               {t('pluginInstalled')}
-              <span className="font-mono text-[10px] text-muted-foreground">{plugins.length}</span>
+              <span className="text-[11px] text-muted-foreground tabular-nums">
+                {plugins.length}
+              </span>
             </Button>
             {externalAvailable && (
               <Button

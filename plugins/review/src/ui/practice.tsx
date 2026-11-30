@@ -3,10 +3,9 @@ import { Button, Kbd, PluginContent, PluginPage } from '@nesso-how/ui'
 import type { ActionContext, ActionState } from '@nesso-how/plugin'
 import type { Review } from '../scheduler.ts'
 import { messages } from '../i18n.ts'
-import { ConceptDot } from './concept-dot.tsx'
 import { formatInterval } from './format.ts'
 import { Overview, UndoButton } from './overview.tsx'
-import { Prompt, Reference } from './reference.tsx'
+import { StudyCard } from './study-card.tsx'
 
 export function Practice({
   state,
@@ -124,25 +123,18 @@ export function Practice({
       <div className={`review-main${current ? ' is-studying' : ''}`}>
         <div ref={reading} className="review-reading nesso-scroll">
           {current && session ? (
-            <PluginContent className="review-study nesso-scroll">
-              <p className="review-step">
-                {session.index + 1} / {session.ids.length}
-              </p>
-              <div className="review-progress" aria-hidden="true">
-                <span style={{ transform: `scaleX(${session.index / session.ids.length})` }} />
-              </div>
-              <div className="review-question">
-                <ConceptDot color={current.color} />
-                <h1 ref={heading} tabIndex={-1}>
-                  {current.label}
-                </h1>
-              </div>
-              {revealed ? (
-                <Reference current={current} state={state} t={t} />
-              ) : (
-                <Prompt current={current} state={state} t={t} />
-              )}
-            </PluginContent>
+            <StudyCard
+              state={state}
+              current={current}
+              session={session}
+              previews={previews}
+              time={time}
+              t={t}
+              heading={heading}
+              ready={!busy && !failed}
+              onReveal={() => review.reveal()}
+              onRate={rate}
+            />
           ) : (
             <Overview
               state={state}
@@ -167,6 +159,7 @@ export function Practice({
                       <Button
                         key={grade}
                         className={`review-rating-grade-${grade}`}
+                        data-grade={grade}
                         variant="outline"
                         disabled={busy || failed}
                         aria-keyshortcuts={String(grade)}
@@ -179,6 +172,10 @@ export function Practice({
                       </Button>
                     ))}
                   </div>
+                  <p className="review-gesture-hint" aria-hidden="true">
+                    <span>← {t.again}</span>
+                    <span>{t.good} →</span>
+                  </p>
                   <div className="review-session-actions">
                     {undoButton}
                     {endButton}
@@ -197,6 +194,7 @@ export function Practice({
                     <Kbd>{t.space}</Kbd>
                     {endButton}
                   </div>
+                  <p className="review-tap-hint">{t.tapCard}</p>
                   {undoButton && <div className="review-session-actions">{undoButton}</div>}
                 </>
               )}

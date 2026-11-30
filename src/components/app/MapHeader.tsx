@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { defaultLocale } from '@nesso-how/i18n'
 import { ActionIcon, IconButton, Menu, MenuItem, MenuPopup, PanelHeader, Tabs } from '@nesso-how/ui'
 import { ChevronDown, MoreHorizontal } from 'lucide-react'
+import { CanvasIcon } from './CanvasIcon'
 import { useTranslation } from '@/i18n'
 import { openCanvasTab, useCanvasTabs, usePluginPanel, useMapActions } from '@/plugins'
 import {
@@ -58,7 +59,7 @@ export function MapHeader({
       {tab.badge &&
         (preview ? (
           <span
-            className="font-mono text-[10px] text-muted-foreground"
+            className="text-[11px] text-muted-foreground tabular-nums"
             aria-label={t('actionBadgeCount', { count: preview.badgeCount })}
           >
             {preview.badgeCount}
@@ -127,7 +128,7 @@ export function MapHeader({
         className="canvas-tabs pointer-events-none invisible absolute top-0 left-0 whitespace-nowrap"
       >
         <span className="canvas-tab">
-          <ActionIcon name="share" />
+          <CanvasIcon map={!!map} />
           {t(canvasLabel)}
         </span>
         <span className="h-4 w-px" />
@@ -148,7 +149,7 @@ export function MapHeader({
           'graph',
           0,
           <>
-            <ActionIcon name="share" />
+            <CanvasIcon map={!!map} />
             {t(canvasLabel)}
           </>,
           t(canvasLabel),

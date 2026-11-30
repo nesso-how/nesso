@@ -25,7 +25,7 @@ export function MapMenuSections({
   return sections.map((section, index) => (
     <Menu.Group key={section.key}>
       {(afterGraph || index > 0) && <Menu.Separator className="my-1 h-px bg-border" />}
-      <Menu.GroupLabel className="px-2.5 pt-2 pb-1 font-mono text-[11px] leading-4 break-words text-muted-foreground">
+      <Menu.GroupLabel className="px-2.5 pt-2 pb-1 text-xs leading-4 break-words text-muted-foreground">
         {section.name}
       </Menu.GroupLabel>
       {section.maps.map(renderMap)}

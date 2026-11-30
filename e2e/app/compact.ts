@@ -23,31 +23,46 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
 
   window.setContentSize(390, 844)
   await window.loadURL(url)
+  await ready(`!!document.querySelector('.intro-explorer')`)
+  window.webContents.debugger.attach('1.3')
+  await window.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', {
+    enabled: true,
+    maxTouchPoints: 5,
+  })
   await ready(`!!document.querySelector('.compact-intro-footer button')`)
   await ready(`!document.querySelector('.splash')`)
-  for (const [scheme, shade] of [
-    ['light', 0x39],
-    ['dark', 0xc6],
-  ] as const) {
-    const point = await evaluate<{ x: number; y: number }>(`(async () => {
-      const logo = document.querySelector('.compact-intro-header img');
-      logo.style.colorScheme = ${JSON.stringify(scheme)};
-      await logo.decode();
-      await Promise.all(logo.closest('.intro').getAnimations().map(animation => animation.finished));
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const {left, top} = logo.getBoundingClientRect();
-      return { x: Math.round(left + 6), y: Math.round(top + 6) };
-    })()`)
-    const pixel = (
-      await window.webContents.capturePage({ ...point, width: 1, height: 1 })
-    ).toBitmap()
-    assert.ok(Math.abs(pixel[0] - shade) <= 2, `Logo color in ${scheme} appearance: ${pixel[0]}`)
-  }
   assert.equal(
-    await evaluate(`!!document.querySelector('.compact-intro-footer p')`),
+    await evaluate(`!!document.querySelector('.compact-intro-desktop')`),
     name === 'static-web',
   )
   await click('.compact-intro-footer button')
+  const openFromExplore = async (title: string) => {
+    await ready(`!!document.querySelector('.explore')`)
+    await evaluate(
+      `[...document.querySelectorAll('.explore button')].find(button=>button.textContent.startsWith(${JSON.stringify(title)})||button.ariaLabel===${JSON.stringify(title)}).click()`,
+    )
+    await ready(
+      `document.querySelector('.compact-map-bar h1')?.textContent===${JSON.stringify(title)}`,
+    )
+    await click('.compact-map-bar button')
+  }
+  await openFromExplore('Energy')
+  await openFromExplore('Graph')
+  await ready(`document.querySelector('.explore-card')?.textContent.startsWith('Energy')`)
+  const initialScheme = await evaluate<string>(`document.documentElement.style.colorScheme`)
+  for (const scheme of initialScheme === 'dark' ? ['light', 'dark'] : ['dark', 'light']) {
+    await click('.explore header button')
+    await ready(`document.documentElement.style.colorScheme===${JSON.stringify(scheme)}`)
+  }
+  assert.equal(
+    await evaluate(
+      `[...document.querySelectorAll('.explore button')].some(button=>button.textContent==='Share Nesso')`,
+    ),
+    name === 'static-web',
+  )
+  await evaluate(
+    `[...document.querySelectorAll('.explore button')].find(button=>button.textContent.startsWith('Coffee')).click()`,
+  )
   await ready(`(()=>{
     const canvas=document.querySelector('#canvas .react-flow')?.getBoundingClientRect();
     const nodes=[...document.querySelectorAll('#canvas .react-flow__node')].map(node=>node.getBoundingClientRect());
@@ -56,10 +71,6 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
   assert.equal(await evaluate(`!!document.querySelector('.nesso-sheet')`), false)
   await click('[data-id="urn:nesso:example:coffee"]')
   await centered()
-  assert.equal(
-    await evaluate(`!!document.querySelector('.nesso-sheet-footer button')`),
-    name === 'static-web',
-  )
   await evaluate(
     `document.querySelector('.react-flow__edge-interaction').dispatchEvent(new MouseEvent('click',{bubbles:true}))`,
   )
@@ -68,19 +79,24 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
   await click('.nesso-sheet li button')
   await ready(`document.querySelector('.nesso-sheet-title')?.textContent==='Energy'`)
   await centered()
+  await evaluate(
+    `[...document.querySelectorAll('.nesso-sheet button')].find(button=>button.textContent==='Energy'&&!button.ariaCurrent).click()`,
+  )
+  await ready(`document.querySelector('.compact-map-bar h1')?.textContent==='Energy'`)
+  await centered()
 
   window.setContentSize(1280, 900)
-  await ready(`!document.querySelector('.compact-tab-bar')`)
+  await ready(`!document.querySelector('.compact-toolbar')`)
   await click('[data-id="urn:nesso:example:coffee"]')
   window.setContentSize(568, 320)
   await ready(
-    `!!document.querySelector('.compact-tab-bar') && !document.querySelector('.nesso-sheet')`,
+    `!!document.querySelector('.compact-toolbar') && !document.querySelector('.nesso-sheet')`,
   )
   assert.equal(await evaluate(`!!document.querySelector('.react-flow__node.selected')`), false)
 
   const openReview = async () => {
     await evaluate(
-      `[...document.querySelectorAll('.compact-tab')].find(tab=>tab.textContent.startsWith('Review')).click()`,
+      `[...document.querySelectorAll('.compact-tool')].find(tab=>tab.textContent.startsWith('Review')).click()`,
     )
     await ready(
       `document.querySelector('[data-plugin-panel]')?.getAttribute('aria-busy')==='false'`,
@@ -93,7 +109,7 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
   const reviewReady = (script: string) => waitFor(() => frame.executeJavaScript(script), Boolean)
   await reviewReady(`!!document.querySelector('.review-reveal button')`)
   window.setContentSize(1000, 900)
-  await ready(`!document.querySelector('.compact-tab-bar')`)
+  await ready(`!document.querySelector('.compact-toolbar')`)
   await reviewReady(
     `innerWidth<768 && getComputedStyle(document.querySelector('.review-reveal kbd')).display!=='none'`,
   )
@@ -101,16 +117,13 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
     await frame.executeJavaScript(
       `getComputedStyle(document.documentElement).getPropertyValue('--nesso-reading-font-size').trim()`,
     ),
-    '13px',
+    '14px',
   )
-  window.webContents.debugger.attach('1.3')
-  await window.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', {
-    enabled: true,
-    maxTouchPoints: 5,
-  })
   window.setContentSize(568, 320)
-  await ready(`!!document.querySelector('.compact-tab-bar')`)
-  await click('.compact-tab-list [role="tab"]')
+  await ready(
+    `!document.querySelector('.compact-toolbar') && document.querySelector('.compact-panel-bar h1')?.textContent==='Review'`,
+  )
+  await click('.compact-panel-bar button')
   await ready(`!document.querySelector('[data-plugin-panel]')`)
   await waitFor(
     () => frame.executeJavaScript(`document.getElementById('root').textContent===''`),

@@ -53,7 +53,7 @@ Map notes are included in backups but not in JSON-LD exports, and if you undo a 
 
 Open **Review** from the map's actions, where its badge counts the concepts that are new or due. In a round, try to recall each concept before revealing the answer. When the concept has connections in this map, the prompt shows their types and directions so you can try to recall what's at the other end, and the answer then shows the concept's notes and connections.
 
-Press **Space** to reveal the answer, then **1–4** to rate it **Again**, **Hard**, **Good**, or **Easy**. The rating schedules the concept's next review across all its maps. To revisit earlier ratings in the round, use **Undo rating** or **Backspace**, which also work from the completion screen. **Escape** or **End session** takes you back to the overview and keeps the ratings you've already given. If progress can't be read or saved, reload it before rating again.
+Press **Space** to reveal the answer, then **1–4** to rate it **Again**, **Hard**, **Good**, or **Easy**. On a touch screen you can also swipe the revealed card left for **Again** or right for **Good**. The rating schedules the concept's next review across all its maps. To revisit earlier ratings in the round, use **Undo rating** or **Backspace**, which also work from the completion screen. **Escape** or **End session** takes you back to the overview and keeps the ratings you've already given. On a phone, **Close** ends the session and also keeps your ratings. If progress can't be read or saved, reload it before rating again.
 
 ## Share a map or restore your work
 

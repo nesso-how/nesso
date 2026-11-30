@@ -58,7 +58,6 @@ export function MapDetails({
   const workspace = useNessoStore((state) => state.workspace, store)
   const mapGraph = useNessoStore((state) => state.mapGraph, store)
   const map = workspace.maps.find((map) => map.id === workspace.activeMapId)
-  const pinned = !!map && workspace.pinnedMapIds.includes(map.id)
 
   return (
     <>
@@ -73,22 +72,6 @@ export function MapDetails({
         />
       )}
       {!map && <MapVisibility store={store} />}
-      {map && (
-        <div className="flex items-center justify-between gap-3">
-          <Label id="map-pin-label">{t('pinned')}</Label>
-          <Button
-            role="switch"
-            aria-checked={pinned}
-            aria-labelledby="map-pin-label"
-            disabled={readonly}
-            variant="ghost"
-            className="h-5 min-h-0 w-8 rounded-sm border-border bg-background p-0.5 aria-checked:border-muted-foreground/60"
-            onClick={() => store.setMapPinned(map.id, !pinned)}
-          >
-            <span className="size-3 rounded-[2px] bg-muted-foreground transition-transform [[aria-checked=true]_&]:translate-x-1.5 [[aria-checked=true]_&]:bg-foreground [[aria-checked=false]_&]:-translate-x-1.5" />
-          </Button>
-        </div>
-      )}
       <Button
         ref={deleteTrigger}
         disabled={readonly}

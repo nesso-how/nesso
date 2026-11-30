@@ -137,10 +137,7 @@ export async function verifyMapGroups(context: CheckContext) {
   assert.equal(await evaluate(energyDetail(pinned)), group)
   assert.equal(await evaluate(energyDetail(group)), null)
   const graphTitle = element('[data-slot="sidebar-inner"] button > span:first-child', 'Graph')
-  assert.match(
-    await evaluate<string>(`(${graphTitle}).nextElementSibling.textContent`),
-    /^\d+ concepts?$/,
-  )
+  assert.match(await evaluate<string>(`(${graphTitle}).nextElementSibling.textContent`), /^\d+$/)
 
   await click(actions(group))
   await ready(`!!(${move})`)
@@ -162,21 +159,33 @@ export async function verifyMapGroups(context: CheckContext) {
     `(${section(group)}).getAttribute('aria-expanded')==='false' && !(${actions(group)}).getClientRects().length`,
   )
 
-  window.setContentSize(390, 844)
-  const switcher = `document.querySelector('.compact-map-switcher')`
-  await click(switcher)
-  const energyOptions = `[...document.querySelectorAll('[role="menuitem"]')].filter(item=>item.textContent.trim().startsWith('Energy'))`
-  await ready(`(${energyOptions}).length===2`)
-  assert.deepEqual(
-    await evaluate(
-      `(${energyOptions}).map(item=>document.getElementById(item.closest('[role="group"][aria-labelledby]')?.getAttribute('aria-labelledby'))?.textContent)`,
-    ),
-    [pinned, group],
-  )
-  await evaluate(`(${energyOptions})[1].focus()`)
-  key('Enter')
-  await ready(`(${switcher})?.textContent.trim()==='Energy' && (${energyOptions}).length===0`)
+  window.setContentSize(600, 844)
+  const toggle = (label: string) => `document.querySelector('[aria-label="${label}"]')`
+  const panels = (sidebar: string, inspector: string) =>
+    ready(`!!(${toggle(sidebar)}) && !!(${toggle(inspector)})`)
+  await panels('Expand sidebar', 'Expand inspector')
+  await click(toggle('Expand sidebar'))
+  await panels('Collapse sidebar', 'Expand inspector')
+  await click(toggle('Expand inspector'))
+  await panels('Expand sidebar', 'Collapse inspector')
 
+  await window.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', {
+    enabled: true,
+    maxTouchPoints: 5,
+  })
+  window.setContentSize(390, 844)
+  const exploreRow = (label: string, name: string) =>
+    `[...([...document.querySelectorAll('.explore section')].find(section=>section.querySelector('h2')?.firstChild?.textContent===${JSON.stringify(label)})?.querySelectorAll('button')??[])].find(button=>button.textContent.trim().startsWith(${JSON.stringify(name)}))`
+  await ready(`!!(${exploreRow(pinned, 'Energy')})`)
+  assert.equal(await evaluate(`!!(${exploreRow(group, 'Energy')})`), false)
+  await click(exploreRow(pinned, 'Energy'))
+  await ready(
+    `document.querySelector('.compact-map-bar h1')?.textContent==='Energy' && !document.querySelector('.explore')`,
+  )
+
+  await window.webContents.debugger.sendCommand('Emulation.setTouchEmulationEnabled', {
+    enabled: false,
+  })
   window.setContentSize(1280, 900)
   await ready(`(${titles(ungrouped)})==='Coffee,Rest'`)
   let release = await drag(

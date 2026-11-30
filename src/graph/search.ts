@@ -1,6 +1,6 @@
 import type { GraphSnapshot, WorkspaceMap } from '@nesso-how/core'
 import { revealConceptOperations } from '../store/maps.ts'
-import type { HostStore } from '../store/types.ts'
+import type { HostOperation, HostState, HostStore } from '../store/types.ts'
 
 export type SearchResult = { readonly label: string } & (
   | { readonly kind: 'map'; readonly id: string | null; readonly count: number }
@@ -72,6 +72,47 @@ export function searchGraph(
   ]
 }
 
+export function withContainingMaps(
+  results: readonly SearchResult[],
+  maps: readonly WorkspaceMap[],
+): SearchResult[] {
+  const listed = new Set(results.flatMap((result) => (result.kind === 'map' ? [result.id] : [])))
+  const found = new Set(results.flatMap((result) => (result.kind === 'concept' ? [result.id] : [])))
+  return [
+    ...results,
+    ...maps
+      .filter((map) => !listed.has(map.id) && map.members.some(({ id }) => found.has(id)))
+      .map((map) => ({
+        kind: 'map' as const,
+        id: map.id,
+        label: map.name,
+        count: map.members.length,
+      })),
+  ]
+}
+
+export function conceptHomes(maps: readonly WorkspaceMap[], conceptId: string) {
+  const homes = maps.filter(({ members }) => members.some(({ id }) => id === conceptId))
+  return { homes, color: homes[0]?.members.find(({ id }) => id === conceptId)?.color }
+}
+
+export function noteExcerpt(label: string, notes: string | undefined, query: string) {
+  const text = normalize(query)
+  if (!text || !notes || normalize(label).includes(text)) return undefined
+  const plain = notes
+    .normalize('NFC')
+    .replace(/[*_`#>[\]]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const folded = plain.replace(/[\s\S]/g, (char) => char.normalize('NFD')[0].toLowerCase()[0])
+  const token = text.split(/\s+/)[0]
+  const index = folded.indexOf(token)
+  if (index < 0) return undefined
+  const start = Math.max(0, index - 24)
+  const end = Math.min(plain.length, index + token.length + 56)
+  return `${start > 0 ? '…' : ''}${plain.slice(start, end)}${end < plain.length ? '…' : ''}`
+}
+
 export function addToActiveMap(
   store: HostStore,
   renderer: { readonly addToMap: (id: string) => void } | null,
@@ -85,6 +126,31 @@ export function addToActiveMap(
   store.applyOperations([{ kind: 'selection.set', value: [{ kind: 'concept', id }] }])
 }
 
+export function openConcept(store: HostStore, id: string): void {
+  const state = store.getState()
+  const { graph, workspace } = state
+  if (!graph.concepts.some((concept) => concept.id === id)) return
+  const holds = (map: WorkspaceMap | undefined) => !!map?.members.some((member) => member.id === id)
+  const byId = (mapId: string | null) => workspace.maps.find((map) => map.id === mapId)
+  const mapId =
+    (holds(byId(workspace.activeMapId)) ? workspace.activeMapId : undefined) ??
+    workspace.maps.find(holds)?.id ??
+    null
+  store.applyOperations(showConceptOperations(state, id, mapId))
+}
+
+function showConceptOperations(
+  state: HostState,
+  id: string,
+  mapId: string | null,
+): HostOperation[] {
+  return [
+    { kind: 'map.activate', id: mapId },
+    ...(mapId === null ? revealConceptOperations(state, id) : []),
+    { kind: 'selection.set', value: [{ kind: 'concept', id }] },
+  ]
+}
+
 export function openSearchResult(store: HostStore, result: SearchResult): void {
   const state = store.getState()
   const { graph, workspace } = state
@@ -96,10 +162,7 @@ export function openSearchResult(store: HostStore, result: SearchResult): void {
     const current = workspace.maps.find(({ id }) => id === workspace.activeMapId)
     const mapId = current?.members.some(({ id }) => id === result.id) ? current.id : null
     store.applyOperations([
-      { kind: 'map.activate', id: mapId },
-      ...(mapId === null ? revealConceptOperations(state, result.id) : []),
-      { kind: 'selection.set', value: [{ kind: 'concept', id: result.id }] },
-      { kind: 'preferences.section', id: 'inspector', open: true },
+      ...showConceptOperations(state, result.id, mapId),
       { kind: 'preferences.inspectorTab', value: 'details' },
     ])
   }

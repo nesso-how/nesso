@@ -12,7 +12,7 @@ export function PanelHeader({
     <header
       className={cn(
         'nesso-panel-header',
-        size === 'lg' && 'h-[49px] pointer-coarse:h-[52px]',
+        size === 'lg' && 'h-[49px] pointer-coarse:h-14',
         className,
       )}
       {...props}

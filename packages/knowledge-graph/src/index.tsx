@@ -33,7 +33,7 @@ const budget = 12
 
 const Controls = ({ className, children }: { className: string; children: ReactNode }) => (
   <div
-    className={`absolute left-[15px] flex gap-0.5 overflow-hidden rounded-(--radius-control) border border-border bg-background p-0.5 ${className}`}
+    className={`absolute flex gap-0.5 overflow-hidden rounded-(--radius-control) border border-border bg-background p-0.5 ${className}`}
   >
     {children}
   </div>
@@ -65,6 +65,8 @@ export function KnowledgeGraph({
   store,
   layout,
   readOnly = false,
+  controlsPosition = 'bottom-left',
+  bottomInset = 0,
   focusRef,
   onOpen,
 }: {
@@ -72,6 +74,8 @@ export function KnowledgeGraph({
   store: Pick<NessoStore, 'getState' | 'subscribe' | 'applyOperations' | 'undo' | 'redo'>
   layout: KnowledgeGraphLayout
   readOnly?: boolean
+  controlsPosition?: 'bottom-left' | 'top-right'
+  bottomInset?: number
   focusRef?: RefObject<HTMLDivElement | null>
   onOpen?: (id: string, point: Point) => void
 }) {
@@ -88,9 +92,11 @@ export function KnowledgeGraph({
   const recenter = useRef(() => {})
   const focus = useRef<(id: string) => void>(() => {})
   const open = useRef(onOpen)
+  const inset = useRef(bottomInset)
   useLayoutEffect(() => {
     open.current = onOpen
-  }, [onOpen])
+    inset.current = bottomInset
+  }, [onOpen, bottomInset])
   useImperativeHandle(ref, () => ({ focusConcept: (id) => focus.current(id) }), [])
 
   useEffect(() => {
@@ -227,7 +233,7 @@ export function KnowledgeGraph({
       const next = {
         k,
         x: element.clientWidth / 2 - bubble.x! * k,
-        y: element.clientHeight / 2 - bubble.y! * k,
+        y: Math.max(0, element.clientHeight - inset.current) / 2 - bubble.y! * k,
       }
       move(next)
       if (forces.alpha() >= forces.alphaMin())
@@ -544,13 +550,17 @@ export function KnowledgeGraph({
         aria-hidden="true"
         className="pointer-events-none absolute hidden border border-primary bg-(--selection-halo)"
       />
-      <Controls className="bottom-[15px]">
+      <Controls
+        className={
+          controlsPosition === 'top-right' ? 'top-[15px] right-[15px]' : 'bottom-[15px] left-[15px]'
+        }
+      >
         <ControlButton label={t('fitView')} shortcut="f" onClick={() => recenter.current()}>
           <Maximize aria-hidden="true" />
         </ControlButton>
       </Controls>
       {!readOnly && (
-        <Controls className="top-[15px]">
+        <Controls className="top-[15px] left-[15px]">
           <ControlButton label={t('undo')} onClick={store.undo} disabled={!canUndo}>
             <Undo2 aria-hidden="true" />
           </ControlButton>

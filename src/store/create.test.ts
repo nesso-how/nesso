@@ -1528,14 +1528,14 @@ test('section preferences are global, immutable, validated and independent of th
     assert.deepEqual(closed.preferences.collapsedSections, [id])
   }
   assert.equal(notifications, sectionIds.length * 2)
-  const collapsedSections: SectionId[] = ['sidebar', 'inspector.maps']
+  const collapsedSections: SectionId[] = ['sidebar', 'sidebar.maps']
   const restored = createNessoStore(fixture(), {
     preferences: { ...before.preferences, collapsedSections },
   })
-  collapsedSections.push('inspector.nodes')
+  collapsedSections.push('inspector')
   assert.deepEqual(restored.store.getState().preferences.collapsedSections, [
     'sidebar',
-    'inspector.maps',
+    'sidebar.maps',
   ])
   const state = host.store.getState()
   assert.throws(() => host.store.setSectionOpen('missing' as SectionId, false), NessoError)

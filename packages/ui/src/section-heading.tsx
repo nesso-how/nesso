@@ -16,7 +16,7 @@ export function SectionHeading({
       size="sm"
       aria-expanded={open}
       className={cn(
-        'nesso-section-heading w-full justify-start font-mono text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent',
+        'nesso-section-heading w-full justify-start text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent',
         className,
       )}
     >

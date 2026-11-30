@@ -51,7 +51,7 @@ test('vocabulary translations accept supported locales and reject invalid or ove
       {
         id: 'urn:part',
         label: 'partOf',
-        translations: { en: 'is part of', it: 'è parte di', 'zh-CN': '是其一部分' },
+        translations: { en: 'is part of', it: 'è parte di', 'zh-CN': '属于' },
       },
     ],
     defaultTypeId: 'urn:part',

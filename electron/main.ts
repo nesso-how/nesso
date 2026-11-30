@@ -91,6 +91,8 @@ const createWindow = async (connectPersistence: (window: BrowserWindow) => void)
   const state = createWindowState(app.getPath('userData'), screen)
   const window = new BrowserWindow({
     ...state.bounds,
+    minWidth: 720,
+    minHeight: 480,
     show: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1d20' : '#ffffff',
     icon: path.join(root, 'icon-512.png'),
