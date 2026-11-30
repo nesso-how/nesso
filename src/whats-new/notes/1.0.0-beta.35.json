@@ -1,0 +1,14 @@
+{
+  "en": [
+    "When several relationships of the same type connect to a concept from the same side, the map can show one shared label instead of repeating it on every line.",
+    "Review uses a new model to schedule practice. Your progress carries over for concepts with a complete review history; concepts with an incomplete history start fresh."
+  ],
+  "it": [
+    "Quando più relazioni dello stesso tipo si collegano a un concetto dallo stesso lato, la mappa può mostrare un’unica etichetta invece di ripeterla su ogni linea.",
+    "Ripasso usa un nuovo modello per programmare le sessioni. I progressi vengono mantenuti per i concetti con una cronologia completa dei ripassi; quelli con una cronologia incompleta ripartono da zero."
+  ],
+  "zh-CN": [
+    "当多条同类关系从同一侧连接到一个概念时，导图可以只显示一个共用标签，无需在每条连线上重复显示。",
+    "复习功能使用新模型安排复习时间。复习记录完整的概念会保留进度；记录不完整的概念将从头开始复习。"
+  ]
+}

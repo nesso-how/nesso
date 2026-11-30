@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.0-beta.35 — 2026-11-30
+
+### Breaking Changes
+
+- **review:** Adopt FSRS-7 and rebuild FSRS-6 progress (#441)
+  Review progress records stay at version 2 but are saved
+  with the `FSRS-7` model, which adds `stabilityFast` to cards and allows
+  fractional `scheduledDays`. Earlier Review versions cannot read them.
+
+### Features
+
+- **concept-map:** Bundle relations sharing an anchor and type (#439)
+- **dev:** Add headless UI captures with pnpm snap (#442)
+
+### Fixes
+
+- **mcp:** Preserve approvals across unrelated edits (#438)
+
 ## 1.0.0-beta.34 — 2026-11-30
 
 ### Breaking Changes
