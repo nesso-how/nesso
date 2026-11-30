@@ -24,9 +24,17 @@ export type ConceptData = {
 }
 export type ConceptNode = Node<ConceptData, 'concept' | 'relationGroup'>
 
+export type BundleSegment = {
+  id: string
+  anchorEnd: 'source' | 'target'
+  length: number
+  fan?: number
+}
+
 export type RelationEdge = Edge<
   {
     relations?: readonly string[]
+    bundle?: BundleSegment
     sourceOffset?: number
     targetOffset?: number
     sourceReferenceOffset?: number

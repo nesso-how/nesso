@@ -70,6 +70,50 @@ export async function verifyImages(context: CheckContext) {
   await evaluate(
     `document.querySelector('#canvas .react-flow__pane').dispatchEvent(new MouseEvent('click',{bubbles:true}))`,
   )
+  const canvas = '#canvas .react-flow'
+  const { webContents } = context.window
+  const ready = (script: string) => waitFor(() => evaluate<boolean>(script), Boolean)
+  const key = (keyCode: string) => {
+    webContents.sendInputEvent({ type: 'keyDown', keyCode })
+    webContents.sendInputEvent({ type: 'keyUp', keyCode })
+  }
+  const handle = async (label: string) => {
+    const selector = JSON.stringify(`${canvas} [aria-label="${label}"]`)
+    await ready(`document.querySelector(${selector})?.getAttribute('aria-hidden')==='false'`)
+    await evaluate(`document.querySelector(${selector}).focus()`)
+    key('Enter')
+  }
+  const click = (selector: string) =>
+    evaluate(
+      `document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new MouseEvent('click',{bubbles:true}))`,
+    )
+  await click(`${canvas} .react-flow__node[data-id="urn:nesso:example:coffee"]`)
+  await handle('Connect from Coffee')
+  await handle('Connect to Focus')
+  await ready(`!!document.querySelector('#relation-label')`)
+  await evaluate(`document.querySelector('#relation-label').focus()`)
+  await webContents.insertText('can disrupt')
+  key('Enter')
+
+  const shared = `${canvas} .relation-bundle-shared`
+  const branchId = JSON.stringify([
+    'urn:nesso:example:coffee',
+    'urn:nesso:example:disrupts',
+    'urn:nesso:example:focus',
+  ])
+  const branch = `${canvas} .react-flow__edge[data-id="${branchId.replaceAll('"', '\\"')}"]`
+  await ready(
+    `document.querySelector('${shared} .react-flow__edge-text')?.textContent==='can disrupt'`,
+  )
+  await click(`${shared} .react-flow__edge-textbg`)
+  await ready(`document.querySelectorAll('${canvas} .react-flow__edge.selected').length===3`)
+  await click(`${branch} .react-flow__edge-interaction`)
+  await ready(
+    `document.querySelector(${JSON.stringify(`${branch}.selected`)}) &&
+      document.querySelectorAll('${canvas} .react-flow__edge.selected').length===1`,
+  )
+  await click(`${canvas} .react-flow__pane`)
+
   const before = await evaluate<{ transform: string; selected: number }>(
     `({transform:document.querySelector('#canvas .react-flow__viewport').style.transform,selected:document.querySelectorAll('#canvas .selected').length})`,
   )
@@ -86,7 +130,7 @@ export async function verifyImages(context: CheckContext) {
         return { x: (rect.left - origin.left) / zoom, y: (rect.top - origin.top) / zoom, width: rect.width / zoom, height: rect.height / zoom }
       }),
       edges: [...viewport.querySelectorAll('.react-flow__edge-path')].map(path =>
-        [0.2, 0.35, 0.65, 0.8].map(fraction => {
+        (path.closest('.relation-bundle-shared') ? [0.12, 0.22, 0.78, 0.88] : [0.2, 0.35, 0.65, 0.8]).map(fraction => {
           const point = path.getPointAtLength(path.getTotalLength() * fraction)
           return { x: point.x, y: point.y }
         })),

@@ -8,6 +8,18 @@ type Endpoints = {
   targetPosition: Position
 }
 
+export const outward = (side: Position, distance: number): Point => ({
+  x: side === Position.Left ? -distance : side === Position.Right ? distance : 0,
+  y: side === Position.Top ? -distance : side === Position.Bottom ? distance : 0,
+})
+
+export const oppositeSide = {
+  [Position.Left]: Position.Right,
+  [Position.Right]: Position.Left,
+  [Position.Top]: Position.Bottom,
+  [Position.Bottom]: Position.Top,
+}
+
 const offset = (distance: number) => (distance >= 0 ? distance / 2 : 6.25 * Math.sqrt(-distance))
 
 const control = (point: Point, other: Point, position: Position): Point => {
@@ -54,6 +66,41 @@ export function relationCurve(endpoints: Endpoints, bend = 0, reference = endpoi
       x: anchor.x + normal.x * bend,
       y: anchor.y + normal.y * bend,
     },
+  }
+}
+
+export function bundleCurve(
+  endpoints: Endpoints,
+  anchorEnd: 'source' | 'target',
+  length: number,
+  shared: boolean,
+  fan = 0,
+) {
+  const outgoing = anchorEnd === 'source'
+  const anchor = endpoints[anchorEnd]
+  const side = outgoing ? endpoints.sourcePosition : endpoints.targetPosition
+  const delta = outward(side, length)
+  const fork = { x: anchor.x + delta.x, y: anchor.y + delta.y }
+  if (shared) {
+    const [source, target] = outgoing ? [anchor, fork] : [fork, anchor]
+    return {
+      path: `M${source.x},${source.y} L${target.x},${target.y}`,
+      midpoint: { x: anchor.x + delta.x / 2, y: anchor.y + delta.y / 2 },
+    }
+  }
+  const branch = outgoing ? { ...endpoints, source: fork } : { ...endpoints, target: fork }
+  const member = outgoing ? branch.target : branch.source
+  const memberSide = outgoing ? branch.targetPosition : branch.sourcePosition
+  const direction = (member.x - fork.x) * delta.x + (member.y - fork.y) * delta.y
+  const controlSide = direction >= 0 ? side : oppositeSide[side]
+  const start = control(fork, member, controlSide)
+  const end = control(member, fork, memberSide)
+  if (delta.x) start.y += fan
+  else start.x += fan
+  const [first, second] = outgoing ? [start, end] : [end, start]
+  return {
+    path: `M${branch.source.x},${branch.source.y} C${first.x},${first.y} ${second.x},${second.y} ${branch.target.x},${branch.target.y}`,
+    midpoint: fork,
   }
 }
 

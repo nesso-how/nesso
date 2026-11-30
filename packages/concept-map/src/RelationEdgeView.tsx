@@ -10,7 +10,7 @@ import {
 } from '@xyflow/react'
 import type { RelationEdge } from './types'
 import { conceptNodeMinSize, relationSides } from './adapters'
-import { draggedBend, relationCurve } from './relation-curve'
+import { bundleCurve, draggedBend, outward, relationCurve } from './relation-curve'
 import { useCanvasContext, useNesso } from './store'
 import { useTranslation } from './i18n'
 
@@ -18,11 +18,6 @@ const shift = (position: Position, offset = 0) =>
   position === Position.Top || position === Position.Bottom
     ? { x: offset, y: 0 }
     : { x: 0, y: offset }
-
-const outward = (position: Position, distance: number) => ({
-  x: position === Position.Left ? -distance : position === Position.Right ? distance : 0,
-  y: position === Position.Top ? -distance : position === Position.Bottom ? distance : 0,
-})
 
 const anchorOrigin = {
   [Position.Left]: 'right',
@@ -124,7 +119,11 @@ export function RelationEdgeView({
     endpoint(sourceNode, automatic?.source, sourcePosition, from, data?.sourceReferenceOffset ?? 0),
     endpoint(targetNode, automatic?.target, targetPosition, to, data?.targetReferenceOffset ?? 0),
   )
-  const curve = relationCurve(pair(start, end), value, value ? reference : undefined)
+  const endpoints = pair(start, end)
+  const bundle = data?.bundle
+  const curve = bundle
+    ? bundleCurve(endpoints, bundle.anchorEnd, bundle.length, id === bundle.id, bundle.fan)
+    : relationCurve(endpoints, value, value ? reference : undefined)
   const cancel = () => {
     drag.current = null
     setPreview(null)

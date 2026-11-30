@@ -9,6 +9,7 @@ import {
 } from '@nesso-how/schema'
 import type { Selection } from '@nesso-how/core'
 import { groupRelations } from './groups.ts'
+import { compactRelations } from './presentation.ts'
 import { createGraphElements, facingSide, indexGraph, relationEdge } from './adapters.ts'
 
 type Graph = Omit<Snapshot, 'concepts'> & { concepts: (Concept & Presentation)[] }
@@ -378,4 +379,151 @@ test('endpoints sharing a node side spread in the order of their opposite nodes'
     bent.map((edge) => [edge.data?.sourceReferenceOffset, edge.data?.targetReferenceOffset]),
     edges.map((edge) => [edge.data?.sourceOffset ?? 0, edge.data?.targetOffset ?? 0]),
   )
+})
+
+test('bundles join groups and ungrouped, unbent relations on the same side with room for the label', () => {
+  const coordinates = [
+    [0, 0],
+    [405, -164],
+    [405, -111],
+    [320, -30],
+    [415, 95],
+    [-320, -30],
+    [-415, 95],
+    [510, 0],
+  ]
+  const graph: Graph = {
+    concepts: coordinates.map(([x, y], index) => ({
+      id: `urn:${index}`,
+      label: `${index}`,
+      position: { x, y },
+    })),
+    relations: coordinates.slice(1).map((_, index) => ({
+      source: 'urn:0',
+      target: `urn:${index + 1}`,
+      predicate: 'urn:part',
+      ...(index === 6 && { bend: 0.25 }),
+    })),
+    relationTypes: [{ id: 'urn:part', label: 'is part of' }],
+  }
+  const options = {
+    graph,
+    index: indexGraph(graph),
+    sizes: {},
+  }
+  const { groups, bundles } = compactRelations(options)
+  assert.deepEqual(
+    groups.map(({ relations }) => relations),
+    [graph.relations.slice(0, 2).map(relationKey)],
+  )
+  assert.deepEqual(
+    bundles.map(({ side, members }) => [side, members]),
+    [
+      [
+        Position.Right,
+        [`#group:${groups[0].key}`, ...graph.relations.slice(2, 4).map(relationKey)].sort(),
+      ],
+      [Position.Left, graph.relations.slice(4, 6).map(relationKey)],
+    ],
+  )
+  const shared = createGraphElements()({
+    ...options,
+    indexed: options.index,
+    groups,
+    bundles,
+    selected: [],
+    label: () => '',
+  }).edges.find(({ id }) => id === bundles[0].id)
+  assert.deepEqual(
+    shared?.data?.relations?.toSorted(),
+    graph.relations.slice(0, 4).map(relationKey).sort(),
+  )
+  assert.deepEqual(
+    compactRelations({ ...options, graph: { ...graph, relations: graph.relations.toReversed() } })
+      .bundles,
+    bundles,
+  )
+  const crowded: Graph = {
+    ...graph,
+    relations: [
+      ...graph.relations,
+      ...graph.relations.slice(4, 6).map(({ source, target }) => ({
+        source: target,
+        target: source,
+        predicate: 'urn:other',
+      })),
+    ],
+    relationTypes: [...graph.relationTypes, { id: 'urn:other', label: 'other' }],
+  }
+  assert.deepEqual(
+    compactRelations({ ...options, graph: crowded, index: indexGraph(crowded) }).bundles,
+    bundles,
+  )
+  assert.deepEqual(
+    compactRelations({
+      ...options,
+      index: indexGraph({
+        ...graph,
+        relationTypes: [{ id: 'urn:part', label: 'is part of'.repeat(6) }],
+      }),
+    }).bundles,
+    [],
+  )
+})
+
+test('shared bundle segments and individual branches retain the correct labels, arrows and anchors', () => {
+  for (const anchorEnd of ['source', 'target'] as const) {
+    const graph: Graph = {
+      concepts: [
+        { id: 'urn:a', label: 'A', position: { x: 0, y: 0 } },
+        { id: 'urn:b', label: 'B', position: { x: 320, y: -80 } },
+        { id: 'urn:c', label: 'C', position: { x: 420, y: 120 } },
+        { id: 'urn:d', label: 'D', position: { x: 360, y: 100 } },
+      ],
+      relations: ['urn:b', 'urn:c', 'urn:d'].map((member, index) => ({
+        source: anchorEnd === 'source' ? 'urn:a' : member,
+        target: anchorEnd === 'target' ? 'urn:a' : member,
+        predicate: index === 2 ? 'urn:other' : 'urn:part',
+      })),
+      relationTypes: [
+        { id: 'urn:part', label: 'is part of' },
+        { id: 'urn:other', label: 'other' },
+      ],
+    }
+    const indexed = indexGraph(graph)
+    const sizes = {}
+    const { groups, bundles } = compactRelations({
+      graph,
+      index: indexed,
+      sizes,
+    })
+    const adapt = createGraphElements()
+    const selected = bundles[0].members.map((id) => ({ kind: 'relation' as const, id }))
+    const options = {
+      graph,
+      indexed,
+      sizes,
+      groups,
+      bundles,
+      interactive: true,
+      label: (relation: Graph['relations'][number]) => `${relation.source} to ${relation.target}`,
+    }
+    const { edges } = adapt({ ...options, selected: selected.slice(0, 1) })
+    const [first, second, other, shared] = edges
+    assert.equal(shared.label, 'is part of')
+    assert.equal(shared.selected, false)
+    assert.equal(Boolean(shared.markerEnd), anchorEnd === 'target')
+    assert.notEqual(shared.data?.[`${anchorEnd}Offset`], other.data?.[`${anchorEnd}Offset`])
+    for (const branch of [first, second]) {
+      assert.equal(branch.label, undefined)
+      assert.equal(Boolean(branch.markerEnd), anchorEnd === 'source')
+      assert.equal(branch[anchorEnd === 'source' ? 'targetHandle' : 'sourceHandle'], Position.Left)
+      assert.equal(branch.data?.editable, undefined)
+      assert.equal(branch.data?.[`${anchorEnd}Offset`], shared.data?.[`${anchorEnd}Offset`])
+    }
+    assert.equal(
+      adapt({ ...options, selected }).edges.find(({ id }) => id === shared.id)?.selected,
+      true,
+    )
+  }
 })
