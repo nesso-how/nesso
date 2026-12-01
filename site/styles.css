@@ -591,6 +591,20 @@ pre:focus-visible {
   color: var(--muted-foreground);
   line-height: 1.6;
 }
+.legal {
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-block: 64px;
+}
+.legal h2 {
+  margin-top: 24px;
+  font-size: 24px;
+}
+.legal p:not(.caption) {
+  line-height: 1.6;
+}
 
 @media (max-width: 1000px) {
   .section-links {
