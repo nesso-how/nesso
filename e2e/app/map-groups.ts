@@ -189,7 +189,10 @@ export async function verifyMapGroups(context: CheckContext) {
     enabled: false,
   })
   window.setContentSize(1280, 900)
-  await ready(`(${titles(ungrouped)})==='Coffee,Rest'`)
+  const sidebar = `document.querySelector('.side-panel[data-side="left"]')`
+  await ready(
+    `(${titles(ungrouped)})==='Coffee,Rest' && ${sidebar}.dataset.open==='true' && !${sidebar}.getAnimations({ subtree: true }).length`,
+  )
   let release = await drag(
     mapButton(ungrouped, 'Rest'),
     mapButton(ungrouped, 'Coffee'),
