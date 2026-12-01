@@ -18,7 +18,7 @@ test('seed translations cover every label and map name without changing document
   })
   for (const locale of ['it', 'zh-CN'] as const) {
     const translation: Record<
-      'conceptLabels' | 'conceptNotes' | 'relationTypeLabels' | 'mapNames',
+      'conceptLabels' | 'conceptNotes' | 'relationTypeLabels' | 'mapNames' | 'mapNotes',
       Record<string, string>
     > = JSON.parse(
       readFileSync(new URL(`./seed-translations/${locale}.json`, import.meta.url), 'utf8'),
@@ -38,11 +38,12 @@ test('seed translations cover every label and map name without changing document
       english.graph.relationTypes.map(({ id }) => id).sort(),
       locale,
     )
-    assert.deepEqual(
-      Object.keys(translation.mapNames).sort(),
-      seedMaps.map(({ id }) => id).sort(),
-      locale,
-    )
+    for (const key of ['mapNames', 'mapNotes'] as const)
+      assert.deepEqual(
+        Object.keys(translation[key]).sort(),
+        seedMaps.map(({ id }) => id).sort(),
+        locale,
+      )
     for (const labels of Object.values(translation)) {
       for (const label of Object.values(labels))
         assert.ok(typeof label === 'string' && label.trim(), locale)
@@ -62,7 +63,11 @@ test('seed translations cover every label and map name without changing document
     })
     assert.deepEqual(translated.workspace, {
       ...english.workspace,
-      maps: seedMaps.map((map) => ({ ...map, name: translation.mapNames[map.id] })),
+      maps: seedMaps.map((map) => ({
+        ...map,
+        name: translation.mapNames[map.id],
+        notes: translation.mapNotes[map.id],
+      })),
     })
   }
 })

@@ -78,7 +78,7 @@ Keep the example's build configuration and set these fields in `package.json`:
   "version": "1.0.0",
   "keywords": ["nesso-plugin"],
   "nesso": {
-    "apiVersion": 7,
+    "apiVersion": 8,
     "kind": "actions",
     "entry": "dist/index.js",
     "writes": ["concept.label"],
@@ -163,7 +163,7 @@ To see a panel, ask the user to open it, then call `capture_plugin_panel` with t
 
 ### Examples by use case
 
-- **Panel with persistent data:** [Notes](https://github.com/nesso-how/nesso/blob/main/plugins/notes/README.md#api) shows autosave and map-scoped storage, while [Review](https://github.com/nesso-how/nesso/blob/main/plugins/review/README.md#api) shows action badges, concept-scoped progress, and a private data migration.
+- **Panel with persistent data:** [Review](https://github.com/nesso-how/nesso/blob/main/plugins/review/README.md#api) shows action badges, concept-scoped progress, and a private data migration.
 - **Graph import or export:** Read the `schema` topic in `read_docs` for the JSON-LD profile. [Import](https://github.com/nesso-how/nesso/blob/main/plugins/import/README.md#api) builds an atomic batch of graph edits from a file, and [Export](https://github.com/nesso-how/nesso/blob/main/plugins/export/README.md#api) saves JSON-LD or a PNG through the host.
 - **Theme or vocabulary:** [Paper](https://github.com/nesso-how/nesso/blob/main/plugins/paper-theme/README.md#api) shows theme tokens and metrics, and [Base Vocab](https://github.com/nesso-how/nesso/blob/main/plugins/base-vocab/README.md#api) shows stable relation IRIs and translated labels.
 - **Update an existing plugin:** Read the [compatibility guide](https://github.com/nesso-how/nesso/blob/main/docs/compatibility.md#plugin-api) for supported API versions and how upgrades, downgrades, and backups affect private plugin data.
@@ -274,6 +274,7 @@ Call helpers on `document` and declare their operation kinds in `nesso.writes`:
 | `removeRelation(id)`                                | `relation.remove`       |
 | `setRelationBend(id, value)`                        | `relation.bend`         |
 | `setSelection([{ kind, id }])`                      | `selection.set`         |
+| `setMapNotes(id, value)`                            | `map.notes`             |
 | `setMapMembership(mapId, conceptId, included)`      | `map.membership`        |
 
 Position, color, and style helpers edit the invoked map, so they reject the batch when the target is the graph, after the user navigates away, and for concepts outside the map. `addConcept` returns the new IRI. The new concept joins the active map at the given position, or near the single selected concept if you omit the position, and when exactly one concept is selected it also links to that concept. These links and `connect` use the vocabulary's default relation type, while `createRelationType` creates a type and assigns it to the given relation. The selection keeps only the concepts and relations visible in the active map.
@@ -315,14 +316,13 @@ await storage.set(
   { kind: 'concept', id: concept.id },
 )
 await storage.set('settings', { enabled: true })
-if (mapId !== null)
-  await storage.set('notes', { text: 'Project ideas' }, { kind: 'map', id: mapId })
+if (mapId !== null) await storage.set('goal', { text: 'Pass the exam' }, { kind: 'map', id: mapId })
 await storage.delete('progress', { kind: 'concept', id: concept.id })
 ```
 
 `storage.list()` returns every record as an array, including records tied to deleted concepts or maps. Each record has a `key`, a JSON `value`, and an optional `scope`:
 
-- Without `scope`, the record belongs to the document. Use this for plugin configuration or for notes on the graph (`mapId === null`).
+- Without `scope`, the record belongs to the document. Use this for plugin configuration or for data about the graph (`mapId === null`).
 - With `{ kind: 'concept', id }`, it belongs to that concept, and every map containing the concept shares its data.
 - With `{ kind: 'map', id }`, it belongs to that map regardless of the map's name and membership. Use a non-null `mapId`.
 - Scopes identify records inside one plugin/document namespace without creating separate namespaces or revision baselines. You can use the same key at document scope and for different concepts and maps, even for a concept and a map that share an ID.

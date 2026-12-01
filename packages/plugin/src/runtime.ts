@@ -142,6 +142,7 @@ const operation = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('map.activate'), id: id.nullable() }),
   z.strictObject({ kind: z.literal('map.create'), id, name: z.string(), conceptIds: z.array(id) }),
   z.strictObject({ kind: z.literal('map.rename'), id, name: z.string() }),
+  z.strictObject({ kind: z.literal('map.notes'), id, value: z.string() }),
   z.strictObject({ kind: z.literal('map.pin'), id, pinned: z.boolean() }),
   z.strictObject({
     kind: z.literal('map.membership'),
@@ -182,7 +183,7 @@ export function parsePluginI18n(value: unknown): PluginI18n {
   return parseOrThrow(pluginI18n, value, 'i18n.')
 }
 
-export const pluginApiVersion = 7
+export const pluginApiVersion = 8
 const manifestFields = {
   apiVersion: z.literal(pluginApiVersion),
 }
@@ -213,6 +214,7 @@ const pluginWriteKinds = [
   'relation.bend',
   'selection.set',
   'map.create',
+  'map.notes',
   'map.membership',
 ] as const
 const operationDeclarations = z.array(z.enum(pluginWriteKinds))
@@ -389,7 +391,9 @@ export type ActionState = {
   readonly selected: Selection
   readonly workspace: {
     readonly activeMapId: string | null
-    readonly maps: readonly (Pick<WorkspaceMap, 'id' | 'name'> & { readonly pinned: boolean })[]
+    readonly maps: readonly (Pick<WorkspaceMap, 'id' | 'name' | 'notes'> & {
+      readonly pinned: boolean
+    })[]
   }
   readonly targetMapId: string | null
   readonly activeVocab: VocabDefinition | null
@@ -467,7 +471,9 @@ const actionStateSchema = z.strictObject({
   history: z.strictObject({ canUndo: z.boolean(), canRedo: z.boolean() }),
   workspace: z.strictObject({
     activeMapId: id.nullable(),
-    maps: z.array(z.strictObject({ id, name: z.string(), pinned: z.boolean() })),
+    maps: z.array(
+      z.strictObject({ id, name: z.string(), notes: z.string().optional(), pinned: z.boolean() }),
+    ),
   }),
 })
 const reply = z.union([

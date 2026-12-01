@@ -178,7 +178,6 @@ test('releases sync published packages, built-in plugins and example dependencie
       'import',
       'export',
       'review',
-      'notes',
     ].map((plugin) => `plugins/${plugin}`),
   ]
   for (const path of packages) {

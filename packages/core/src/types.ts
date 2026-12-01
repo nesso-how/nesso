@@ -74,6 +74,7 @@ export type NessoOperation =
       readonly conceptIds: readonly string[]
     }
   | { readonly kind: 'map.rename'; readonly id: string; readonly name: string }
+  | { readonly kind: 'map.notes'; readonly id: string; readonly value: string }
   | { readonly kind: 'map.pin'; readonly id: string; readonly pinned: boolean }
   | {
       readonly kind: 'map.membership'
@@ -107,6 +108,7 @@ export type VocabDefinition = {
 export type WorkspaceMap = {
   readonly id: string
   readonly name: string
+  readonly notes?: string
   readonly members: readonly DeepReadonly<ConceptMapMember>[]
   readonly relationBends?: readonly DeepReadonly<RelationBend>[]
   readonly groupId?: string
@@ -210,6 +212,7 @@ export type NessoStore = {
   readonly resetGraph: () => void
   readonly createMap: (name: string, conceptIds: readonly string[]) => string
   readonly renameMap: (id: string, name: string) => void
+  readonly setMapNotes: (id: string, notes: string, historyGroup?: string) => void
   readonly setMapPinned: (id: string, pinned: boolean) => void
   readonly setMapMembership: (mapId: string, conceptId: string, included: boolean) => void
   readonly deleteMap: (id: string) => void

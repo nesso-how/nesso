@@ -130,7 +130,7 @@ function SheetMaps({
   )
 }
 
-function SheetNotes({ notes }: { notes: string }) {
+export function SheetNotes({ notes }: { notes: string }) {
   const t = useTranslation()
   return (
     <MarkdownInput
@@ -139,6 +139,7 @@ function SheetNotes({ notes }: { notes: string }) {
       value={notes}
       onChange={() => {}}
       readOnly
+      tasks
       history={false}
       onOpenLink={(url) => openNotesLink(url, t('notesLinkOpenFailed'))}
     />

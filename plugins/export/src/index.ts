@@ -5,7 +5,7 @@ import source from '../package.json' with { type: 'json' }
 
 const { i18n } = source
 
-function serializeMap(graph: MapGraphSnapshot, name?: string) {
+function serializeMap(graph: MapGraphSnapshot, map?: { name: string; notes?: string }) {
   const members = graph.concepts.flatMap(({ id, position, color, bold, italic, strikethrough }) =>
     position ? [{ id, position: { ...position }, color, bold, italic, strikethrough }] : [],
   )
@@ -22,7 +22,7 @@ function serializeMap(graph: MapGraphSnapshot, name?: string) {
         target,
       })),
     },
-    name === undefined ? [] : [{ id: newIri(), name, members, relationBends }],
+    map ? [{ id: newIri(), name: map.name, notes: map.notes, members, relationBends }] : [],
   )
 }
 
@@ -47,7 +47,7 @@ export const create = (): readonly ActionContribution[] =>
           ? await images.renderCanvas({ format: 'png', scale: 4 })
           : {
               mediaType: 'application/ld+json',
-              text: JSON.stringify(serializeMap(state.mapGraph, map?.name), null, 2),
+              text: JSON.stringify(serializeMap(state.mapGraph, map), null, 2),
             }),
       })
       if (!result.saved) return

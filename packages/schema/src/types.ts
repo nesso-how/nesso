@@ -33,6 +33,7 @@ export const relationBendSchema = relationSchema
 const mapSchema = z.strictObject({
   id: iriSchema,
   name: z.string(),
+  notes: z.string().optional(),
   members: z.array(conceptMapMemberSchema),
   relationBends: z.array(relationBendSchema).optional(),
 })

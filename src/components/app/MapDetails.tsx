@@ -7,6 +7,7 @@ import type { HostStore } from '@/store/types'
 import { ConceptColor } from './ConceptColor'
 import { DeleteMapDialog } from './DeleteMapDialog'
 import { MapVisibility } from './MapVisibility'
+import { NotesField } from './NotesField'
 import { maxMapNameLength } from '@/store/settings'
 import { useTranslation } from '@/i18n'
 
@@ -63,6 +64,17 @@ export function MapDetails({
     <>
       <ContextLabel>{t(map ? 'activeMap' : 'completeGraph')}</ContextLabel>
       {map && <MapName key={`${map.id}:${map.name}`} store={store} map={map} readonly={readonly} />}
+      {map && (
+        <NotesField
+          key={`notes:${map.id}`}
+          store={store}
+          id="map-notes"
+          value={map.notes ?? ''}
+          placeholder={t('mapNotesPlaceholder')}
+          readonly={readonly}
+          onChange={(value, group) => store.setMapNotes(map.id, value, group)}
+        />
+      )}
       {map && (
         <ConceptColor
           key={map.id}

@@ -38,7 +38,7 @@ Options:
   --backup <file>           Render an exported app backup instead of a scene
   --no-build                Reuse the existing build
 
-Roles and names follow tree.txt, so you can copy a line such as tab "Notes".
+Roles and names follow tree.txt, so you can copy a line such as tab "Review".
 
 Output:
   window.png    the window at device scale 1

@@ -115,7 +115,7 @@ const savedStorage = () => {
   host.store.setChatMessages([{ id: 'user', role: 'user', content: 'Hello' }])
   const state = host.store.getState()
   storage.records.set('document', {
-    version: 9,
+    version: 10,
     documentId: state.documentId,
     graph: serializeGraph(state.graph as Graph),
     workspace: state.workspace,
@@ -225,7 +225,7 @@ test('legacy documents migrate map presentation and viewports and collect unsort
     version: number
     graph: { schemaVersion: number }
   }
-  assert.equal(saved.version, 9)
+  assert.equal(saved.version, 10)
   assert.equal(saved.graph.schemaVersion, 4)
   assert.deepEqual(parseGraph(saved.graph).maps, [])
   await persistence.dispose()
@@ -286,7 +286,8 @@ test('earlier records rename views to maps in documents, sections and plugin sco
       ],
     },
   })
-  const record = { key: 'notes', scope: { kind: 'view', id: activeMapId }, value: 'Notes' }
+  const value = { version: 1, text: 'Notes' }
+  const record = { key: 'notes', scope: { kind: 'view', id: activeMapId }, value }
   const plugin = { pluginId: '@nesso-how/notes', local: false, revision: 1 }
   storage.records.set('plugin-storage', {
     version: 3,
@@ -295,11 +296,67 @@ test('earlier records rename views to maps in documents, sections and plugin sco
   })
   const loaded = await loadPersistence(storage)
   assert.deepEqual(loaded.blocked, [])
-  assert.deepEqual(loaded.workspace, saved.workspace)
+  assert.deepEqual(loaded.workspace, {
+    ...saved.workspace,
+    maps: maps.map((map) => ({ ...map, notes: 'Notes' })),
+  })
   assert.deepEqual(loaded.preferences?.collapsedSections, ['sidebar.pinned-maps', 'sidebar.maps'])
   assert.deepEqual(loaded.pluginStorage, [
     { ...plugin, records: [{ ...record, scope: { kind: 'map', id: activeMapId } }] },
   ])
+})
+
+test('version 9 documents take map notes from the retired Notes plugin and keep its records', async () => {
+  const storage = savedStorage()
+  const saved = storage.records.get('document') as { documentId: string; workspace: WorkspaceState }
+  const note = (key: string, text: unknown, scope?: { kind: string; id: string }) => ({
+    key,
+    ...(scope ? { scope } : {}),
+    value: { version: 1, text },
+  })
+  const map = (id: string) => ({ kind: 'map', id })
+  const records = [
+    note('notes', '- [ ] Review the pair', map('urn:map')),
+    note('notes', 'Graph overview', undefined),
+    note('notes', '', map('urn:empty')),
+    note('notes', 42, map('urn:invalid')),
+    note('draft', 'Other key', map('urn:empty')),
+  ]
+  const maps = [
+    ...saved.workspace.maps,
+    ...['urn:empty', 'urn:invalid'].map((id) => ({ id, name: id, members: [] })),
+  ]
+  const pluginStorage = {
+    version: 4,
+    documentId: saved.documentId,
+    plugins: [{ pluginId: '@nesso-how/notes', local: false, revision: 3, records }],
+  }
+  storage.records.set('document', { ...saved, version: 9, workspace: { ...saved.workspace, maps } })
+  storage.records.set('plugin-storage', pluginStorage)
+  const loaded = await loadPersistence(storage)
+  const workspace = {
+    ...saved.workspace,
+    maps: [{ ...maps[0], notes: '- [ ] Review the pair' }, ...maps.slice(1)],
+  }
+  assert.deepEqual(loaded.blocked, [])
+  assert.deepEqual(loaded.workspace, workspace)
+  assert.deepEqual(loaded.upgrades?.document, { ...saved, workspace })
+  assert.equal(loaded.upgrades?.['plugin-storage'], undefined)
+  assert.deepEqual(loaded.pluginStorage, pluginStorage.plugins)
+
+  const host = registeredHost(loaded.graph!, loaded)
+  const persistence = connectPersistence(host, storage, loaded)
+  assert.equal(await persistence.flush(), true)
+  assert.deepEqual(storage.writes, ['document'])
+  assert.equal((storage.backups[0].get('document') as { version: number }).version, 9)
+  assert.deepEqual((await loadPersistence(storage)).workspace, workspace)
+  await persistence.dispose()
+
+  storage.records.set('document', { ...saved, version: 9 })
+  storage.records.set('plugin-storage', { ...pluginStorage, version: 99 })
+  const unreadable = await loadPersistence(storage)
+  assert.deepEqual(unreadable.blocked, ['document', 'plugin-storage'])
+  assert.equal(unreadable.issues[0].path, 'document.workspace.maps')
 })
 
 test('version 7 workspaces start ungrouped and earlier pins keep their map order', async () => {
@@ -368,7 +425,7 @@ test('MCP intent round-trips in preferences without touching document or convers
 test('earlier preferences migrate losslessly and seed the tab order after preserving originals', async () => {
   const current = (await loadPersistence(savedStorage())).preferences!
   const { canvasTabOrder: _, ...legacy } = current
-  assert.deepEqual(current.canvasTabOrder, ['@nesso-how/notes:notes', '@nesso-how/review:review'])
+  assert.deepEqual(current.canvasTabOrder, ['@nesso-how/review:review'])
   for (const original of [
     { version: 1, preferences: legacy },
     { version: 2, preferences: { ...legacy, disabledBundledActionPlugins: ['@nesso-how/export'] } },
@@ -738,7 +795,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 9,
+        version: 10,
         documentId: state.documentId,
         graph: { ...serializeGraph(fixture()), schemaVersion: 5 },
         workspace: state.workspace,
@@ -748,7 +805,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 9,
+        version: 10,
         documentId: state.documentId,
         graph: serializeGraph(longConcept),
         workspace: state.workspace,
@@ -757,7 +814,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 9,
+        version: 10,
         documentId: state.documentId,
         graph: serializeGraph(longType),
         workspace: state.workspace,
@@ -766,7 +823,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 9,
+        version: 10,
         documentId: state.documentId,
         graph: serializeGraph({ concepts: [], relations: [], relationTypes: [] }),
         workspace: state.workspace,
@@ -775,7 +832,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 9,
+        version: 10,
         documentId: state.documentId,
         graph: serializeGraph(fixture()),
         workspace: { ...state.workspace, activeMapId: 'unknown' },
@@ -784,7 +841,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 9,
+        version: 10,
         documentId: state.documentId,
         graph: serializeGraph(fixture()),
         workspace: {
@@ -800,7 +857,7 @@ test('malformed records stay protected while the other sections save', async () 
     ].map(([pinnedMapIds, path]): [PersistenceSection, unknown, string] => [
       'document',
       {
-        version: 9,
+        version: 10,
         documentId: state.documentId,
         graph: serializeGraph(fixture()),
         workspace: { ...validWorkspace, pinnedMapIds },
@@ -823,7 +880,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 9,
+        version: 10,
         documentId: state.documentId,
         graph: serializeGraph(fixture()),
         workspace: {
@@ -841,7 +898,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 9,
+        version: 10,
         documentId: state.documentId,
         graph: legacyDocument().graph,
         workspace: state.workspace,

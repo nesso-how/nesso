@@ -99,6 +99,11 @@ export function createWriteCommands<Commit, Created>(
       return created(id, applyOperations([{ kind: 'map.create', id, name, conceptIds }]))
     },
     renameMap: (id, name) => applyOperations([{ kind: 'map.rename', id, name }]),
+    setMapNotes: (id, value, historyGroup) =>
+      applyOperations(
+        [{ kind: 'map.notes', id, value }],
+        historyGroup ? { historyGroup } : undefined,
+      ),
     setMapPinned: (id, pinned) => applyOperations([{ kind: 'map.pin', id, pinned }]),
     setMapMembership: (mapId, conceptId, included) =>
       applyOperations([{ kind: 'map.membership', mapId, conceptId, included }]),

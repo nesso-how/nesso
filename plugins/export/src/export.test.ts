@@ -34,7 +34,7 @@ test('export uses only the supplied target graph and notifies after accepted sav
     history: { canUndo: false, canRedo: false },
     workspace: {
       activeMapId: 'urn:another',
-      maps: [{ id: 'urn:map', name: 'Test map', pinned: false }],
+      maps: [{ id: 'urn:map', name: 'Test map', notes: '- [x] Share', pinned: false }],
     },
   }
   let finish: (value: { saved: boolean }) => void = () => {}
@@ -85,6 +85,7 @@ test('export uses only the supplied target graph and notifies after accepted sav
   assert.ok('text' in written && written.text.includes('urn:concept'))
   const exported = parseGraph(JSON.parse(written.text))
   assert.equal(exported.maps[0].members[0].strikethrough, true)
+  assert.equal(exported.maps[0].notes, '- [x] Share')
   assert.deepEqual(exported.graph.relations, [
     { source: 'urn:concept', predicate: 'urn:links', target: 'urn:other' },
   ])

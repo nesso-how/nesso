@@ -5,6 +5,8 @@ import { EditorView, ViewPlugin, keymap, placeholder as editorPlaceholder } from
 import { defaultKeymap, history as editorHistory, historyKeymap, redo } from '@codemirror/commands'
 import { Bold, Code, Italic, List, ListOrdered, ListTodo } from 'lucide-react'
 import { Button } from './button'
+import { markdownSearch } from './markdown-find'
+import { useMarkdownFind, type MarkdownFindLabels } from './markdown-find-bar'
 import {
   activeMarkdownFormats,
   continueMarkdownList,
@@ -43,6 +45,7 @@ type MarkdownInputProps = Omit<ComponentProps<'div'>, 'onChange' | 'children' | 
   compactToolbar?: boolean
   readOnlyToolbar?: boolean
   toolbarEnd?: ReactNode
+  find?: MarkdownFindLabels
 }
 
 function runFormat(view: EditorView, format: Format) {
@@ -163,6 +166,7 @@ export function MarkdownInput({
   compactToolbar,
   readOnlyToolbar,
   toolbarEnd,
+  find,
   className,
   id,
   'aria-label': ariaLabel,
@@ -179,6 +183,11 @@ export function MarkdownInput({
   const [activeFormats, setActiveFormats] = useState<Format[]>([])
   const showToolbar = !!toolbar && (!readOnly || readOnlyToolbar)
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+  const buttonSize = compactToolbar
+    ? 'size-6 any-pointer-coarse:size-10 [&_svg]:size-3'
+    : 'pointer-coarse:size-10'
+  const finder = useMarkdownFind(editor, find, buttonSize, mac)
+  const { setSearch } = finder
 
   useLayoutEffect(() => {
     callbacks.current = { onChange, onOpenLink }
@@ -204,6 +213,7 @@ export function MarkdownInput({
         taskCheckboxes,
         copyHtml,
         pasteHtml,
+        markdownSearch,
         configuration.of([]),
         formattingKeymap,
         keymap.of([
@@ -227,12 +237,16 @@ export function MarkdownInput({
           },
           ...defaultKeymap,
         ]),
-        EditorView.updateListener.of(({ docChanged, selectionSet, state, transactions }) => {
-          if (docChanged && !transactions.some((t) => t.annotation(externalChange)))
-            callbacks.current.onChange(state.doc.toString())
-          if (toolbarElement.current && (docChanged || selectionSet))
-            setActiveFormats(activeMarkdownFormats(state))
-        }),
+        EditorView.updateListener.of(
+          ({ docChanged, selectionSet, state, startState, transactions }) => {
+            if (docChanged && !transactions.some((t) => t.annotation(externalChange)))
+              callbacks.current.onChange(state.doc.toString())
+            const found = state.field(markdownSearch)
+            if (found !== startState.field(markdownSearch)) setSearch(found)
+            if (toolbarElement.current && (docChanged || selectionSet))
+              setActiveFormats(activeMarkdownFormats(state))
+          },
+        ),
         EditorView.scrollMargins.of(({ scrollDOM }) => {
           const toolbar = toolbarElement.current
           return toolbar &&
@@ -257,7 +271,7 @@ export function MarkdownInput({
       editor.current = null
       view.destroy()
     }
-  }, [configuration, initialValue])
+  }, [configuration, initialValue, setSearch])
 
   useLayoutEffect(() => {
     const view = editor.current
@@ -269,6 +283,7 @@ export function MarkdownInput({
         markdownTasks.of(tasks),
         EditorView.contentAttributes.of({
           ...(id ? { id } : {}),
+          ...(history ? { 'data-local-history': '' } : {}),
           ...(ariaLabel ? { 'aria-label': ariaLabel } : {}),
           ...(ariaLabelledBy ? { 'aria-labelledby': ariaLabelledBy } : {}),
           'aria-multiline': 'true',
@@ -323,54 +338,66 @@ export function MarkdownInput({
   return (
     <div
       {...props}
-      data-local-history={history ? '' : undefined}
+      onKeyDownCapture={(event) => {
+        props.onKeyDownCapture?.(event)
+        finder.onKeyDownCapture(event)
+      }}
       className={cn(
         'nesso-input nesso-markdown-input nesso-scroll min-h-24 w-full flex-col overflow-y-auto border border-input bg-background px-2.5 py-2 focus-within:border-muted-foreground',
         className,
       )}
     >
-      {showToolbar && (
+      {(showToolbar || finder.searching) && (
         <div
           ref={toolbarElement}
-          className="sticky top-0 z-10 mb-2 flex shrink-0 items-start justify-between gap-2 border-b border-border bg-background pb-1"
+          className="sticky -top-2 z-10 -mt-2 mb-2 flex shrink-0 flex-col gap-1 border-b border-border bg-background pt-2 pb-1"
         >
-          <div role="group" aria-label={toolbar.label} className="flex min-w-0 flex-wrap gap-0.5">
-            {formattingActions.map(({ label, format, key, shift, Icon }) => {
-              if (format === 'task' && !tasks) return null
-              const shortcut = mac
-                ? `⌘${shift ? '⇧' : ''}${key.toUpperCase()}`
-                : `Ctrl+${shift ? 'Shift+' : ''}${key.toUpperCase()}`
-              return (
-                <Button
-                  key={format}
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className={cn(
-                    'aria-pressed:bg-accent',
-                    compactToolbar
-                      ? 'size-6 any-pointer-coarse:size-10 [&_svg]:size-3'
-                      : 'pointer-coarse:size-10',
-                  )}
-                  aria-label={toolbar[label]}
-                  aria-keyshortcuts={`${mac ? 'Meta' : 'Control'}+${shift ? 'Shift+' : ''}${key}`}
-                  aria-pressed={activeFormats.includes(format)}
-                  disabled={readOnly}
-                  title={`${toolbar[label]} (${shortcut})`}
-                  onPointerDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    const view = editor.current
-                    if (!view) return
-                    view.focus()
-                    runFormat(view, format)
-                  }}
-                >
-                  <Icon aria-hidden="true" />
-                </Button>
-              )
-            })}
-          </div>
-          {toolbarEnd && <div className="flex shrink-0">{toolbarEnd}</div>}
+          {showToolbar && (
+            <div className="flex items-start justify-between gap-2">
+              <div
+                role="group"
+                aria-label={toolbar.label}
+                className="flex min-w-0 flex-wrap gap-0.5"
+              >
+                {formattingActions.map(({ label, format, key, shift, Icon }) => {
+                  if (format === 'task' && !tasks) return null
+                  const shortcut = mac
+                    ? `⌘${shift ? '⇧' : ''}${key.toUpperCase()}`
+                    : `Ctrl+${shift ? 'Shift+' : ''}${key.toUpperCase()}`
+                  return (
+                    <Button
+                      key={format}
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className={cn('aria-pressed:bg-accent', buttonSize)}
+                      aria-label={toolbar[label]}
+                      aria-keyshortcuts={`${mac ? 'Meta' : 'Control'}+${shift ? 'Shift+' : ''}${key}`}
+                      aria-pressed={activeFormats.includes(format)}
+                      disabled={readOnly}
+                      title={`${toolbar[label]} (${shortcut})`}
+                      onPointerDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        const view = editor.current
+                        if (!view) return
+                        view.focus()
+                        runFormat(view, format)
+                      }}
+                    >
+                      <Icon aria-hidden="true" />
+                    </Button>
+                  )
+                })}
+              </div>
+              {(toolbarEnd || finder.button) && (
+                <div className="flex shrink-0">
+                  {finder.button}
+                  {toolbarEnd}
+                </div>
+              )}
+            </div>
+          )}
+          {finder.bar}
         </div>
       )}
       <div ref={container} className="flex min-h-0 min-w-0 flex-1" />

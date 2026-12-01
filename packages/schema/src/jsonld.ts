@@ -38,6 +38,7 @@ const jsonldMap = z.strictObject({
   '@id': iriSchema,
   '@type': z.literal('Map'),
   'rdfs:label': z.string(),
+  'rdfs:comment': z.string().optional(),
   members: z.array(presentationSchema.extend({ concept: z.strictObject({ '@id': iriSchema }) })),
   relationBends: z.array(relationBendSchema).optional(),
 })
@@ -101,6 +102,7 @@ export function parseGraph(value: unknown): { graph: Graph; maps: ConceptMap[] }
       maps.push({
         id,
         name: map['rdfs:label'],
+        ...(map['rdfs:comment'] === undefined ? {} : { notes: map['rdfs:comment'] }),
         members: map.members.map(({ concept, position, color, bold, italic, strikethrough }) => ({
           id: concept['@id'],
           position,
@@ -173,10 +175,11 @@ export function serializeGraph(graph: Graph, maps: readonly ConceptMap[] = []): 
     '@graph': [
       ...entries,
       ...concepts.values(),
-      ...maps.map(({ id, name, members, relationBends }) => ({
+      ...maps.map(({ id, name, notes, members, relationBends }) => ({
         '@id': id,
         '@type': 'Map',
         'rdfs:label': name,
+        ...(notes === undefined ? {} : { 'rdfs:comment': notes }),
         members: members.map(({ id, position, color, bold, italic, strikethrough }) => ({
           concept: { '@id': id },
           position: { x: position.x, y: position.y },

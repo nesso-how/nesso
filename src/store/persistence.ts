@@ -18,6 +18,7 @@ import {
   migrateDocument,
   migratePluginStorage,
   migratePreferences,
+  documentVersion,
   preferencesVersion,
 } from './migrations.ts'
 
@@ -86,7 +87,11 @@ export const loadPersistence = async (
         continue
       }
       if (section === 'document') {
-        const saved = migrateDocument(value)
+        const saved = migrateDocument(value, () => {
+          const record = records[sections.indexOf('plugin-storage')]
+          if (record.status === 'rejected') throw record.reason
+          return record.value
+        })
         if (saved.graph === null) {
           if (saved.workspace !== null) fail('workspace', 'Expected no workspace without a graph')
           loaded.graph = null
@@ -198,7 +203,7 @@ export const connectPersistence = (
           const saved =
             section === 'document'
               ? {
-                  version: 9,
+                  version: documentVersion,
                   documentId: state.documentId,
                   graph: serializedGraph!.value,
                   workspace: state.workspace,

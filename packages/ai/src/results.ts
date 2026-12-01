@@ -55,7 +55,7 @@ export type AiToolResults = {
   }>
   readonly maps:
     | Page<MapSummary & { readonly concepts: number; readonly pinned: boolean }>
-    | (MapSummary & { readonly members: Page<string> })
+    | (MapSummary & { readonly notes?: string; readonly members: Page<string> })
   readonly map_groups: Page<{ readonly id: string; readonly name: string; readonly maps: number }>
   readonly relation_types: Page<{ readonly id: string; readonly label: string }>
   readonly selection: Page<{ readonly kind: 'concept' | 'relation'; readonly id: string }>

@@ -11,6 +11,7 @@ type SeedTranslation = Readonly<{
   conceptNotes: Readonly<Record<string, string>>
   relationTypeLabels: Readonly<Record<string, string>>
   mapNames: Readonly<Record<string, string>>
+  mapNotes: Readonly<Record<string, string>>
 }>
 
 const translations: Readonly<Partial<Record<Locale, SeedTranslation>>> = { it, 'zh-CN': zhCN }
@@ -38,6 +39,7 @@ export function createSeedDocument(locale: Locale): { graph: Graph; workspace: W
       maps: seedMaps.map((map) => ({
         ...map,
         name: translation?.mapNames[map.id] ?? map.name,
+        notes: translation?.mapNotes[map.id] ?? map.notes,
         members: structuredClone(map.members),
       })),
       viewports: {},

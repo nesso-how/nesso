@@ -39,6 +39,7 @@ const mergeDelta = (left: DocumentDelta, right: DocumentDelta): DocumentDelta =>
       previous
         ? {
             ...previous,
+            after: map.after,
             members: mergeChanges(previous.members, map.members, sameMember),
             relationBends: mergeChanges(previous.relationBends, map.relationBends, sameBend),
           }
@@ -65,7 +66,7 @@ const canMerge = (left: DocumentDelta, right: DocumentDelta): boolean =>
   left.pinnedMapIds.length + left.mapGroups.length === 0 &&
   right.pinnedMapIds.length + right.mapGroups.length === 0 &&
   left.maps.every(stable) &&
-  right.maps.every(sameMetadata)
+  right.maps.every(stable)
 
 const restoreViews = (
   maps: readonly WorkspaceMap[],

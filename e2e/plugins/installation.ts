@@ -198,7 +198,7 @@ async function buildFixture(state: InstallState, name: string, version: string) 
           }
         : {}),
       nesso: {
-        apiVersion: 7,
+        apiVersion: 8,
         kind,
         entry,
         writes: kind === 'actions' ? ['concept.label'] : [],
@@ -312,6 +312,7 @@ async function verifyBundledDetails(driver: Driver, state: InstallState, window:
                 'Connect relations',
                 'Adjust relation curves',
                 'Create maps',
+                'Edit map notes',
                 'Update map membership',
               ],
               capabilities: [files],
@@ -336,7 +337,7 @@ async function verifyBundledDetails(driver: Driver, state: InstallState, window:
     )
     await driver.click('Plugins', '.settings-sidebar')
   }
-  await driver.open('@nesso-how/notes')
+  await driver.open('@nesso-how/review')
   await driver.click('Disable', '.plugin-detail-footer')
   await driver.click('Disable', '[role="dialog"][data-open]:not(.settings-popup)')
   await driver.headerReady('Enable')
@@ -346,22 +347,22 @@ async function verifyBundledDetails(driver: Driver, state: InstallState, window:
         preferences: { disabledBundledActionPlugins?: string[] }
       },
     (record) =>
-      record?.preferences.disabledBundledActionPlugins?.includes('@nesso-how/notes') ?? false,
+      record?.preferences.disabledBundledActionPlugins?.includes('@nesso-how/review') ?? false,
   )
   const reloaded = once(window.webContents, 'did-finish-load')
   window.reload()
   await reloaded
   await driver.settings()
-  await driver.open('@nesso-how/notes')
+  await driver.open('@nesso-how/review')
   await driver.headerReady('Enable')
-  const notesVisible = () =>
+  const reviewVisible = () =>
     driver.evaluate<boolean>(
-      `[...document.querySelectorAll('#canvas [role="tab"]')].some(tab => tab.textContent.trim() === 'Notes')`,
+      `[...document.querySelectorAll('#canvas [role="tab"]')].some(tab => tab.textContent.trim().startsWith('Review'))`,
     )
-  assert.equal(await notesVisible(), false)
+  assert.equal(await reviewVisible(), false)
   await driver.click('Enable', '.plugin-detail-footer')
   await driver.headerReady('Disable')
-  await waitFor(notesVisible, Boolean)
+  await waitFor(reviewVisible, Boolean)
   await driver.click('Plugins', '.settings-sidebar')
 }
 
@@ -725,7 +726,6 @@ async function verifyFirstInstall(driver: Driver, state: InstallState, window: B
         {
           '@nesso-how/export': 'Built-in',
           '@nesso-how/import': 'Built-in',
-          '@nesso-how/notes': 'Built-in',
           '@nesso-how/review': 'Built-in',
           'test-actions': 'External',
         },
@@ -1078,7 +1078,7 @@ async function verifyFailures(driver: Driver, state: InstallState, window: Brows
       driver.evaluate<number>(
         `[...document.querySelectorAll('.plugin-row')].filter(row => row.getClientRects().length).length`,
       ),
-    (count) => count === 11,
+    (count) => count === 10,
   )
   assert.equal(state.metadataRequests, requestsBeforeReload)
   assert.equal(
@@ -1166,7 +1166,7 @@ async function verifyLocalProposal(driver: Driver) {
     const manifest = {
       name,
       version: '1.0.0',
-      nesso: { apiVersion: 7, kind: 'actions', entry: 'index.js', writes: [], capabilities: [] },
+      nesso: { apiVersion: 8, kind: 'actions', entry: 'index.js', writes: [], capabilities: [] },
       i18n: {
         metadata: {
           name: { en: 'Test local' },

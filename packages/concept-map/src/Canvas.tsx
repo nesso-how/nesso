@@ -115,7 +115,7 @@ export function Canvas({
   readOnly = false,
   preview = false,
   bottomInset = 0,
-  controlsPosition = 'bottom-left',
+  floatingControls = false,
   showZoomLevel = true,
   conceptLabelMaxLength,
   restoreViewport = true,
@@ -1097,7 +1097,8 @@ export function Canvas({
         />
         {!hasOverlay && (
           <Controls
-            position={controlsPosition}
+            position={floatingControls ? 'bottom-right' : 'bottom-left'}
+            className={floatingControls ? 'floating' : undefined}
             showZoom={false}
             showFitView={false}
             showInteractive={false}

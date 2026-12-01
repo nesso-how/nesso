@@ -122,6 +122,30 @@ test('notes edits share map data, group history, clear cleanly and preserve no-o
   assert.equal(store.getMapGraph(mapId).concepts[0].notes, 'Definition\nExample')
 })
 
+test('map notes group history, clear cleanly and reject invalid values atomically', () => {
+  const { store } = createNessoStore(fixture(), { workspace: viewed() })
+  const before = store.getState()
+  for (const value of ['- [ ] Draft', '- [x] Draft']) store.setMapNotes('urn:v', value, 'notes-1')
+  const after = store.getState()
+  assert.equal(after.workspace.maps[0].notes, '- [x] Draft')
+  assert.equal(after.graph, before.graph)
+  store.setMapNotes('urn:v', '- [x] Draft')
+  assert.equal(store.getState(), after)
+  for (const operations of [
+    [{ kind: 'map.notes', id: 'urn:v', value: 42 as never }],
+    [{ kind: 'map.notes', id: 'missing', value: 'Text' }],
+  ] as const)
+    assert.throws(() => store.applyOperations(operations), NessoError)
+  assert.equal(store.getState(), after)
+  store.undo()
+  assert.deepEqual(store.getState().workspace, before.workspace)
+  store.redo()
+  store.setMapNotes('urn:v', '')
+  assert.equal(Object.hasOwn(store.getState().workspace.maps[0], 'notes'), false)
+  store.undo()
+  assert.deepEqual(store.getState().workspace, after.workspace)
+})
+
 test('mixed batches undo only document changes and replay recorded effects, not current selection or vocabulary', () => {
   const host = createNessoStore(fixture())
   host.registerVocab({

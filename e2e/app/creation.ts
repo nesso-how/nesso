@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
+import { Menu } from 'electron'
+import { createTrustedRequest } from '../../electron/ipc.ts'
+import { connectMenu } from '../../electron/shell/menu.ts'
 import { defaultRelationId } from '../../plugins/base-vocab/src/index.ts'
 import { listPlugins, openFixtureWorkspace, waitFor, type CheckContext } from '../helpers.ts'
 
 export async function verifyCreation(context: CheckContext) {
+  if (context.name === 'desktop') connectMenu(createTrustedRequest(context.url), false)
   listPlugins()
   context.window.setContentSize(1280, 900)
   const { evaluate } = await openFixtureWorkspace(context, false)
@@ -240,6 +244,28 @@ export async function verifyCreation(context: CheckContext) {
   await evaluate(`${notes}.blur();${notes}.dispatchEvent(new FocusEvent('blur'));${notes}.focus()`)
   await undoInNotes()
   assert.equal(await evaluate(`${notes}.textContent`), 'Draft')
+  key('F', mod)
+  const find = `document.querySelector('#details-panel [role="search"] input')`
+  await ready(`document.activeElement === ${find}`)
+  await context.window.webContents.insertText('raf')
+  await ready(
+    `document.querySelector('#details-panel [role="search"] [role="status"]')?.textContent === '1/1' && !!${notes}.querySelector('.nesso-markdown-match-current')`,
+  )
+  if (context.name === 'desktop') {
+    for (const [command, expected] of [
+      ['undo', ''],
+      ['redo', 'raf'],
+    ] as const) {
+      const item = Menu.getApplicationMenu()?.getMenuItemById(command)
+      assert.ok(item?.enabled)
+      item.click(item, context.window, {})
+      await ready(`${find}.value === ${JSON.stringify(expected)}`)
+    }
+  }
+  key('Escape')
+  await ready(
+    `!${find} && document.activeElement === ${notes} && getSelection().toString() === 'raf' && !!document.querySelector('${coffee}.selected')`,
+  )
 
   const inspectorLabel = `document.querySelector('#concept-label')`
   await evaluate(`${inspectorLabel}.focus();${inspectorLabel}.select()`)

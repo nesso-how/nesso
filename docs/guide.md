@@ -45,11 +45,11 @@ Cut follows the same rules, except that you can't cut every concept in the graph
 
 ## Notes
 
-Open **Notes** from the map's context menu in the Explorer, or from the Inspector's actions when nothing is selected. It's the place to write about the map as a whole, while text that should follow a concept across maps belongs in that concept's notes in the Inspector. Opened on **Graph**, Notes gives you a single note for the whole document.
+With nothing selected on a map, the Inspector shows the map's **Notes** below its name. They're the place to write about the map as a whole, while text that should follow a concept across maps belongs in that concept's notes, shown when you select it. On a phone, **Details** in the map header's menu shows the map notes read-only, next to **Review** and other plugin panels.
 
-The editor supports Markdown formatting and task checkboxes, and saves as you type. While it's focused, **Cmd/Ctrl+F** opens **Find in notes**, where Enter and Shift+Enter step through matches and Escape takes you back to editing. Undo in the editor only affects the note.
+Both note fields support Markdown formatting and task lists, whose checkboxes you can tick right in the Inspector. While a note is focused, **Cmd/Ctrl+F** or the search button opens **Find in note**, where Enter and Shift+Enter step through matches and Escape takes you back to editing. Undo in the editor only affects the note while it's focused, and afterwards the toolbar's **Undo** reverts note edits together with other graph and map edits.
 
-Map notes are included in backups but not in JSON-LD exports, and if you undo a map deletion, its note comes back with it. If a save fails, copy the visible draft before you close or switch maps. If the notes fail to load, use **Reload notes** in the warning banner.
+Map notes are included in JSON-LD exports and backups, and if you undo a map deletion, its notes come back with it. **Graph** has no notes. Graph notes written in earlier versions are no longer shown but stay in your local data and backups.
 
 ## Review
 
@@ -59,9 +59,9 @@ Press **Space** to reveal the answer, then **1–4** to rate it **Again**, **Har
 
 ## Share a map or restore your work
 
-| Goal                                                       | Use                                                                                                                                                                        |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Send someone an editable map                               | Choose **Export json** on the map for JSON-LD with concept notes, relations, layout, and styles. Exporting from **Graph** includes all concepts without map layouts.       |
-| Share a picture                                            | Choose **Export PNG**. It captures the whole canvas in the current theme, without selection highlights or controls.                                                        |
-| Bring another map into your graph                          | **Import json** creates concepts with new IDs and recreates any maps in the file. Without maps, the concepts are added to the graph only. The import is one undo step.     |
-| Recover map notes, review progress, and workspace together | Use **Settings → Local data → Backup** on desktop. Restoring a backup also brings back preferences and chat. It doesn't reinstall plugins or restore provider credentials. |
+| Goal                                                       | Use                                                                                                                                                                          |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Send someone an editable map                               | Choose **Export json** on the map for JSON-LD with concept and map notes, relations, layout, and styles. Exporting from **Graph** includes all concepts without map layouts. |
+| Share a picture                                            | Choose **Export PNG**. It captures the whole canvas in the current theme, without selection highlights or controls.                                                          |
+| Bring another map into your graph                          | **Import json** creates concepts with new IDs and recreates any maps in the file. Without maps, the concepts are added to the graph only. The import is one undo step.       |
+| Recover map notes, review progress, and workspace together | Use **Settings → Local data → Backup** on desktop. Restoring a backup also brings back preferences and chat. It doesn't reinstall plugins or restore provider credentials.   |

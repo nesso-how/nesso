@@ -17,5 +17,10 @@
     "urn:nesso:example:disrupts": "può disturbare",
     "urn:nesso:example:supports": "sostiene"
   },
-  "mapNames": { "coffee": "Caffè", "energy": "Energia", "rest": "Riposo" }
+  "mapNames": { "coffee": "Caffè", "energy": "Energia", "rest": "Riposo" },
+  "mapNotes": {
+    "coffee": "Una panoramica di come un caffè al mattino si fa sentire per tutta la giornata. Aumenta l'energia, e l'energia favorisce la concentrazione, ma può anche disturbare il sonno, da cui la concentrazione dipende a sua volta. Le altre due mappe seguono ciascun percorso da solo.",
+    "energy": "Il percorso breve dal caffè alla concentrazione. Il caffè aumenta l'energia per qualche ora, e quell'energia aiuta a restare su quello che stai facendo. È l'effetto che si nota subito.",
+    "rest": "Il percorso lento dal caffè alla concentrazione. Un caffè a fine giornata può disturbare il sonno, ed è il sonno a sostenere la concentrazione del giorno dopo. È l'effetto che sfugge più facilmente."
+  }
 }

@@ -33,7 +33,7 @@ Nesso is still in beta, so we'd love to hear what worked for you and what got in
 
 - **Connect ideas.** Give each concept a label and Markdown notes, then draw directed relations to other concepts and name them _causes_, _depends on_, or a type of your own. A vocabulary gives you a set of relation types to reuse.
 - **Work on a map.** Open a map from the Explorer, arrange ideas on the canvas, and edit whatever you select in the Inspector. You can group related maps, pin the ones you come back to, and open **Graph** whenever you want the whole picture.
-- **Write and review.** The bundled **Notes** action gives each map its own Markdown notebook, and **Review** quizzes you on the map's concepts with spaced repetition. Progress on a concept carries over to every map that contains it.
+- **Write and review.** Each map has its own Markdown notes with task lists in the Inspector, and the bundled **Review** action quizzes you on the map's concepts with spaced repetition. Progress on a concept carries over to every map that contains it.
 - **Share your work.** The bundled **Export** action saves a map or the whole graph as JSON-LD or PNG, and **Import** merges the concepts and maps from a Nesso JSON-LD file into your graph.
 - **Extend Nesso.** Plugins add actions, themes, and vocabularies. On desktop you can install published ones from **Settings → Plugins**, or [build your own](packages/plugin/README.md#create-a-plugin).
 - **Ask for help with your graph.** On desktop you can chat about your graph in the Inspector using your own API key, a local model, or your ChatGPT sign-in, and external assistants can connect through the local MCP server. You can undo their edits just like your own.

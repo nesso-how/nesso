@@ -138,7 +138,6 @@ export async function verifyIntro({ window, url, name }: CheckContext) {
     ),
     [
       ['Map', false],
-      ['Notes', true],
       ['Review3', true],
     ],
   )

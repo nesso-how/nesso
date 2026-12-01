@@ -43,7 +43,12 @@ const maps: ConceptMap[] = [
       { source: 'urn:old-a', predicate: 'urn:knows', target: 'urn:old-b', bend: 0.25 },
     ],
   },
-  { id: 'urn:other-map', name: 'Other', members: [{ id: 'urn:old-b', position: { x: 5, y: 6 } }] },
+  {
+    id: 'urn:other-map',
+    name: 'Other',
+    notes: '- [ ] Compare',
+    members: [{ id: 'urn:old-b', position: { x: 5, y: 6 } }],
+  },
 ]
 
 const conceptIds = (operations: readonly NessoOperation[]) =>
@@ -70,6 +75,10 @@ test('import recreates file maps with presentation and remaps concept ids with o
       ['My map', []],
       ['Other', []],
     ],
+  )
+  assert.deepEqual(
+    operations.filter((operation) => operation.kind === 'map.notes'),
+    [{ kind: 'map.notes', id: created[1].id, value: '- [ ] Compare' }],
   )
   assert.deepEqual(
     operations.filter((operation) => operation.kind === 'map.membership'),

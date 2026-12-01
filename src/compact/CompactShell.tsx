@@ -3,8 +3,10 @@ import type { ConceptMapHandle } from '@nesso-how/concept-map'
 import { openConcept, openSearchResult } from '@/graph/search'
 import { pluginPanel as activePluginPanel, usePluginPanel } from '@/plugins'
 import { host, useNessoStore } from '@/store'
-import { MapBar, MapToolbar, PanelBar } from './CompactNavigation'
+import { MapBar, PanelBar } from './CompactNavigation'
 import { ConceptSheet } from './ConceptSheet'
+import { useMapDetailsSheet } from './map-details'
+import { MapDetailsSheet } from './MapDetailsSheet'
 import { Explore } from './Explore'
 import { useRouteMotion } from './route-motion'
 import { CompactSearch } from './search'
@@ -54,6 +56,7 @@ export default function CompactShell({
       ? state.selected[0].id
       : null,
   )
+  const details = useMapDetailsSheet(workspace)
   useEffect(() => {
     if (focusedConcept && cover > 0) renderer.current?.focusConcept(focusedConcept)
   }, [focusedConcept, cover, activeMapId, renderer])
@@ -66,12 +69,14 @@ export default function CompactShell({
         <>
           <MapBar
             onExplore={() => {
+              details.close()
               host.store.setSelection([])
               onExploringChange(true)
             }}
             onSearch={() => search.show('here')}
+            onDetails={details.show}
           />
-          <MapToolbar />
+          <MapDetailsSheet open={details.open && !introOpen} onClose={details.close} />
         </>
       )}
       {exploring && (

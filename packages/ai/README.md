@@ -16,7 +16,7 @@ Tool schemas validate input, and the host supplies execution. Assistants cannot 
 
 ## Tools
 
-- **Read**: `context` summarizes the workspace, while `concepts`, `relations`, `maps`, `map_groups`, `relation_types`, and `selection` return paginated results. Concept and relation queries default to the active map. Filter `maps` by `groupId`, using `null` for ungrouped maps.
+- **Read**: `context` summarizes the workspace, while `concepts`, `relations`, `maps`, `map_groups`, `relation_types`, and `selection` return paginated results. Concept and relation queries default to the active map. Filter `maps` by `groupId`, using `null` for ungrouped maps, or pass a map `id` to read its notes and members.
 - **Write**: `edit` stages graph and map changes, including presentation and group management. `history` stages an undo or redo, which must be the turn’s only write.
 - **Documentation**: `read_docs` returns bundled documentation for `nesso`, `guide`, `ai`, `plugin`, `plugin-example`, `schema`, `concept-map`, `knowledge-graph`, or `ui`. It has no filesystem or network access.
 - **Plugins (MCP only)**: `aiMcpTools` adds three tools. `plugins` lists installed packages, their provenance, and the latest failure of each local plugin. `propose_plugin` submits the absolute path of a built package directory for approval in the app, and Electron reads only its `package.json` and entry. A proposal can replace an installed local plugin but never an npm or bundled one. `capture_plugin_panel` returns a PNG of a local plugin panel that the user has opened, without asking for approval.

@@ -45,7 +45,7 @@
     }
   },
   "nesso": {
-    "apiVersion": 7,
+    "apiVersion": 8,
     "kind": "actions",
     "entry": "dist/index.js",
     "writes": [
@@ -61,6 +61,7 @@
       "relation.connect",
       "relation.bend",
       "map.create",
+      "map.notes",
       "map.membership"
     ],
     "capabilities": [

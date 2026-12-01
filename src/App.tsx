@@ -231,7 +231,7 @@ export default function App({
                       readOnly={compact}
                       suspended={!!pluginPanel}
                       bottomInset={sheetCover}
-                      controlsPosition={compact ? 'top-right' : 'bottom-left'}
+                      floatingControls={compact}
                       showZoomLevel={!compact}
                       onDeleteMap={deleteMap}
                       onConfirmDelete={() => setDeletingConcepts(true)}

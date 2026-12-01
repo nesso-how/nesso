@@ -24,7 +24,7 @@ export async function verifyBusyPanel(context: CheckContext) {
   const host = context.window.webContents.mainFrame
   const preloaded = await waitFor(
     async () => host.framesInSubtree.filter((frame) => frame?.url === 'about:srcdoc'),
-    (frames) => frames.length === 2,
+    (frames) => frames.length === 1,
   )
   const quiz = `!!document.querySelector('.quiz button')`
   await chooseTab(evaluate, 'Concept Quiz')
@@ -50,7 +50,7 @@ export async function verifyBusyPanel(context: CheckContext) {
   await chooseTab(evaluate, 'Concept Quiz')
   const recovered = await panelFrame(context.window, quiz)
   assert.ok(![pid, host.osProcessId].includes(recovered.osProcessId))
-  await chooseTab(evaluate, 'Notes')
-  await panelFrame(context.window, `!!document.querySelector('.notes-editor .cm-content')`)
+  await chooseTab(evaluate, 'Review')
+  await panelFrame(context.window, `!!document.querySelector('.review-start')`)
   console.log('desktop: unresponsive panel process terminated and panels reloaded')
 }

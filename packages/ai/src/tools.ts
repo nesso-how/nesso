@@ -66,6 +66,7 @@ const operation = z.discriminatedUnion('kind', [
   }),
   z.strictObject({ kind: z.literal('map.pin'), id, pinned: z.boolean() }),
   z.strictObject({ kind: z.literal('map.group'), id, groupId: id.nullable() }),
+  z.strictObject({ kind: z.literal('map.notes'), id, value: z.string() }),
   z.strictObject({
     kind: z.literal('map-group.create'),
     id,
@@ -114,7 +115,7 @@ export const aiTools = {
   },
   maps: {
     description:
-      'List paginated map summaries with group assignments, including the graph. Filter by groupId (null for ungrouped saved maps), or read a page of membership IDs with id. The graph contains every concept, has id null and cannot be deleted. Creating a map makes it active. Deleting the active map falls back to the graph. Deleting a map keeps its concepts. To match the app, also remove concepts that are in no other map in the same batch.',
+      'List paginated map summaries with group assignments, including the graph. Filter by groupId (null for ungrouped saved maps), or read the notes and a page of membership IDs of one map with id. Map notes are Markdown with task lists, and an empty value clears them. The graph contains every concept, has id null and cannot be deleted. Creating a map makes it active. Deleting the active map falls back to the graph. Deleting a map keeps its concepts. To match the app, also remove concepts that are in no other map in the same batch.',
     inputSchema: z.strictObject({
       id: id.nullable().optional(),
       groupId: id.nullable().optional(),

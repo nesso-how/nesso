@@ -10,7 +10,7 @@ const source: ActionPackage = {
   name: 'nesso-plugin-panel',
   local: false,
   entry: createPluginEntry(new Uint8Array([1])),
-  manifest: { apiVersion: 7, kind: 'actions', entry: 'index.js', writes: [], capabilities: ['ui'] },
+  manifest: { apiVersion: 8, kind: 'actions', entry: 'index.js', writes: [], capabilities: ['ui'] },
   i18n: {
     metadata: {
       name: { en: 'Example' },
@@ -137,16 +137,15 @@ test('panel captures require the open local panel, its exact build and a ready s
   assert.equal(code(source.name, contentId), closed)
 })
 
-test('only Notes and Review are preloaded and retained until invalidation', async () => {
+test('only Review is preloaded and retained until invalidation', async () => {
   const host = createNessoStore(null)
   const panel = createPluginPanel(host.store, { notify: () => '', dismiss: () => {} })
-  const notes = { ...source, name: '@nesso-how/notes' }
   const review = { ...source, name: '@nesso-how/review' }
-  const warming = panel.preload([source, notes, notes, review])
+  const warming = panel.preload([source, review, review])
   const initial = panel.getFrames()
   assert.deepEqual(
     initial.map(({ source }) => source.name),
-    [notes.name, review.name],
+    [review.name],
   )
   const open = async (source: ActionPackage) => {
     const pending = panel.open(
@@ -163,18 +162,15 @@ test('only Notes and Review are preloaded and retained until invalidation', asyn
     await pending
     return frame
   }
-  assert.equal(await open(notes), initial[0])
-  assert.equal(await open(review), initial[1])
+  assert.equal(await open(review), initial[0])
   assert.notEqual(await open(source), await open(source))
   assert.deepEqual(panel.getFrames(), initial)
-  const replacement = await open({ ...notes })
+  const replacement = await open({ ...review })
   assert.notEqual(replacement, initial[0])
-  assert.deepEqual(panel.getFrames(), [initial[1], replacement])
+  assert.deepEqual(panel.getFrames(), [replacement])
   panel.invalidate(review.name)
-  assert.deepEqual(
-    panel.getFrames().map(({ source }) => source.name),
-    [notes.name],
-  )
+  assert.deepEqual(panel.getFrames(), [])
+  await open(review)
   host.store.applyOperations([{ kind: 'document.reset', id: host.store.getState().documentId }])
   assert.deepEqual(panel.getFrames(), [])
   await warming

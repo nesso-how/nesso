@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createSeedDocument } from '../../src/data/seed.ts'
 import {
   connectFixtureStorage,
   listPlugins,
@@ -56,10 +57,11 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
     await ready(
       `document.querySelector('.compact-map-bar h1')?.textContent===${JSON.stringify(title)}`,
     )
-    await click('.compact-map-bar button')
   }
   await openFromExplore('Energy')
+  await click('.compact-map-bar button')
   await openFromExplore('Graph')
+  await click('.compact-map-bar button')
   await ready(`document.querySelector('.explore-card')?.textContent.startsWith('Energy')`)
   const initialScheme = await evaluate<string>(`document.documentElement.style.colorScheme`)
   for (const scheme of initialScheme === 'dark' ? ['light', 'dark'] : ['dark', 'light']) {
@@ -72,15 +74,37 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
     ),
     name === 'static-web',
   )
-  await evaluate(
-    `[...document.querySelectorAll('.explore button')].find(button=>button.textContent.startsWith('Coffee')).click()`,
-  )
+  await openFromExplore('Coffee')
   await ready(`(()=>{
     const canvas=document.querySelector('#canvas .react-flow')?.getBoundingClientRect();
     const nodes=[...document.querySelectorAll('#canvas .react-flow__node')].map(node=>node.getBoundingClientRect());
     return !!canvas && nodes.length>0 && nodes.every(node=>node.width>0 && node.left>=canvas.left && node.right<=canvas.right && node.top>=canvas.top && node.bottom<=canvas.bottom);
   })()`)
   assert.equal(await evaluate(`!!document.querySelector('.nesso-sheet')`), false)
+  const coffeeNotes = createSeedDocument('en').workspace.maps.find(
+    ({ id }) => id === 'coffee',
+  )!.notes
+  const openMapDetails = async () => {
+    await click('.compact-map-bar button[aria-haspopup="menu"]')
+    await ready(`!!document.querySelector('[role="menuitem"]')`)
+    await evaluate(
+      `[...document.querySelectorAll('[role="menuitem"]')].find(item=>item.textContent==='Details').click()`,
+    )
+    const notes = `document.querySelector('.nesso-sheet [role="textbox"][aria-label="Notes"]')`
+    await ready(
+      `${notes}?.textContent === ${JSON.stringify(coffeeNotes)} && ${notes}.ariaReadOnly === 'true' && !${notes}.isContentEditable`,
+    )
+  }
+  await openMapDetails()
+  await click('.compact-map-bar button')
+  await openFromExplore('Coffee')
+  assert.equal(await evaluate(`!!document.querySelector('.nesso-sheet')`), false)
+  await openMapDetails()
+  await click('#canvas .react-flow__pane')
+  await ready(`!document.querySelector('.nesso-sheet')`)
+  await click('[data-id="urn:nesso:example:coffee"]')
+  await centered()
+  await openMapDetails()
   await click('[data-id="urn:nesso:example:coffee"]')
   await centered()
   await evaluate(
@@ -98,17 +122,19 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
   await centered()
 
   await resize(1280, 900)
-  await ready(`!document.querySelector('.compact-toolbar')`)
+  await ready(`!document.querySelector('.compact-map-bar')`)
   await click('[data-id="urn:nesso:example:coffee"]')
   await resize(568, 320)
   await ready(
-    `!!document.querySelector('.compact-toolbar') && !document.querySelector('.nesso-sheet')`,
+    `!!document.querySelector('.compact-map-bar') && !document.querySelector('.nesso-sheet')`,
   )
   assert.equal(await evaluate(`!!document.querySelector('.react-flow__node.selected')`), false)
 
   const openReview = async () => {
+    await click('.compact-map-bar button[aria-haspopup="menu"]')
+    await ready(`!!document.querySelector('[role="menuitem"]')`)
     await evaluate(
-      `[...document.querySelectorAll('.compact-tool')].find(tab=>tab.textContent.startsWith('Review')).click()`,
+      `[...document.querySelectorAll('[role="menuitem"]')].find(item=>item.textContent.startsWith('Review')).click()`,
     )
     await ready(
       `document.querySelector('[data-plugin-panel]')?.getAttribute('aria-busy')==='false'`,
@@ -121,7 +147,7 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
   const reviewReady = (script: string) => waitFor(() => frame.executeJavaScript(script), Boolean)
   await reviewReady(`!!document.querySelector('.review-reveal button')`)
   await resize(1000, 900)
-  await ready(`!document.querySelector('.compact-toolbar')`)
+  await ready(`!document.querySelector('.compact-panel-bar')`)
   await reviewReady(
     `innerWidth<768 && getComputedStyle(document.querySelector('.review-reveal kbd')).display!=='none'`,
   )
@@ -133,7 +159,7 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
   )
   await resize(568, 320)
   await ready(
-    `!document.querySelector('.compact-toolbar') && document.querySelector('.compact-panel-bar h1')?.textContent==='Review'`,
+    `!document.querySelector('.compact-map-bar') && document.querySelector('.compact-panel-bar h1')?.textContent==='Review'`,
   )
   await click('.compact-panel-bar button')
   await ready(`!document.querySelector('[data-plugin-panel]')`)

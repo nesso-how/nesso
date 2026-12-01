@@ -43,7 +43,7 @@ Documents carry `schemaVersion: 4`, an inline `@context`, and `@graph` entries f
 
 Concepts have an optional `notes` string, serialized as `rdfs:comment`, so the JSON-LD representation does not depend on the in-memory property name.
 
-Maps are optional `@graph` entries with `@type: 'Map'`, an `rdfs:label` name, and `members`. Each member references a `concept` and has a `position`, plus optional `color`, `bold`, `italic`, and `strikethrough`. `color` is either a fixed `#rrggbb` value or one of the preset ids in `colorPresets` (`neutral`, `sand`, `peach`, `rose`, `sage`, `mint`, `sky`, `lavender`), and the active theme defines the value of each preset.
+Maps are optional `@graph` entries with `@type: 'Map'`, an `rdfs:label` name, optional `notes` serialized as `rdfs:comment`, and `members`. Each member references a `concept` and has a `position`, plus optional `color`, `bold`, `italic`, and `strikethrough`. `color` is either a fixed `#rrggbb` value or one of the preset ids in `colorPresets` (`neutral`, `sand`, `peach`, `rose`, `sage`, `mint`, `sky`, `lavender`), and the active theme defines the value of each preset.
 
 Maps may also carry `relationBends`, an array of `{ source, predicate, target, bend }` entries stored through the matching `@json` context term. Each entry references an existing relation whose endpoints both belong to the map. A relation can appear only once, and self-relations are not allowed. `bend` is a finite, nonzero, signed fraction of the length of the directed segment between the endpoints, and positive bends move the curve midpoint along its left normal in graph coordinates. Relations without an entry use the automatic curve. Presentation never changes semantic triples.
 
