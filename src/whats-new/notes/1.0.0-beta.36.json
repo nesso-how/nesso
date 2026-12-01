@@ -1,0 +1,17 @@
+{
+  "en": [
+    "Each map now has its own notes in Details, with the same formatting, checklists and search as concept notes. Notes written with the Notes plugin are kept.",
+    "Copying and pasting notes keeps their formatting.",
+    "When you reveal an answer in Review, the connected concepts appear in place of each “?”, and the next concept fades in."
+  ],
+  "it": [
+    "Ogni mappa ha ora le sue note in Dettagli, con la stessa formattazione, le stesse liste di controllo e la stessa ricerca delle note dei concetti. Le note scritte con il plugin Note vengono mantenute.",
+    "Copiando e incollando le note, la formattazione viene mantenuta.",
+    "Quando mostri la risposta in Ripasso, i concetti collegati compaiono al posto di ogni “?” e il concetto successivo entra in dissolvenza."
+  ],
+  "zh-CN": [
+    "每张导图现在都在“详情”中拥有自己的笔记，格式、任务清单和查找功能与概念笔记相同。使用笔记插件写下的内容会被保留。",
+    "复制和粘贴笔记时会保留格式。",
+    "在复习中显示答案时，相关概念会直接出现在每个“?”的位置，下一个概念会淡入显示。"
+  ]
+}

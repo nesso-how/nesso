@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.0.0-beta.36 — 2026-12-01
+
+### Breaking Changes
+
+- **plugins:** Debug local plugin panels through MCP (#454)
+  MCP `plugins` items report `lastError` as an object
+  with `contentId`, optional `actionId`, `phase` and `message` instead of
+  a string.
+- **map:** Edit map notes in the inspector (#456)
+  plugin API 8 adds `notes` to map snapshots and the
+  `map.notes` write; plugins must declare `apiVersion: 8`. The bundled
+  Notes plugin is removed and its map notes move into the document.
+
+### Documentation
+
+- Explain how nesso is built with ai (#444)
+- **architecture:** Explain when to use a plugin (#452)
+- **agents:** Run full e2e suite before opening a PR (#457)
+
+### Features
+
+- **review:** Reveal connections in place and fade between concepts (#446)
+- **ai:** Set relation type when connecting through edits (#449)
+- **ai:** Report applied changes in MCP edit results (#451)
+- **site:** Add privacy page and wrangler config (#453)
+- **ui:** Preserve formatting when copying and pasting notes (#455)
+
+### Fixes
+
+- **e2e:** Wait for the sidebar to settle before map drag (#445)
+
 ## 1.0.0-beta.35 — 2026-11-30
 
 ### Breaking Changes
