@@ -5,7 +5,7 @@ import type { createNessoStore } from '../store/create.ts'
 import { sameDocumentDelta, type DocumentDelta } from '../store/delta.ts'
 import type { HostOperation } from '../store/types.ts'
 import { NessoError } from '@nesso-how/errors'
-import { summarizeEffects } from './effects.ts'
+import { describeChanges, summarizeEffects } from './effects.ts'
 import { readAiTool } from './read.ts'
 
 type Boundary = Pick<ReturnType<typeof createNessoStore>, 'store' | 'previewOperations'>
@@ -123,11 +123,13 @@ export function createAiTurn(
         if (signal?.aborted) return { status: 'cancelled' as const, effects }
         if (!recheckEdit || history) requireCurrent()
         else if (!editStillApplies(preview.delta)) return { status: 'stale' as const }
+        const previous = boundary.store.getState()
         boundary.store.applyOperations(
           history ? [{ kind: history === 'undo' ? 'history.undo' : 'history.redo' }] : operations,
           editOptions,
         )
-        return { status: 'applied' as const, effects }
+        const changes = describeChanges(preview, previous, boundary.store.getState())
+        return { status: 'applied' as const, effects, changes }
       } catch (error) {
         throw errorOf(error)
       } finally {

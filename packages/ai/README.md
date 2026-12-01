@@ -27,6 +27,8 @@ Chat applies all of a turn's writes together, and only after the response comple
 
 If the document context changes during MCP `edit` approval, Nesso verifies that the batch still produces the approved before-and-after changes in the same document. If it cannot, `edit` returns `{"status":"stale"}` and applies nothing. Read the relevant state again and call `edit` again immediately. A new call requires its own approval.
 
+An applied MCP `edit` returns effect counts and `changes`: net changes to the graph, maps, and groups, with IDs and labels. Relation type labels follow the active locale. Notes, presentation, memberships, and pins are counted only. `more` counts entries omitted to fit the 32,000-character limit. Paginated reads show current state only.
+
 ## API
 
 - `aiTools`: tool descriptions and Zod input schemas, with `AiToolResults` and `AiEffects` result types.

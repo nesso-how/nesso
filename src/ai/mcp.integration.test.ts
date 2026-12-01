@@ -6,6 +6,7 @@ import type { McpBridge, McpEvent, McpState } from '../../electron/mcp/bridge.ts
 import { createNessoStore } from '../store/create.ts'
 import type { PluginPackageInput } from '@nesso-how/plugin/package'
 import { NessoError } from '@nesso-how/errors'
+import { relationKey } from '@nesso-how/schema'
 import { connectMcpHost, mcpIssueText, mcpStatus, setMcpEnabled, watchMcpState } from './mcp.ts'
 import type { AiPlugins } from './plugins.ts'
 
@@ -231,6 +232,7 @@ test('MCP reads are immediate; edits and shared history require consent and reje
   f.decide(true)
   await undo
   assert.deepEqual(f.host.store.getState().graph, before.graph)
+  assert.equal('changes' in (f.replies.get('undo') as { value: object }).value, false)
   const emptyUndo = f.emit({
     type: 'tool',
     id: 'empty',
@@ -313,11 +315,26 @@ test(
   },
 )
 
-test('MCP applies the approved edit after unrelated changes in the same map', async () => {
+test('MCP reports the approved changes after unrelated edits in the same map', async () => {
   const f = fixture()
   const { store } = f.host
+  const links = { id: 'urn:links', label: 'collega' }
+  const type = { id: 'urn:explains', label: 'spiega' }
+  f.host.registerVocab({
+    id: 'test',
+    defaultTypeId: links.id,
+    relationTypes: [
+      { id: links.id, label: 'links', translations: { it: links.label } },
+      { id: type.id, label: 'explains', translations: { it: type.label } },
+    ],
+  })
+  store.setLocale('it')
   const other = store.addConcept()
-  store.createMap('Pair', ['urn:one', other])
+  const relation = { source: 'urn:one', predicate: links.id, target: other }
+  store.applyOperations([{ kind: 'relation.connect', source: relation.source, target: other }])
+  const mapId = store.createMap('Pair', ['urn:one', other])
+  const group = { id: 'urn:group', name: 'Group' }
+  const previousId = relationKey(relation)
   const approvedPosition = { x: 100, y: 120 }
   const manualPosition = { x: -100, y: -120 }
   const pending = f.emit({
@@ -328,6 +345,9 @@ test('MCP applies the approved edit after unrelated changes in the same map', as
       operations: [
         { kind: 'concept.label', id: 'urn:one', value: 'Approved' },
         { kind: 'concept.position', id: 'urn:one', value: approvedPosition },
+        { kind: 'relation.type', id: previousId, typeId: type.id },
+        { kind: 'map-group.create', ...group },
+        { kind: 'map.group', id: mapId, groupId: group.id },
       ],
     },
   })
@@ -336,7 +356,26 @@ test('MCP applies the approved edit after unrelated changes in the same map', as
   store.setConceptPosition(other, manualPosition)
   f.decide(true)
   await pending
-  assert.equal((f.replies.get('edit') as { value: { status: string } }).value.status, 'applied')
+  const { status, changes } = (
+    f.replies.get('edit') as { value: { status: string; changes: unknown[] } }
+  ).value
+  assert.equal(status, 'applied')
+  const source = { id: 'urn:one', label: 'Approved' }
+  assert.deepEqual(changes, [
+    { kind: 'concept.updated', ...source, previousLabel: 'One' },
+    { kind: 'relationType.added', ...type },
+    {
+      kind: 'relation.updated',
+      id: relationKey({ ...relation, predicate: type.id }),
+      previousId,
+      source,
+      type,
+      target: { id: other, label: 'Manual' },
+      previousType: links,
+    },
+    { kind: 'map.updated', id: mapId, name: 'Pair', group, previousGroup: null },
+    { kind: 'mapGroup.added', ...group },
+  ])
   assert.deepEqual(
     store.getState().mapGraph.concepts.map(({ label, position }) => ({ label, position })),
     [
@@ -397,7 +436,9 @@ test('MCP rechecks pin-only changes while approval is pending', async () => {
   const retry = f.emit(edit)
   f.decide(true)
   await retry
-  assert.equal((f.replies.get('edit') as { value: { status: string } }).value.status, 'unchanged')
+  const unchanged = (f.replies.get('edit') as { value: { status: string } }).value
+  assert.equal(unchanged.status, 'unchanged')
+  assert.equal('changes' in unchanged, false)
   assert.equal(store.getState(), manual)
   f.dispose()
 })
@@ -420,6 +461,28 @@ test('MCP approval does not carry over to a replacement document with the same e
   assert.deepEqual(f.replies.get('edit'), { value: { status: 'stale' } })
   assert.equal(store.getState(), replacement)
   f.dispose()
+})
+
+test('MCP edit results keep changes that exactly fill the size budget and count the rest', async () => {
+  const bulk = async (extra: number) => {
+    const f = fixture()
+    const ids = Array.from({ length: 120 }, (_, index) => `urn:${'c'.repeat(200)}${index}`)
+    ids[ids.length - 1] += 'c'.repeat(extra)
+    const operations = ids.map((id) => ({ kind: 'concept.add', id }))
+    const pending = f.emit({ type: 'tool', id: 'edit', name: 'edit', input: { operations } })
+    f.decide(true)
+    await pending
+    f.dispose()
+    return (f.replies.get('edit') as { value: { changes: unknown[]; more?: number } }).value
+  }
+  const room = 32_000 - JSON.stringify(await bulk(0)).length
+  const exact = await bulk(room)
+  assert.equal(JSON.stringify(exact).length, 32_000)
+  assert.equal(exact.changes.length, 120)
+  assert.equal('more' in exact, false)
+  const over = await bulk(room + 1)
+  assert.ok(JSON.stringify(over).length <= 32_000)
+  assert.deepEqual([over.changes.length, over.more], [119, 1])
 })
 
 test('MCP status prefers live updates over the initial snapshot and stops after unwatching', async () => {
