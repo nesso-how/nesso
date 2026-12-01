@@ -6,7 +6,7 @@ import type { HostStore } from '../store/types.ts'
 import { loadActions, type ActionPackage } from './actions.ts'
 import { createPluginFrame } from './frame.ts'
 
-const retainedPlugins = ['@nesso-how/notes', '@nesso-how/review']
+const retainedPlugins = ['@nesso-how/review']
 
 type Invocation = {
   readonly actionId: string

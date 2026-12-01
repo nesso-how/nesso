@@ -3,21 +3,21 @@ import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
 
 type SearchPosition = { query: string; index: number }
 
-export type NoteSearch = SearchPosition & {
+export type MarkdownSearch = SearchPosition & {
   matches: Range<Decoration>[]
   highlights: DecorationSet
   decorations: DecorationSet
 }
 
-export const setNoteSearch = StateEffect.define<SearchPosition | null>()
+export const setMarkdownSearch = StateEffect.define<SearchPosition | null>()
 
-const matchMark = Decoration.mark({ class: 'notes-match' })
-const activeMark = Decoration.mark({ class: 'notes-match notes-match-current' })
+const matchMark = Decoration.mark({ class: 'nesso-markdown-match' })
+const activeMark = Decoration.mark({ class: 'nesso-markdown-match nesso-markdown-match-current' })
 const matchTheme = EditorView.baseTheme({
-  '.notes-match': {
+  '.nesso-markdown-match': {
     background: 'color-mix(in srgb, var(--ring) 16%, var(--background))',
   },
-  '.notes-match.notes-match-current': {
+  '.nesso-markdown-match.nesso-markdown-match-current': {
     background: 'color-mix(in srgb, var(--ring) 32%, var(--background))',
     boxShadow: 'inset 0 0 0 1px var(--ring)',
   },
@@ -31,10 +31,10 @@ function findMatches(source: string, query: string) {
   )
 }
 
-export const noteSearch = StateField.define<NoteSearch | null>({
+export const markdownSearch = StateField.define<MarkdownSearch | null>({
   create: () => null,
   update(search, transaction) {
-    const change = transaction.effects.find((effect) => effect.is(setNoteSearch))
+    const change = transaction.effects.find((effect) => effect.is(setMarkdownSearch))
     if (!change && !transaction.docChanged) return search
     const position = change ? change.value : search
     if (!position) return null

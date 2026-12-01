@@ -33,7 +33,7 @@ const budget = 12
 
 const Controls = ({ className, children }: { className: string; children: ReactNode }) => (
   <div
-    className={`absolute flex gap-0.5 overflow-hidden rounded-(--radius-control) border border-border bg-background p-0.5 ${className}`}
+    className={`absolute flex gap-0.5 overflow-hidden border border-border bg-background ${className}`}
   >
     {children}
   </div>
@@ -65,7 +65,7 @@ export function KnowledgeGraph({
   store,
   layout,
   readOnly = false,
-  controlsPosition = 'bottom-left',
+  floatingControls = false,
   bottomInset = 0,
   focusRef,
   onOpen,
@@ -74,7 +74,7 @@ export function KnowledgeGraph({
   store: Pick<NessoStore, 'getState' | 'subscribe' | 'applyOperations' | 'undo' | 'redo'>
   layout: KnowledgeGraphLayout
   readOnly?: boolean
-  controlsPosition?: 'bottom-left' | 'top-right'
+  floatingControls?: boolean
   bottomInset?: number
   focusRef?: RefObject<HTMLDivElement | null>
   onOpen?: (id: string, point: Point) => void
@@ -552,7 +552,9 @@ export function KnowledgeGraph({
       />
       <Controls
         className={
-          controlsPosition === 'top-right' ? 'top-[15px] right-[15px]' : 'bottom-[15px] left-[15px]'
+          floatingControls
+            ? 'right-4 bottom-[calc(16px+env(safe-area-inset-bottom,0px))] rounded-full shadow-[0_8px_24px_var(--shadow)] [&>button]:size-12 [&>button]:rounded-full [&>button]:text-foreground [&>button>svg]:size-5'
+            : 'bottom-[15px] left-[15px] rounded-(--radius-control) p-0.5'
         }
       >
         <ControlButton label={t('fitView')} shortcut="f" onClick={() => recenter.current()}>
@@ -560,7 +562,7 @@ export function KnowledgeGraph({
         </ControlButton>
       </Controls>
       {!readOnly && (
-        <Controls className="top-[15px] left-[15px]">
+        <Controls className="top-[15px] left-[15px] rounded-(--radius-control) p-0.5">
           <ControlButton label={t('undo')} onClick={store.undo} disabled={!canUndo}>
             <Undo2 aria-hidden="true" />
           </ControlButton>

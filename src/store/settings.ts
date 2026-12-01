@@ -8,10 +8,7 @@ import { sectionIds } from './types.ts'
 import { appearances } from '../../shared/appearance.ts'
 
 export const defaultPanels: PanelSizes = { explorerWidth: 180, inspectorWidth: 210 }
-export const defaultCanvasTabOrder: readonly string[] = [
-  '@nesso-how/notes:notes',
-  '@nesso-how/review:review',
-]
+export const defaultCanvasTabOrder: readonly string[] = ['@nesso-how/review:review']
 export const panelLimits = {
   explorerWidth: { min: 180, max: 480 },
   inspectorWidth: { min: 200 },
@@ -47,6 +44,7 @@ const viewportSchema = z.strictObject({ x: z.number(), y: z.number(), zoom: z.nu
 const mapSchema = z.strictObject({
   id: z.string().min(1),
   name: z.string().trim().min(1).max(maxMapNameLength),
+  notes: z.string().optional(),
   members: z
     .array(conceptMapMemberSchema)
     .refine(

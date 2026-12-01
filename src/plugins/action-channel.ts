@@ -109,9 +109,10 @@ export function connectActionChannel(
       locale: state.preferences.locale ?? base.locale,
       workspace: {
         activeMapId: state.workspace.activeMapId,
-        maps: state.workspace.maps.map(({ id, name }) => ({
+        maps: state.workspace.maps.map(({ id, name, notes }) => ({
           id,
           name,
+          ...(notes === undefined ? {} : { notes }),
           pinned: state.workspace.pinnedMapIds.includes(id),
         })),
       },

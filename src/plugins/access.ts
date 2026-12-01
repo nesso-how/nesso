@@ -20,6 +20,7 @@ const writes = {
   'relation.remove': 'pluginAccessRemoveRelation',
   'selection.set': 'pluginAccessSelection',
   'map.create': 'pluginAccessCreateMap',
+  'map.notes': 'pluginAccessMapNotes',
   'map.membership': 'pluginAccessMembership',
 } as const
 const capabilities = {

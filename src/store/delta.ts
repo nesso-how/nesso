@@ -409,7 +409,7 @@ type MapMetadata = Omit<WorkspaceMap, 'members' | 'relationBends'>
 export const sameMapGroup = (a: WorkspaceMapGroup, b: WorkspaceMapGroup): boolean =>
   a.id === b.id && a.name === b.name
 export const sameMapMetadata = (a: MapMetadata, b: MapMetadata): boolean =>
-  sameMapGroup(a, b) && a.groupId === b.groupId
+  sameMapGroup(a, b) && a.groupId === b.groupId && a.notes === b.notes
 export const sameMap = (a: WorkspaceMap, b: WorkspaceMap): boolean =>
   sameMapMetadata(a, b) &&
   sameMembers(a.members, b.members) &&

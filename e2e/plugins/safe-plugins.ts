@@ -17,7 +17,7 @@ export async function verifySafePlugins({ window, url }: CheckContext) {
     manifest: {
       name: 'test-safe-plugins',
       version: '1.0.0',
-      nesso: { apiVersion: 7, kind: 'actions', entry: 'index.js', writes: [], capabilities: [] },
+      nesso: { apiVersion: 8, kind: 'actions', entry: 'index.js', writes: [], capabilities: [] },
       i18n: {
         metadata: {
           name: { en: 'Safe mode probe' },

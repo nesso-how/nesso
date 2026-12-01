@@ -39,12 +39,14 @@ test('staged edits stay private and apply as one undoable document edit', async 
       { kind: 'concept.label', id: 'urn:new', value: 'New concept' },
       { kind: 'concept.notes', id: 'urn:new', value: 'Definition\nExample' },
       { kind: 'map.rename', id: map, name: 'Renamed' },
+      { kind: 'map.notes', id: map, value: '- [ ] Compare' },
     ],
   })
   assert.equal(host.store.getState(), before)
   const staged = turn.execute('concepts', { ids: ['urn:new'] }) as AiToolResults['concepts']
   assert.equal(staged.items[0].label, 'New concept')
   assert.equal(staged.items[0].notes, 'Definition\nExample')
+  assert.equal((turn.execute('maps', { id: map }) as { notes?: string }).notes, '- [ ] Compare')
   assert.equal((await turn.commit()).status, 'applied')
   assert.equal(publications, 1)
   host.store.undo()

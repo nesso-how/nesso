@@ -93,46 +93,6 @@
   gap: 4px;
   background: var(--canvas);
 }
-.compact-toolbar {
-  position: absolute;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  left: 50%;
-  z-index: 10;
-  display: flex;
-  max-width: calc(100% - 32px);
-  gap: 2px;
-  padding: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--background);
-  box-shadow: 0 8px 24px var(--shadow);
-  transform: translateX(-50%);
-}
-.compact-tool {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 8px;
-  height: 44px;
-  padding: 0 16px;
-  border-radius: calc(var(--radius-surface) - 4px);
-  color: var(--foreground);
-  font-size: 15px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.compact-tool:hover,
-.compact-tool:active {
-  background: var(--muted);
-}
-.compact-tool svg {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-  color: var(--muted-foreground);
-}
 .explore {
   display: flex;
   height: 100%;

@@ -411,8 +411,10 @@ export function continueMarkdownList(state: EditorState) {
 
 export function toggleMarkdownTask(state: EditorState, position: number) {
   if (state.readOnly || !state.facet(markdownTasks)) return null
+  const line = state.doc.lineAt(position)
+  const markerStart = Math.max(position, line.from + line.text.search(/\S/))
   const marker = parse(state)
-    .resolveInner(position, 1)
+    .resolveInner(markerStart, 1)
     .parent?.getChild('Task')
     ?.getChild('TaskMarker')
   if (!marker) return null

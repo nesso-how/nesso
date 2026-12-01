@@ -28,7 +28,7 @@ export function GraphWorkspace({
   connection,
   suspended = false,
   bottomInset = 0,
-  controlsPosition,
+  floatingControls,
   showZoomLevel,
   onDeleteMap,
   onConfirmDelete,
@@ -41,7 +41,7 @@ export function GraphWorkspace({
   connection?: ComponentProps<typeof ConceptMap>['connection']
   suspended?: boolean
   bottomInset?: number
-  controlsPosition?: 'bottom-left' | 'top-right'
+  floatingControls?: boolean
   showZoomLevel?: boolean
   onDeleteMap?: () => void
   onConfirmDelete?: () => void
@@ -132,7 +132,7 @@ export function GraphWorkspace({
           store={store}
           layout={store.knowledgeGraphLayout}
           readOnly={readOnly}
-          controlsPosition={controlsPosition}
+          floatingControls={floatingControls}
           bottomInset={bottomInset}
           focusRef={target}
           onOpen={preview ? undefined : open}
@@ -146,7 +146,7 @@ export function GraphWorkspace({
           preview={preview}
           connection={connection}
           bottomInset={bottomInset}
-          controlsPosition={controlsPosition}
+          floatingControls={floatingControls}
           showZoomLevel={showZoomLevel}
           focusRef={target}
           conceptLabelMaxLength={maxConceptLabelLength}

@@ -18,7 +18,6 @@ import { Inspector } from './Inspector'
 import { GraphWorkspace } from './GraphWorkspace'
 import { MapHeader } from './MapHeader'
 import { IntroDescription } from './IntroDescription'
-import notesPackage from '../../../plugins/notes/package.json'
 import reviewPackage from '../../../plugins/review/package.json'
 
 const chapters = [
@@ -30,12 +29,6 @@ const chapters = [
 
 const lastStep = chapters.length - 1
 const introTabs = [
-  {
-    id: 'notes',
-    key: 'intro-notes',
-    label: notesPackage.i18n.metadata.name,
-    icon: 'pencil',
-  },
   {
     id: 'review',
     key: 'intro-review',

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { WorkspaceState } from '@nesso-how/core'
+import { fileTextLimit } from '@nesso-how/plugin/runtime'
 import { createNessoStore } from '../../src/store/create.ts'
 import { connectPersistence, loadPersistence } from '../../src/store/persistence.ts'
 import { parseBackup } from '../../src/store/backup.ts'
@@ -86,6 +87,23 @@ test('manual backups round-trip every record, exclude device secrets and bind co
   await writeFile(file, 'keep existing export')
   await assert.rejects(backups.save(file), /backupInvalid|File read failed|Unexpected token/)
   assert.equal(await readFile(file, 'utf8'), 'keep existing export')
+})
+
+test('backups larger than the plugin file limit save and restore', async (context) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'nesso-large-backup-'))
+  context.after(() => rm(directory, { recursive: true, force: true }))
+  const storage = createFileStorage(directory)
+  const host = createNessoStore(null)
+  host.store.setMapNotes(host.store.getState().workspace.activeMapId!, 'x'.repeat(fileTextLimit))
+  const persistence = connectPersistence(host, storage, await loadPersistence(storage))
+  assert.equal(await persistence.flush(), true)
+  await persistence.dispose()
+  const backups = createBackups(() => directory, '1.0.0')
+  const file = path.join(directory, 'backup.json')
+  await backups.save(file)
+  assert.ok((await stat(file)).size > fileTextLimit)
+  const candidate = await backups.choose(1, file)
+  assert.deepEqual(backups.take(1, candidate.id).records.document, await storage.read('document'))
 })
 
 test('migration backups preserve all original records and restore through the manual backup path', async (context) => {

@@ -2,6 +2,7 @@
   {
     "id": "coffee",
     "name": "Coffee",
+    "notes": "An overview of how a morning coffee ripples through the day. It boosts energy, and energy helps focus, but it can also disrupt sleep, which focus depends on too. The other two maps follow each path on its own.",
     "members": [
       {
         "id": "urn:nesso:example:coffee",
@@ -40,6 +41,7 @@
   {
     "id": "energy",
     "name": "Energy",
+    "notes": "The short path from coffee to focus. Coffee boosts energy for a few hours, and that energy helps you stay on task. It's the effect you notice right away.",
     "members": [
       {
         "id": "urn:nesso:example:coffee",
@@ -70,6 +72,7 @@
   {
     "id": "rest",
     "name": "Rest",
+    "notes": "The slower path from coffee to focus. Coffee late in the day can disrupt sleep, and sleep is what supports focus the next day. It's the effect that's easy to miss.",
     "members": [
       {
         "id": "urn:nesso:example:coffee",

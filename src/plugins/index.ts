@@ -18,7 +18,6 @@ import baseVocabPackage from '../../plugins/base-vocab/package.json'
 import exportPackage from '../../plugins/export/package.json'
 import importPackage from '../../plugins/import/package.json'
 import reviewPackage from '../../plugins/review/package.json'
-import notesPackage from '../../plugins/notes/package.json'
 import { notifications } from '../notifications/index.ts'
 import { prepareTheme, type ThemePresentation } from '../theme/prepare.ts'
 import {
@@ -112,7 +111,6 @@ const bundledActions = [
   { source: exportPackage, id: 'export' },
   { source: importPackage, id: 'import' },
   { source: reviewPackage, id: 'review' },
-  { source: notesPackage, id: 'notes' },
 ]
 const actionBadges = createActionBadges(nessoStore, registry, (plugin, actionId, input, signal) => {
   const source = actions.get(plugin.id)

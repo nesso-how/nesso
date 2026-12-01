@@ -213,11 +213,12 @@ test('legacy documents preserve presentation and relation aliases when migrated'
   assert.deepEqual(legacy, original)
 })
 
-test('maps keep their members presentation across a JSON-LD round trip', () => {
+test('maps keep their notes and members presentation across a JSON-LD round trip', () => {
   const { graph, maps } = parseGraph(fixture)
   const map = {
     id: 'https://example.org/map/project',
     name: 'Project',
+    notes: '- [ ] Review\n- [x] Draft',
     members: [
       { id: targets[1], position: { x: -5, y: 7 }, bold: true, italic: true, strikethrough: true },
       { ...maps[0].members[0], strikethrough: false },
@@ -226,6 +227,7 @@ test('maps keep their members presentation across a JSON-LD round trip', () => {
   const serialized = serializeGraph(graph, [map])
   const entries = serialized['@graph'] as Record<string, unknown>[]
   assert.ok(entries.every((entry) => entry['@type'] === 'Map' || !('position' in entry)))
+  assert.equal(entries.find((entry) => entry['@type'] === 'Map')?.['rdfs:comment'], map.notes)
   assert.deepEqual(parseGraph(serialized), { graph, maps: [map] })
   const { schemaVersion: _, ...unversioned } = serialized
   assert.deepEqual(parseGraph(unversioned), { graph, maps: [map] })

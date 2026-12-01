@@ -22,11 +22,6 @@ export const scenarios: Record<string, Scenario> = {
     blank: true,
     load: () => import('./plugins/panel.ts').then(({ verifyPanel }) => verifyPanel),
   },
-  notes: {
-    platforms: all,
-    blank: true,
-    load: () => import('./plugins/notes.ts').then(({ verifyNotes }) => verifyNotes),
-  },
   'panel-workspace': {
     platforms: desktop,
     load: () =>

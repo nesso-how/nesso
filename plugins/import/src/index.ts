@@ -71,6 +71,7 @@ export function buildImportOperations(
       name: map.name.trim() || mapName,
       conceptIds: [],
     })
+    if (map.notes) operations.push({ kind: 'map.notes', id: mapId, value: map.notes })
     for (const member of map.members) {
       const id = ids.get(member.id)!
       if (added.has(member.id))

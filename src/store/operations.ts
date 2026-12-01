@@ -922,6 +922,13 @@ export const applyStateOperations = (
           return map.name === name ? map : { ...map, name }
         })
         break
+      case 'map.notes':
+        updateMap(operation.id, (map) => {
+          if ((map.notes ?? '') === operation.value) return map
+          const { notes: _, ...next } = map
+          return operation.value === '' ? next : { ...next, notes: operation.value }
+        })
+        break
       case 'map.pin':
         if (!maps.get(operation.id)) fail('map.id', 'Unknown map')
         if (typeof operation.pinned !== 'boolean') fail('map.pinned', 'Expected a boolean')

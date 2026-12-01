@@ -10,6 +10,7 @@ import { checkMessageSize, pluginStorageLimits } from '@nesso-how/plugin/runtime
 import { aiChatLimits, aiConversation } from '@nesso-how/ai'
 import { viewportKey } from '@nesso-how/core'
 import { defaultCanvasTabOrder, fail, parseSettings, preferencesSchema } from './settings.ts'
+import { findPluginStorage, parsePluginStorage } from './plugin-storage.ts'
 
 const conversationV1 = z.strictObject({
   version: z.literal(1),
@@ -36,6 +37,8 @@ const documentV6 = documentV2.extend({ version: z.literal(6) })
 const documentV7 = documentV2.extend({ version: z.literal(7) })
 const documentV8 = documentV2.extend({ version: z.literal(8) })
 const documentV9 = documentV2.extend({ version: z.literal(9) })
+export const documentVersion = 10
+const documentV10 = documentV2.extend({ version: z.literal(documentVersion) })
 const workspaceV2 = z.looseObject({
   savedViews: z.array(z.looseObject({ conceptIds: z.array(z.string()) })),
 })
@@ -56,6 +59,8 @@ const workspaceV8 = z.looseObject({
   maps: z.array(z.looseObject({ id: z.unknown(), pinned: z.boolean() })),
   pinnedMapIds: z.never().optional(),
 })
+const workspaceV9 = z.looseObject({ maps: z.array(z.looseObject({ id: z.string() })) })
+const retiredNote = z.strictObject({ version: z.literal(1), text: z.string() })
 const legacySections = new Map([
   ['sidebar.pinned-views', 'sidebar.pinned-maps'],
   ['sidebar.views', 'sidebar.maps'],
@@ -230,16 +235,41 @@ export function migratePluginStorage(value: unknown): unknown {
   }
 }
 
-export function migrateDocument(value: unknown): z.infer<typeof documentV9> {
+function retiredNotesPluginMapNotes(
+  readPluginStorage: () => unknown,
+  documentId: string,
+): Map<string, string> {
+  let storage: ReturnType<typeof parsePluginStorage> | undefined
+  try {
+    const value = readPluginStorage()
+    storage = value === undefined ? undefined : parsePluginStorage(migratePluginStorage(value))
+  } catch {
+    return fail('workspace.maps', 'Map notes cannot be restored from unreadable plugin storage')
+  }
+  if (storage?.documentId !== documentId) return new Map()
+  const records = findPluginStorage(storage.plugins, '@nesso-how/notes', false)?.records ?? []
+  return new Map(
+    records.flatMap(({ key, scope, value }) => {
+      const text = retiredNote.safeParse(value).data?.text
+      return key === 'notes' && scope?.kind === 'map' && text ? [[scope.id, text] as const] : []
+    }),
+  )
+}
+
+export function migrateDocument(
+  value: unknown,
+  readPluginStorage: () => unknown,
+): z.infer<typeof documentV10> {
   const { version } = parseSettings(versionSchema, value)
+  const next = (migrated: unknown) => migrateDocument(migrated, readPluginStorage)
   switch (version) {
     case 1: {
       const saved = parseSettings(documentV1, value)
-      return migrateDocument({ ...saved, version: 2, documentId: newIri() })
+      return next({ ...saved, version: 2, documentId: newIri() })
     }
     case 2: {
       const saved = parseSettings(documentV2, value)
-      if (saved.graph === null) return migrateDocument({ ...saved, version: 3 })
+      if (saved.graph === null) return next({ ...saved, version: 3 })
       const { graph, maps: views } = parseGraph(saved.graph)
       const workspace = parseSettings(workspaceV2, saved.workspace)
       const presentation = new Map(views[0]?.members.map((member) => [member.id, member]))
@@ -247,7 +277,7 @@ export function migrateDocument(value: unknown): z.infer<typeof documentV9> {
         ids.map((id) => presentation.get(id) ?? { id, position: { x: 0, y: 0 } })
       const listed = new Set(workspace.savedViews.flatMap(({ conceptIds }) => conceptIds))
       const unsorted = graph.concepts.flatMap(({ id }) => (listed.has(id) ? [] : [id]))
-      return migrateDocument({
+      return next({
         ...saved,
         version: 3,
         graph: serializeGraph(graph),
@@ -269,7 +299,7 @@ export function migrateDocument(value: unknown): z.infer<typeof documentV9> {
       const saved = parseSettings(documentV3, value)
       const workspace =
         saved.workspace === null ? null : parseSettings(workspaceV3, saved.workspace, 'workspace')
-      return migrateDocument({
+      return next({
         ...saved,
         version: 4,
         workspace: workspace && {
@@ -287,7 +317,7 @@ export function migrateDocument(value: unknown): z.infer<typeof documentV9> {
       const saved = parseSettings(documentV4, value)
       const workspace =
         saved.workspace === null ? null : parseSettings(workspaceV4, saved.workspace)
-      return migrateDocument({
+      return next({
         ...saved,
         version: 5,
         workspace: workspace && {
@@ -300,16 +330,16 @@ export function migrateDocument(value: unknown): z.infer<typeof documentV9> {
       })
     }
     case 5:
-      return migrateDocument({ ...parseSettings(documentV5, value), version: 6 })
+      return next({ ...parseSettings(documentV5, value), version: 6 })
     case 6: {
       const saved = parseSettings(documentV6, value)
-      if (saved.workspace === null) return migrateDocument({ ...saved, version: 7 })
+      if (saved.workspace === null) return next({ ...saved, version: 7 })
       const { activeViewId, savedViews, ...workspace } = parseSettings(
         workspaceV6,
         saved.workspace,
         'workspace',
       )
-      return migrateDocument({
+      return next({
         ...saved,
         version: 7,
         workspace: { activeMapId: activeViewId, maps: savedViews, ...workspace },
@@ -319,7 +349,7 @@ export function migrateDocument(value: unknown): z.infer<typeof documentV9> {
       const saved = parseSettings(documentV7, value)
       const workspace =
         saved.workspace === null ? null : parseSettings(workspaceV7, saved.workspace, 'workspace')
-      return migrateDocument({
+      return next({
         ...saved,
         version: 8,
         workspace: workspace && { ...workspace, mapGroups: [] },
@@ -329,7 +359,7 @@ export function migrateDocument(value: unknown): z.infer<typeof documentV9> {
       const saved = parseSettings(documentV8, value)
       const workspace =
         saved.workspace === null ? null : parseSettings(workspaceV8, saved.workspace, 'workspace')
-      return migrateDocument({
+      return next({
         ...saved,
         version: 9,
         workspace: workspace && {
@@ -339,8 +369,24 @@ export function migrateDocument(value: unknown): z.infer<typeof documentV9> {
         },
       })
     }
-    case 9:
-      return parseSettings(documentV9, value)
+    case 9: {
+      const saved = parseSettings(documentV9, value)
+      if (saved.workspace === null) return next({ ...saved, version: 10 })
+      const workspace = parseSettings(workspaceV9, saved.workspace, 'workspace')
+      const notes = retiredNotesPluginMapNotes(readPluginStorage, saved.documentId)
+      return next({
+        ...saved,
+        version: 10,
+        workspace: {
+          ...workspace,
+          maps: workspace.maps.map((map) =>
+            notes.has(map.id) ? { ...map, notes: notes.get(map.id) } : map,
+          ),
+        },
+      })
+    }
+    case documentVersion:
+      return parseSettings(documentV10, value)
     default:
       return fail('version', 'Unsupported storage version')
   }

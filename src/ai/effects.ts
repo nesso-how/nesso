@@ -1,7 +1,7 @@
 import type { AiEffects } from '@nesso-how/ai'
 import { resolveRelationTypeLabel, type GraphSnapshot, type NessoState } from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
-import { sameMapMetadata, type Change } from '../store/delta.ts'
+import type { Change } from '../store/delta.ts'
 import type { applyStateOperations } from '../store/operations.ts'
 
 const count = <T>(changes: readonly Change<T>[]): AiEffects['concepts'] => ({
@@ -130,7 +130,7 @@ export function describeChanges(
     ...itemChanges('map', delta.maps, (before, after) => {
       if (!before) return { name: after!.name, group: current.group(after!.groupId) }
       if (!after) return { name: before.name, group: previous.group(before.groupId) }
-      if (sameMapMetadata(before, after)) return
+      if (before.name === after.name && before.groupId === after.groupId) return
       return {
         ...textFields('name', before.name, after.name),
         group: current.group(after.groupId),

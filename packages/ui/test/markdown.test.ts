@@ -91,7 +91,7 @@ test('task toggles flip the item marker and respect read-only and disabled field
   const state = EditorState.create({ doc: source, extensions: markdownTasks.of(true) })
   const toggle = (position: number) => state.update(toggleMarkdownTask(state, position)!).state
   assert.equal(toggle(0).doc.toString(), '- [x] Open\n  - [x] Nested\n- Plain')
-  assert.equal(toggle(13).doc.toString(), '- [ ] Open\n  - [ ] Nested\n- Plain')
+  assert.equal(toggle(state.doc.line(2).from).doc.toString(), '- [ ] Open\n  - [ ] Nested\n- Plain')
   assert.equal(toggleMarkdownTask(state, source.indexOf('- Plain')), null)
   assert.equal(toggleMarkdownTask(EditorState.create({ doc: source }), 0), null)
   const readonly = EditorState.create({

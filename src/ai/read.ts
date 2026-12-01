@@ -117,6 +117,7 @@ export function readAiTool(
         id: map?.id ?? null,
         name: map?.name ?? 'Graph',
         groupId: map?.groupId ?? null,
+        ...(map?.notes ? { notes: map.notes } : {}),
         members: page(
           (map?.members ?? state.graph.concepts).map(({ id }) => id),
           query,

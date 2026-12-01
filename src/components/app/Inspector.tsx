@@ -14,7 +14,6 @@ import {
   ContextLabel,
   Input,
   Label,
-  MarkdownInput,
 } from '@nesso-how/ui'
 import { ArrowUpDown, ChevronLeft, Trash2 } from 'lucide-react'
 import { MapDetails } from './MapDetails'
@@ -27,7 +26,7 @@ import { DeleteConceptsDialog } from './DeleteConceptsDialog'
 import { nessoStore, useNessoStore } from '@/store'
 import type { HostStore } from '@/store/types'
 import { useTranslation } from '@/i18n'
-import { openNotesLink } from './notes-link'
+import { NotesField } from './NotesField'
 import { relationSelection, relationTypeOperations } from '@/graph/relation-selection'
 import { deleteOperations, deletionNeedsConfirmation } from '@/graph/commands'
 
@@ -189,7 +188,6 @@ export function Inspector({
   const t = useTranslation(store)
   const conceptLabelHintId = useId()
   const labelGroup = useRef<string | undefined>(undefined)
-  const notesGroup = useRef<string | undefined>(undefined)
   const [confirming, setConfirming] = useState(false)
   const graph = useNessoStore((state) => state.graph, store)
   const selected = useNessoStore((state) => state.selected, store)
@@ -355,40 +353,15 @@ export function Inspector({
               renderer={renderer}
             />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="concept-notes">{t('notes')}</Label>
-            <MarkdownInput
-              key={concept.id}
-              id="concept-notes"
-              className="max-h-[50vh]"
-              aria-label={t('notes')}
-              placeholder={t('notesPlaceholder')}
-              toolbar={{
-                label: t('notesFormatting'),
-                bold: t('notesBold'),
-                italic: t('notesItalic'),
-                code: t('notesInlineCode'),
-                bullet: t('notesBulletList'),
-                numbered: t('notesNumberedList'),
-                task: t('notesTaskList'),
-              }}
-              compactToolbar
-              value={concept.notes ?? ''}
-              readOnly={readonly}
-              history="focus"
-              onFocus={() => {
-                notesGroup.current = newIri()
-              }}
-              onBlur={() => {
-                notesGroup.current = undefined
-              }}
-              onOpenLink={(url) => openNotesLink(url, t('notesLinkOpenFailed'))}
-              onChange={(value) => {
-                if (!readonly)
-                  store.setConceptNotes(concept.id, value, (notesGroup.current ??= newIri()))
-              }}
-            />
-          </div>
+          <NotesField
+            key={concept.id}
+            store={store}
+            id="concept-notes"
+            value={concept.notes ?? ''}
+            placeholder={t('notesPlaceholder')}
+            readonly={readonly}
+            onChange={(value, group) => store.setConceptNotes(concept.id, value, group)}
+          />
         </section>
       ) : selectedEdge ? (
         <section className="flex flex-col gap-[26px]">

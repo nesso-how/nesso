@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { persistenceSections } from './persistence.ts'
 
+export const backupByteLimit = 32 * 1024 * 1024
 export const automaticBackupName =
   /^nesso-backup-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.json$/
 

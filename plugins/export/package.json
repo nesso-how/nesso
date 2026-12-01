@@ -61,7 +61,7 @@
     }
   },
   "nesso": {
-    "apiVersion": 7,
+    "apiVersion": 8,
     "kind": "actions",
     "entry": "dist/index.js",
     "writes": [],

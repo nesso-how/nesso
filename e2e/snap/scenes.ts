@@ -1,5 +1,4 @@
 import { createTranslator, type Locale } from '@nesso-how/i18n'
-import notesPackage from '../../plugins/notes/package.json' with { type: 'json' }
 import reviewPackage from '../../plugins/review/package.json' with { type: 'json' }
 import { messages as reviewMessages } from '../../plugins/review/src/i18n.ts'
 import { createSeedDocument } from '../../src/data/seed.ts'
@@ -34,9 +33,9 @@ export function labels(lang: Locale) {
     coffeeMap: `${coffee.name} ${t('conceptCount', { count: coffee.members.length })}`,
     graph: `${t('completeGraph')} ${t('conceptCount', { count: graph.concepts.length })}`,
     coffee: graph.concepts.find(({ id }) => id === 'urn:nesso:example:coffee')!.label,
-    notes: name(notesPackage),
+    mapActions: t('actionsFor', { name: coffee.name }),
+    details: t('details'),
     quiz: 'Concept Quiz',
-    review,
     reviewTab: `${review}, ${t('actionBadgeCount', { count: coffee.members.length })}`,
     start: reviewMessages[lang].start,
     settings: t('settings'),
@@ -46,10 +45,13 @@ export function labels(lang: Locale) {
 const click = (role: string, name: string): Step => ({ kind: 'click', role, name })
 const openCoffee = (labels: Labels, compact: boolean) =>
   compact ? [click('button', labels.coffeeMap)] : []
-const openPanel = (panel: 'notes' | 'quiz') => (labels: Labels, compact: boolean) => [
-  ...openCoffee(labels, compact),
-  click(compact ? 'button' : 'tab', labels[panel]),
+const openMenuItem = (labels: Labels, name: string) => [
+  click('button', labels.coffeeMap),
+  click('button', labels.mapActions),
+  click('menuitem', name),
 ]
+const openPanel = (panel: 'quiz') => (labels: Labels, compact: boolean) =>
+  compact ? openMenuItem(labels, labels[panel]) : [click('tab', labels[panel])]
 const seen: HostOperation = { kind: 'preferences.intro-seen' }
 const notes = `# Why coffee keeps me awake
 
@@ -57,6 +59,8 @@ Caffeine blocks **adenosine**, the signal that builds *sleep pressure* during th
 
 - Half-life of about five hours
 - Effects vary with [genetics](https://en.wikipedia.org/wiki/CYP1A2)
+- [x] Stop coffee after 2 pm
+- [ ] Track sleep for a week
 
 | Dose | Effect |
 | ---- | ------ |
@@ -91,22 +95,11 @@ export const scenes: Record<string, Scene> = {
     steps: (labels, compact) => [...openCoffee(labels, compact), click('group', labels.coffee)],
   },
   notes: {
-    fixture: ({ documentId, workspace }) => [
+    fixture: ({ workspace }) => [
       seen,
-      {
-        kind: 'plugin-storage.set',
-        pluginId: '@nesso-how/notes',
-        local: false,
-        documentId,
-        revision: 0,
-        record: {
-          key: 'notes',
-          scope: { kind: 'map', id: workspace.activeMapId! },
-          value: { version: 1, text: notes },
-        },
-      },
+      { kind: 'map.notes', id: workspace.activeMapId!, value: notes },
     ],
-    steps: openPanel('notes'),
+    steps: (labels, compact) => (compact ? openMenuItem(labels, labels.details) : []),
   },
   'plugin-panel': {
     platforms: ['desktop'],
@@ -117,8 +110,7 @@ export const scenes: Record<string, Scene> = {
   review: {
     fixture: () => [seen],
     steps: (labels, compact) => [
-      ...openCoffee(labels, compact),
-      click(compact ? 'button' : 'tab', compact ? labels.review : labels.reviewTab),
+      ...(compact ? openMenuItem(labels, labels.reviewTab) : [click('tab', labels.reviewTab)]),
       click('button', labels.start),
     ],
   },

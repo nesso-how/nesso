@@ -10,7 +10,7 @@ When startup upgrades a persisted record, it first saves a backup of the origina
 
 Migrations preserve saved information and its meaning. The only exception is older data removed by a documented retention policy, as in [Review's progress records](../plugins/review/README.md#api).
 
-Plugins own their private data formats and migrations. When the host migrates storage records, it keeps plugin payloads intact without interpreting their fields or upgrading the plugin's code.
+Plugins own their private data formats and migrations. When the host migrates storage records, it keeps plugin payloads intact without interpreting their fields or upgrading the plugin's code. The only reader is the document migration that copies map notes from the retired bundled Notes plugin into the document, which leaves those records in place.
 
 ## Plugin API
 
@@ -41,7 +41,6 @@ Each module validates and converts the formats it uses, and the table below link
 | Plugin data envelope                                      | [Storage schema](../src/store/plugin-storage.ts)                                                                        | [Store migrations](../src/store/migrations.ts)                                         |
 | Backup envelope                                           | [Backup schema](../shared/backup.ts)                                                                                    | No envelope migrations yet. Records use [store migrations](../src/store/migrations.ts) |
 | Plugin API, theme and vocabulary definitions              | [Manifest and runtime schemas](../packages/plugin/src/runtime.ts)                                                       | Not applicable. Unsupported API versions are rejected                                  |
-| Notes private data                                        | [Notes schema](../plugins/notes/src/notes.ts)                                                                           | No migrations yet                                                                      |
 | Review private data                                       | [Progress schema](../plugins/review/src/progress.ts)                                                                    | [Review migrations](../plugins/review/src/migrations.ts)                               |
 | Backup folder configuration                               | [Configuration schema](../electron/persistence/automatic-backups.ts)                                                    | No migrations yet                                                                      |
 | Record replacement journal                                | [Journal schema](../electron/persistence/record-replacement.ts)                                                         | No migrations yet                                                                      |

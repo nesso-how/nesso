@@ -1667,7 +1667,7 @@ test('UI and viewport writes own their inputs, ignore no-ops and reject invalid 
 
 test('canvas tab order starts with bundled tabs, appends only unseen ids and ignores no-ops', () => {
   const host = createNessoStore(fixture())
-  const bundled = ['@nesso-how/notes:notes', '@nesso-how/review:review']
+  const bundled = ['@nesso-how/review:review']
   assert.deepEqual(host.store.getState().preferences.canvasTabOrder, bundled)
   const ids = ['@nesso-how/review:review', 'example:quiz', 'example:quiz', 'other:map']
   host.store.applyOperations([{ kind: 'preferences.canvasTabOrder.append', ids }])
@@ -1677,7 +1677,7 @@ test('canvas tab order starts with bundled tabs, appends only unseen ids and ign
   let notifications = 0
   host.store.subscribe(() => notifications++)
   host.store.applyOperations([
-    { kind: 'preferences.canvasTabOrder.append', ids: ['other:map', '@nesso-how/notes:notes'] },
+    { kind: 'preferences.canvasTabOrder.append', ids: ['other:map', '@nesso-how/review:review'] },
   ])
   assert.equal(host.store.getState(), state)
   assert.equal(notifications, 0)

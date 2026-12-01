@@ -90,6 +90,7 @@ export function ShortcutSettings({ titleRef }: { titleRef: Ref<HTMLHeadingElemen
         { label: t('shortcutNotesOutdent'), keys: [[shift, 'Tab']] },
         { label: t('shortcutNotesLineBreak'), keys: [[shift, 'Enter']] },
         { label: t('shortcutNotesOpenLink'), keys: [[modifier, t('shortcutClick')]] },
+        { label: t('notesFind'), keys: [[modifier, 'F']] },
       ],
     },
     { id: 'concept-map', ...conceptMapShortcuts(locale) },

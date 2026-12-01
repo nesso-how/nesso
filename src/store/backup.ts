@@ -1,7 +1,6 @@
 import { z } from 'zod'
-import { fileTextLimit } from '@nesso-how/plugin/runtime'
 import metadata from '../../package.json' with { type: 'json' }
-import { backupSchema, type Backup } from '../../shared/backup.ts'
+import { backupByteLimit, backupSchema, type Backup } from '../../shared/backup.ts'
 import { persistenceSections, type PersistenceStorage } from '../../shared/persistence.ts'
 import { loadPersistence } from './persistence.ts'
 import { fail } from './settings.ts'
@@ -46,6 +45,6 @@ export async function createBackup(
   })
   await parseBackup(backup)
   const text = JSON.stringify(backup)
-  if (new TextEncoder().encode(text).byteLength > fileTextLimit) fail('backup', 'backupTooLarge')
+  if (new TextEncoder().encode(text).byteLength > backupByteLimit) fail('backup', 'backupTooLarge')
   return text
 }

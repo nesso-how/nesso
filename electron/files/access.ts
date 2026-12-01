@@ -4,20 +4,25 @@ import path from 'node:path'
 import { fileTextLimit, type FileSaveOptions } from '@nesso-how/plugin/runtime'
 import { ElectronError } from '../errors.ts'
 
-export async function readChosenFile(filename: string, mediaType: string, current: () => boolean) {
+export async function readChosenFile(
+  filename: string,
+  mediaType: string,
+  current: () => boolean,
+  byteLimit = fileTextLimit,
+) {
   let file: FileHandle | undefined
   try {
     file = await open(filename, constants.O_RDONLY | constants.O_NONBLOCK)
     const stat = await file.stat()
-    if (!current() || !stat.isFile() || stat.size > fileTextLimit)
+    if (!current() || !stat.isFile() || stat.size > byteLimit)
       throw new ElectronError([
         { path: 'files', message: 'File is unavailable or exceeds its budget' },
       ])
     const chunks: Uint8Array[] = []
     let size = 0
-    for await (const chunk of file.createReadStream({ autoClose: false, end: fileTextLimit })) {
+    for await (const chunk of file.createReadStream({ autoClose: false, end: byteLimit })) {
       size += chunk.byteLength
-      if (!current() || size > fileTextLimit)
+      if (!current() || size > byteLimit)
         throw new ElectronError([
           { path: 'files', message: 'File reading cancelled or limit exceeded' },
         ])

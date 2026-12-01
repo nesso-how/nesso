@@ -236,7 +236,6 @@ function main(): void {
       'import',
       'export',
       'review',
-      'notes',
     ].map((plugin) => `plugins/${plugin}`),
   ]) {
     const path = `${directory}/package.json`

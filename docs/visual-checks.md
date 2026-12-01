@@ -16,7 +16,7 @@ Each capture replaces `.snap/<scene>[-<variant>]/`, where the variant names the 
 
 - `window.png` is the whole window at device scale 1. Look at alignment, overflow, truncation, contrast, and empty states.
 - `element.png` is the `--element` capture, useful for small controls that are hard to judge in the full window.
-- `tree.txt` lists the accessibility tree, one indented line per node, with role, name, value, and states such as `[selected]` or `[collapsed]`. It includes plugin panel frames. Check that controls have names and expected states, and copy lines such as `tab "Notes"` into `--step` or `--element`.
+- `tree.txt` lists the accessibility tree, one indented line per node, with role, name, value, and states such as `[selected]` or `[collapsed]`. It includes plugin panel frames. Check that controls have names and expected states, and copy lines such as `tab "Review"` into `--step` or `--element`.
 - `console.txt` collects errors and warnings from every frame and the main process. Errors don't fail the command, so read them, and treat any new one as a bug.
 
 When a step fails, the files still show the state where the capture stopped, which usually tells you why the target was missing.
