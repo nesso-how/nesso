@@ -27,7 +27,7 @@ import {
   pluginMenuActions,
   type PluginEntry,
 } from './registry.ts'
-import { loadActions, type ActionPackage } from './actions.ts'
+import { ActionFailure, loadActions, type ActionPackage } from './actions.ts'
 import { withInitializationTimeout } from './initialization.ts'
 import { translate } from '../i18n/index.ts'
 import { reportPluginFailure } from '../logs.ts'
@@ -37,18 +37,22 @@ import {
   type PluginPackageInput,
 } from '@nesso-how/plugin/package'
 import { NessoError } from '@nesso-how/errors'
+import type { AiToolResults } from '@nesso-how/ai'
 import type { IncompatiblePlugin, InstalledPlugin, PluginResult } from '../../shared/plugins.ts'
 import { createPluginPanel } from './panel.ts'
 import { createActionBadges } from './badges.ts'
 import { executeActionBadge } from './badge-execution.ts'
 import { createPluginEntry } from './entry.ts'
 import { canvasTabs } from './canvas-tabs.ts'
+import { visiblePanelBounds } from './capture.ts'
 
 export const pluginPanel = createPluginPanel(
   nessoStore,
   notifications.api,
   window.nessoFiles,
   window.nessoPlugins?.terminate,
+  (source, actionId, error) =>
+    recordLocalError(source.name, source.local ? source.contentId : undefined, error, actionId),
 )
 export const usePluginPanel = () =>
   useSyncExternalStore(pluginPanel.subscribe, pluginPanel.getSnapshot)
@@ -68,23 +72,32 @@ const publishActions = () => {
 }
 const installations = new Map<string, AbortController>()
 const changing = new Set<string>()
-const localErrors = new Map<string, string>()
+const localErrors = new Map<
+  string,
+  NonNullable<AiToolResults['plugins']['items'][number]['lastError']>
+>()
 const reportedIssues = (error: unknown) =>
   error instanceof NessoError
     ? error.issues
         .slice(0, 16)
         .map(({ path, message }) => ({ path: path.slice(0, 256), message: message.slice(0, 1024) }))
     : undefined
+const localContentId = (entry: Pick<PluginEntry, 'contentId' | 'npmIntegrity'>) =>
+  isLocalPlugin(entry) ? entry.contentId : undefined
 const recordLocalError = (
-  entry: Pick<PluginEntry, 'id' | 'contentId' | 'npmIntegrity'>,
+  name: string,
+  contentId: string | undefined,
   error: unknown,
+  actionId?: string,
 ) => {
-  reportPluginFailure(entry.id, error)
-  if (isLocalPlugin(entry))
-    localErrors.set(
-      entry.id,
-      error instanceof Error ? error.message.slice(0, 2048) : 'Plugin failed',
-    )
+  reportPluginFailure(name, error)
+  if (contentId)
+    localErrors.set(name, {
+      contentId,
+      ...(actionId ? { actionId } : {}),
+      phase: error instanceof ActionFailure ? error.phase : 'load',
+      message: error instanceof Error ? error.message.slice(0, 512) : 'Plugin failed',
+    })
 }
 const registry = createPluginRegistry()
 registry.subscribe(() => {
@@ -239,6 +252,7 @@ const discoverExternal = async (
     const source: ActionPackage = {
       name: verified.name,
       local: isLocalPlugin(prepared),
+      contentId: prepared.contentId,
       entry: createPluginEntry(bytes),
       manifest: verified.nesso,
       i18n: verified.i18n,
@@ -326,7 +340,8 @@ export async function initializeExternalPlugins(signal: AbortSignal) {
     for (const plugin of stored.incompatible) {
       const entry = packageEntry(plugin, { error: t('pluginIncompatible'), incompatible: true })
       recordLocalError(
-        entry,
+        entry.id,
+        localContentId(entry),
         new NessoError([
           {
             path: 'apiVersion',
@@ -351,7 +366,7 @@ export async function initializeExternalPlugins(signal: AbortSignal) {
         staged.push(discovered)
       } catch (error) {
         const entry = externalEntry(prepared, t('pluginUnavailable'))
-        recordLocalError(entry, error)
+        recordLocalError(entry.id, localContentId(entry), error)
         entries.push(entry)
       }
     }
@@ -469,7 +484,15 @@ export async function setPluginEnabled(target: PluginEntry, enabled: boolean) {
           { path: 'plugins', message: 'Installed package changed' },
         ])
       const loaded = enabled
-        ? await discoverExternal({ ...prepared, enabled }, controller.signal, [], entry.contentId)
+        ? await discoverExternal(
+            { ...prepared, enabled },
+            controller.signal,
+            [],
+            entry.contentId,
+          ).catch((error: unknown) => {
+            recordLocalError(entry.id, localContentId(entry), error)
+            throw error
+          })
         : undefined
       const record = result(await bridge.setEnabled(entry.contentId, enabled))
       discovered = loaded ?? { entry: externalEntry(record) }
@@ -551,6 +574,9 @@ export const describePlugins = () =>
       ...(lastError ? { lastError } : {}),
     }
   })
+
+export const locatePluginPanel = (name: string, contentId: string) =>
+  visiblePanelBounds(pluginPanel.locate(name, contentId))
 
 export async function proposeLocalPlugin(
   input: PluginPackageInput,
@@ -707,7 +733,7 @@ export async function invokeAction(
       )
   } catch (error) {
     if (error instanceof PluginError && error.code === 'cancelled') return
-    recordLocalError(plugin, error)
+    recordLocalError(plugin.id, localContentId(plugin), error, actionId)
     const t = getTranslation()
     const locale = nessoStore.getState().preferences.locale ?? defaultLocale
     notifications.api.notify({

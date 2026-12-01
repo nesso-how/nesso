@@ -6,7 +6,14 @@ window.addEventListener('focus', () => frame.contentWindow?.focus())
 window.addEventListener('message', (event: MessageEvent) => {
   if (event.source === frame.contentWindow && event.data?.token === guard) {
     if (event.data.type === 'worker-failed')
-      parent.postMessage({ type: 'plugin-closed', guard }, '*')
+      parent.postMessage(
+        {
+          type: 'plugin-closed',
+          guard,
+          message: typeof event.data.message === 'string' ? event.data.message.slice(0, 512) : '',
+        },
+        '*',
+      )
     if (event.data.type === 'worker-ready') parent.postMessage({ type: 'plugin-ready', guard }, '*')
   }
   if (

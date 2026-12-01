@@ -1,4 +1,5 @@
 import { resolvePluginEntry } from './module.ts'
+import { failureMessage } from './errors.ts'
 
 let worker: Worker | undefined
 let closed = false
@@ -6,8 +7,11 @@ const bootstrap = async (event: MessageEvent) => {
   if (event.source !== parent || event.data?.type !== 'bootstrap' || event.ports.length !== 1)
     return
   window.removeEventListener('message', bootstrap)
-  const fail = () => {
-    parent.postMessage({ type: 'worker-failed', token: event.data.token }, '*')
+  const fail = (error: unknown) => {
+    parent.postMessage(
+      { type: 'worker-failed', token: event.data.token, message: failureMessage(error) },
+      '*',
+    )
     worker?.terminate()
   }
   try {
@@ -21,8 +25,8 @@ const bootstrap = async (event: MessageEvent) => {
     })
     worker.onerror = fail
     worker.postMessage({ type: 'bootstrap', entry }, [event.ports[0]])
-  } catch {
-    fail()
+  } catch (error) {
+    fail(error)
   }
 }
 window.addEventListener('message', bootstrap)

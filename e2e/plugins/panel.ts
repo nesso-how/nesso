@@ -44,17 +44,19 @@ export async function verifyPanel({ window, url, name, attempted }: CheckContext
   }
   await window.webContents
     .executeJavaScript(`window.__openPanel=async(actionId,reuse=false,initial=${JSON.stringify(state)})=>{
-    window.__panel={ready:0,requests:[],pong:false,failed:false};
+    window.__panel={ready:0,mounting:0,requests:[],pong:false,failed:false};
     const frame=reuse?document.querySelector('#panel-probe'):document.createElement('iframe');
     if(!reuse){frame.id='panel-probe';frame.sandbox='allow-scripts';frame.title='Plugin panel';frame.style='width:600px;height:400px';
     const loaded=new Promise(resolve=>frame.onload=resolve);frame.src=${JSON.stringify(`${new URL('plugin-runner/panel.html', url)}#probe`)};document.body.append(frame);await loaded;}
     if(!reuse)await new Promise(resolve=>{window.onmessage=event=>{if(event.source===frame.contentWindow&&event.data?.type==='plugin-ready'&&event.data.guard==='probe')resolve()};frame.contentWindow.postMessage({type:'prepare',guard:'probe',token:'probe',entry:${JSON.stringify(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)}},'*')});
     const channel=new MessageChannel();window.__panelPort=channel.port1;
-    window.onmessage=event=>{if(event.source===frame.contentWindow&&event.data?.type==='plugin-closed'&&event.data.guard==='probe')window.__panel.failed=true};
+    window.onmessage=event=>{if(event.source===frame.contentWindow&&event.data?.type==='plugin-closed'&&event.data.guard==='probe')window.__panel.failed=event.data.message??true};
     channel.port1.onmessage=({data})=>{
       if(data.type==='panel-ready'){if(++window.__panel.ready===1)channel.port1.postMessage({type:'invoke',actionId,state:initial})}
       if(data.type==='request'){window.__panel.requests.push(data);if(data.params.title?.en!=='Deferred')channel.port1.postMessage({type:'response',id:data.id,ok:true,value:'notice'})}
       if(data.type==='pong')window.__panel.pong=true;
+      if(data.type==='panel-mounting')window.__panel.mounting++;
+      if(data.type==='close')window.__panel.failed=data.reason;
     };
     frame.contentWindow.postMessage({type:'bootstrap',guard:'probe',token:'probe'},'*',[channel.port2]);
   };window.__openPanel('browse')`)
@@ -157,6 +159,9 @@ export async function verifyPanel({ window, url, name, attempted }: CheckContext
   )
   await evaluate(`window.__panelPort.close();window.__openPanel('broken',true)`)
   await waitFor(() => evaluate<boolean>('window.__panel.failed'), Boolean)
+  assert.equal(await evaluate('window.__panel.failed'), 'Error: Render failure')
+  assert.equal(await evaluate('window.__panel.mounting'), 1)
+  assert.equal(await evaluate('window.__panel.ready'), 1)
   assert.equal(await shell.executeJavaScript(`window.__retainedShell===document`), true)
   await evaluate(`window.__panelPort.close();document.querySelector('#panel-probe').remove()`)
   await waitFor(async () => content.detached, Boolean)

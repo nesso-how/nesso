@@ -31,6 +31,27 @@ export function pluginErrorCode(error: unknown) {
   return pluginErrorCodes.find((known) => known === code) ?? 'failed'
 }
 
+const describeFailure = (value: unknown) => {
+  if (value instanceof Error)
+    return value.message ? `${value.name}: ${value.message}` : `${value.name}`
+  return typeof value === 'string' && value ? value : undefined
+}
+
+export function failureMessage(value: unknown, fallback = 'Plugin content failed') {
+  try {
+    const event: { reason?: unknown; error?: unknown; message?: unknown } =
+      value && typeof value === 'object' ? value : {}
+    const text =
+      describeFailure(value) ??
+      describeFailure(event.reason) ??
+      describeFailure(event.error) ??
+      describeFailure(event.message)
+    return text ? text.slice(0, 512) : fallback
+  } catch {
+    return fallback
+  }
+}
+
 export class PluginError extends NessoError {
   override name = 'PluginError'
   readonly code: string

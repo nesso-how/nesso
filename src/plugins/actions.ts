@@ -19,9 +19,18 @@ import type { createPluginEntry } from './entry.ts'
 export type ActionPackage = {
   readonly name: string
   readonly local: boolean
+  readonly contentId?: string
   readonly entry: ReturnType<typeof createPluginEntry>
   readonly manifest: Extract<PluginManifest, { kind: 'actions' }>
   readonly i18n: PluginI18n
+}
+
+export class ActionFailure extends PluginError {
+  readonly phase: 'load' | 'mount' | 'runtime'
+  constructor(error: PluginError, phase: ActionFailure['phase']) {
+    super(error.code, error.issues, error.displayMessage)
+    this.phase = phase
+  }
 }
 
 export function loadActions(
@@ -57,6 +66,7 @@ export function loadActions(
     frame.referrerPolicy = 'no-referrer'
     if (!panel) document.body.append(frame)
     let observer: MutationObserver | undefined
+    let channel: ReturnType<typeof connectActionChannel> | undefined
     const cleanup = () => {
       signal?.removeEventListener('abort', cancel)
       observer?.disconnect()
@@ -133,6 +143,7 @@ export function loadActions(
             failed,
           },
         )
+        channel = runtime
         files = createPluginFiles(bridge, runtime.signal)
         if (panel) {
           observer = new MutationObserver(() => runtime.refreshTheme())
@@ -145,7 +156,7 @@ export function loadActions(
       },
       (error) => {
         cleanup()
-        reject(error)
+        reject(new ActionFailure(error, channel?.phase() ?? 'load'))
       },
     )
     signal?.addEventListener('abort', cancel, { once: true })

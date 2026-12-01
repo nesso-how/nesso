@@ -96,7 +96,10 @@ function fixture(
       channel.port2.onmessage = ({ data }) => {
         if (data.type === 'invoke') {
           client = createPluginClient(channel.port2, data.state)
-          if (panel) channel.port2.postMessage({ type: 'panel-ready' })
+          if (panel) {
+            channel.port2.postMessage({ type: 'panel-mounting' })
+            channel.port2.postMessage({ type: 'panel-ready' })
+          }
           resolve()
         }
         if (data.type === 'close') {
@@ -246,6 +249,7 @@ test('panel sessions have heartbeats rather than a bounded action lifetime', asy
   t.after(instance.close)
   await instance.start()
   await instance.client.context.document.refresh()
+  assert.equal(instance.runtime.phase(), 'runtime')
   for (let time = 0; time <= runtimeLimits.action * 2; time += runtimeLimits.heartbeat) {
     t.mock.timers.tick(runtimeLimits.heartbeat)
     await instance.client.context.document.refresh()
@@ -263,6 +267,23 @@ test('panel initialization and action execution cannot bypass their accepted exe
   t.after(undeclared.close)
   await assert.rejects(undeclared.start(), { code: 'closed' })
   assert.equal(undeclared.failures[0].code, 'denied')
+  for (const [sent, phase] of [
+    [['panel-ready'], 'load'],
+    [['panel-mounting', 'panel-mounting'], 'mount'],
+  ] as const) {
+    const panel = fixture(false, undefined, [], ['ui'], undefined, undefined, true)
+    t.after(panel.close)
+    await new Promise<void>((resolve) => {
+      panel.channel.port2.onmessage = ({ data }) => {
+        if (data.type === 'invoke')
+          for (const type of sent) panel.channel.port2.postMessage({ type })
+        if (data.type === 'close') resolve()
+      }
+      panel.channel.port2.postMessage({ type: 'panel-ready' })
+    })
+    assert.equal(panel.failures[0].code, 'invalid-input')
+    assert.equal(panel.runtime.phase(), phase)
+  }
   const discovery = fixture(true)
   t.after(discovery.close)
   discovery.channel.port2.postMessage({ type: 'panel-ready' })
