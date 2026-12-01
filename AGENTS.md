@@ -5,7 +5,7 @@ See [README.md](README.md) for the product overview and [docs/architecture.md](d
 ## Code
 
 - Leave changes uncommitted and unpushed unless the user explicitly requests a commit or push.
-- Before opening a PR, run `pnpm check:architecture --git` and resolve or report blockers before proceeding. Squash merges turn PR titles into the `CHANGELOG.md` entries.
+- Before opening a PR, run `pnpm check:architecture --git` and the full `pnpm test:e2e`, and resolve or report blockers before proceeding. Squash merges turn PR titles into the `CHANGELOG.md` entries.
 - Complete applicable sections of `.github/pull_request_template.md` for PRs and the matching `.github/ISSUE_TEMPLATE/` template for issues, when available.
 - Before implementing an issue, resolve its open decisions with the user and record them in the issue body. During implementation, stop and ask before choices that are costly to reverse or outside the agreed scope, such as persisted formats, compatibility, plugin API, dependencies, security, or user-visible behavior the issue leaves open, and record the answers; settle other choices with the simplest option consistent with the issue.
 - Enable auto-merge only on explicit request; watch the PR until merged or blocked, and report blockers.
