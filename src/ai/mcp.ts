@@ -56,6 +56,37 @@ export const mcpStatus = (state: McpState | null, enabled: boolean) =>
         ? 'mcpNotRunning'
         : 'mcpStopped'
 
+const resultBudget = 32_000
+
+const withChanges = (value: object, changes: readonly object[]) => {
+  let size = JSON.stringify({ ...value, changes: [] }).length
+  let kept = 0
+  for (const change of changes) {
+    const next = size + JSON.stringify(change).length + (kept ? 1 : 0)
+    const omitted = changes.length - kept - 1
+    if (next + (omitted ? `,"more":${omitted}`.length : 0) > resultBudget) break
+    size = next
+    kept++
+  }
+  const more = changes.length - kept
+  return { ...value, changes: changes.slice(0, kept), ...(more ? { more } : {}) }
+}
+
+const writeResult = (
+  commit: Awaited<ReturnType<ReturnType<typeof createAiTurn>['commit']>>,
+  history?: AiToolResults['history'],
+) => {
+  if (commit.status !== 'applied') return { status: commit.status }
+  if (history)
+    return {
+      status: history.available ? 'applied' : 'unchanged',
+      effects: commit.effects,
+      ...history,
+    }
+  if (!hasAiEffects(commit.effects)) return { status: 'unchanged', effects: commit.effects }
+  return withChanges({ status: 'applied', effects: commit.effects }, commit.changes)
+}
+
 export function connectMcpHost(
   bridge: McpBridge,
   boundary: Parameters<typeof createAiTurn>[0],
@@ -97,18 +128,7 @@ export function connectMcpHost(
           const commit = history
             ? await turn.commit()
             : await turn.commit((effects) => approve(effects, signal), { recheckEdit: true })
-          result = {
-            value:
-              commit.status === 'applied'
-                ? {
-                    ...commit,
-                    ...history,
-                    status: (history ? history.available : hasAiEffects(commit.effects))
-                      ? 'applied'
-                      : 'unchanged',
-                  }
-                : { status: commit.status },
-          }
+          result = { value: writeResult(commit, history) }
         }
       } else result = { value }
     } catch (error) {
