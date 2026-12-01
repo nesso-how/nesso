@@ -263,18 +263,15 @@ test('invalid batches leave state untouched whether validation or an operation f
     issues.some(({ path, message }) => path === 'relations[2]' && message.includes('urn:missing')),
   )
   assert.equal(host.store.getState(), before)
-  assert.throws(
-    () =>
-      host.store.applyOperations([
-        { kind: 'concept.remove', id: 'urn:n2' },
-        {
-          kind: 'relation.type',
-          id: relationKey(before.graph.relations[1]),
-          typeId: 'urn:unknown',
-        },
-      ]),
-    SchemaError,
-  )
+  for (const operation of [
+    { kind: 'relation.type', id: relationKey(before.graph.relations[1]), typeId: 'urn:unknown' },
+    { kind: 'relation.connect', source: 'urn:n1', target: 'urn:n3', typeId: 'urn:unknown' },
+    { kind: 'relation.connect', source: 'urn:n1', target: 'urn:n1', typeId: 'urn:unknown' },
+  ] as const)
+    assert.throws(
+      () => host.store.applyOperations([{ kind: 'concept.remove', id: 'urn:n2' }, operation]),
+      SchemaError,
+    )
   assert.throws(
     () =>
       host.store.applyOperations([
@@ -930,6 +927,18 @@ test('batches can reference new concepts and types and reconcile navigation afte
       label: ' Custom ',
     },
     {
+      kind: 'relation.connect',
+      source: relation.target,
+      target: relation.source,
+      typeId: 'urn:custom',
+    },
+    {
+      kind: 'relation.connect',
+      source: relation.source,
+      target: relation.target,
+      typeId: 'urn:part',
+    },
+    {
       kind: 'relation.type',
       id: relationKey({ source: 'urn:n1', predicate: 'urn:links', target: 'urn:n4' }),
       typeId: 'urn:custom',
@@ -939,8 +948,16 @@ test('batches can reference new concepts and types and reconcile navigation afte
   const state = host.store.getState()
   assert.equal(notifications, 1)
   assert.equal(state.graph.concepts.find((concept) => concept.id === 'urn:n4')?.label, 'Four')
-  assert.deepEqual(state.graph.relations, [{ ...relation, predicate: 'urn:custom' }])
-  assert.deepEqual(state.graph.relationTypes.at(-1), { id: 'urn:custom', label: 'Custom' })
+  assert.deepEqual(state.graph.relations, [
+    { ...relation, predicate: 'urn:custom' },
+    { source: relation.target, predicate: 'urn:custom', target: relation.source },
+    { ...relation, predicate: 'urn:part' },
+  ])
+  assert.deepEqual(state.graph.relationTypes, [
+    { id: 'urn:links', label: 'links' },
+    { id: 'urn:custom', label: 'Custom' },
+    { id: 'urn:part', label: 'part' },
+  ])
   assert.equal(state.workspace.activeMapId, mapId)
   assert.deepEqual(
     state.workspace.maps[0].members.map(({ id }) => id),

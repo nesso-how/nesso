@@ -35,6 +35,12 @@ export type HostState = NessoState &
 export type HostOperation =
   | NessoOperation
   | PluginStorageWrite
+  | {
+      readonly kind: 'relation.connect'
+      readonly source: string
+      readonly target: string
+      readonly typeId: string
+    }
   | { readonly kind: 'map.group'; readonly id: string; readonly groupId: string | null }
   | {
       readonly kind: 'map.move'

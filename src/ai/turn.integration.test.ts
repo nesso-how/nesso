@@ -178,10 +178,18 @@ test('edits apply directly without approval, including bulk updates and addition
   const edge = relationKey(host.store.getState().graph.relations[0])
   const retype = begin()
   const effects = retype.execute('edit', {
-    operations: [{ kind: 'relation.type.create', id: edge, typeId: 'urn:custom', label: 'Custom' }],
+    operations: [
+      { kind: 'relation.type.create', id: edge, typeId: 'urn:custom', label: 'Custom' },
+      { kind: 'relation.connect', source: 'urn:n1', target: 'urn:n2', typeId: 'urn:custom' },
+    ],
   }) as AiEffects
-  assert.deepEqual(effects.relations, { added: 0, updated: 1, removed: 0 })
+  assert.deepEqual(effects.relations, { added: 1, updated: 1, removed: 0 })
   assert.equal((await retype.commit()).status, 'applied')
+  assert.deepEqual(host.store.getState().graph.relations.at(-1), {
+    source: 'urn:n1',
+    predicate: 'urn:custom',
+    target: 'urn:n2',
+  })
   host.store.createMap('Bulk', ['urn:n0'])
   host.store.setSelection([{ kind: 'concept', id: 'urn:n0' }])
   const before = host.store.getState()

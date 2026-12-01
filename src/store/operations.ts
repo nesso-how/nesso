@@ -469,6 +469,13 @@ export const applyStateOperations = (
     return vocab
   }
 
+  const knownType = (id: string): Readonly<RelationType> => {
+    const type = types.get(id) ?? activeVocab().relationTypes.find((item) => item.id === id)
+    if (!type)
+      throw new SchemaError([{ path: 'relationTypeId', message: `Unknown relation type: ${id}` }])
+    return type
+  }
+
   const withType = (type: Readonly<RelationType>): void => {
     if (!types.get(type.id)) types.add({ id: type.id, label: type.label })
   }
@@ -781,8 +788,8 @@ export const applyStateOperations = (
         break
       }
       case 'relation.connect': {
+        let type = 'typeId' in operation ? knownType(operation.typeId) : operation.type
         if (!operation.source || !operation.target || operation.source === operation.target) break
-        let type = operation.type
         if (!type) {
           const vocab = activeVocab()
           type = vocab.relationTypes.find((item) => item.id === vocab.defaultTypeId) ?? {
@@ -800,13 +807,7 @@ export const applyStateOperations = (
         break
       }
       case 'relation.type': {
-        const type =
-          types.get(operation.typeId) ??
-          activeVocab().relationTypes.find((item) => item.id === operation.typeId)
-        if (!type)
-          throw new SchemaError([
-            { path: 'relationTypeId', message: `Unknown relation type: ${operation.typeId}` },
-          ])
+        const type = knownType(operation.typeId)
         updateRelation(operation.id, { predicate: type.id }, type)
         break
       }
