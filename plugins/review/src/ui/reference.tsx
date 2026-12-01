@@ -1,68 +1,73 @@
 import type { ActionState } from '@nesso-how/plugin'
 import { MarkdownInput } from '@nesso-how/ui'
-import { cues, relationTypeLabels } from '../cues.ts'
+import { cues } from '../cues.ts'
 import type { messages } from '../i18n.ts'
 
-type Props = {
+export function Recall({
+  current,
+  state,
+  t,
+  revealed,
+}: {
   current: ActionState['mapGraph']['concepts'][number]
   state: ActionState
   t: (typeof messages)[keyof typeof messages]
-}
-
-export function Prompt({ current, state, t }: Props) {
+  revealed: boolean
+}) {
   const items = cues(current.id, state)
-  if (!items.length) return <p className="review-prompt">{t.prompt}</p>
-  const blank = <span className="review-blank">?</span>
+  const labels = new Map(state.mapGraph.concepts.map(({ id, label }) => [id, label]))
+  const notes = current.notes?.trim()
   const self = <span>{current.label}</span>
   return (
     <>
-      <p className="review-prompt">{current.notes?.trim() ? t.explainAll : t.recall}</p>
-      <section className="review-connections">
-        {items.map(({ key, outgoing, label }) => (
-          <div className="review-relation" key={key}>
-            {outgoing ? self : blank}
-            <span className="review-predicate">{label} →</span>
-            {outgoing ? blank : self}
-          </div>
-        ))}
-      </section>
+      <p className="review-prompt">{!items.length ? t.prompt : notes ? t.explainAll : t.recall}</p>
+      {items.length > 0 && (
+        <section className="review-connections">
+          {items.map(({ key, outgoing, label, others }) => {
+            const other = revealed ? (
+              <span className="review-revealed">
+                {others.map((id) => labels.get(id)).join(', ')}
+              </span>
+            ) : (
+              <span className="review-blank">?</span>
+            )
+            return (
+              <div className="review-relation" key={key}>
+                {outgoing ? self : other}
+                <span className="review-predicate">{label} →</span>
+                {outgoing ? other : self}
+              </div>
+            )
+          })}
+        </section>
+      )}
+      {revealed && <Notes notes={notes} label={current.label} t={t} />}
     </>
   )
 }
 
-export function Reference({ current, state, t }: Props) {
-  const graph = state.mapGraph
-  const concepts = new Map(graph.concepts.map((concept) => [concept.id, concept]))
-  const types = relationTypeLabels(state)
-  const relations = graph.relations.filter(
-    ({ source, target }) => source === current.id || target === current.id,
-  )
+function Notes({
+  notes,
+  label,
+  t,
+}: {
+  notes: string | undefined
+  label: string
+  t: (typeof messages)[keyof typeof messages]
+}) {
   return (
-    <div className="review-answer">
-      {current.notes?.trim() ? (
+    <div className="review-answer review-revealed">
+      {notes ? (
         <MarkdownInput
-          key={current.id}
           className="review-reference min-h-0 overflow-visible border-0 bg-transparent p-0"
-          aria-label={current.label}
-          value={current.notes}
+          aria-label={label}
+          value={notes}
           onChange={() => {}}
           readOnly
           history={false}
         />
       ) : (
         <p className="review-reference">{t.noReference}</p>
-      )}
-      {relations.length > 0 && (
-        <section className="review-connections">
-          <h2>{t.connections}</h2>
-          {relations.map(({ source, predicate, target }) => (
-            <div className="review-relation" key={JSON.stringify([source, predicate, target])}>
-              <span>{concepts.get(source)?.label}</span>
-              <span className="review-predicate">{types.get(predicate) ?? predicate} →</span>
-              <span>{concepts.get(target)?.label}</span>
-            </div>
-          ))}
-        </section>
       )}
     </div>
   )
