@@ -1,6 +1,7 @@
 ---
 description: Reviews Nesso changes line by line for verified defects, simplifications, weak tests, and documentation drift
 mode: subagent
+model: openai/gpt-6.2-sol#xhigh
 permissions:
   - { action: edit, resource: '*', effect: deny }
   - { action: shell, resource: 'git *', effect: deny }
