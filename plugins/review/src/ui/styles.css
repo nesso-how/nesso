@@ -162,13 +162,6 @@
 .review-connections {
   margin-top: 24px;
 }
-.review-connections h2 {
-  font-size: 12px;
-  line-height: 1.8;
-  font-weight: 400;
-  color: var(--muted-foreground);
-  margin-bottom: 8px;
-}
 .review-relation {
   display: flex;
   align-items: center;
@@ -183,6 +176,15 @@
 }
 .review-predicate {
   color: var(--muted-foreground);
+}
+.review-answer {
+  margin-top: 24px;
+}
+.review-revealed {
+  animation: review-fade-in 200ms ease-out;
+}
+.review-study {
+  animation: review-card-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .review-blank {
   font-family: var(--font-mono);
@@ -314,6 +316,22 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
+  .is-studying .review-reading {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .review-study {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .review-controls {
+    flex-shrink: 0;
+    max-height: 55%;
+    overflow-y: auto;
+    border-top: 1px solid var(--border);
+  }
 }
 .review-deck {
   display: contents;
@@ -350,11 +368,6 @@
   .review-panel:has(.is-studying) {
     background: color-mix(in srgb, var(--canvas), black 3%);
   }
-  .is-studying .review-reading {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
   .review-deck {
     position: relative;
     display: flex;
@@ -381,18 +394,14 @@
   }
   .review-study {
     position: relative;
-    flex: 1;
     width: auto;
-    min-height: 0;
     margin: 0;
-    overflow-y: auto;
     overscroll-behavior: contain;
     padding: 24px 22px;
     border-radius: var(--radius-surface);
     background: var(--background);
     box-shadow: var(--shadow-raised);
     touch-action: pan-y;
-    animation: review-card-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .review-study.is-returning {
     transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -419,9 +428,7 @@
     background: var(--pressed);
   }
   .review-controls {
-    flex-shrink: 0;
-    max-height: 55%;
-    overflow-y: auto;
+    border-top: 0;
     padding: 16px 20px 12px;
     background: color-mix(in srgb, var(--canvas), black 3%);
   }
@@ -487,6 +494,11 @@
     margin-bottom: 22px;
   }
 }
+@keyframes review-fade-in {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes review-card-in {
   from {
     opacity: 0;
@@ -498,7 +510,8 @@
     transition: none;
   }
   .review-study,
-  .review-study.is-returning {
+  .review-study.is-returning,
+  .review-revealed {
     animation: none;
     transition: none;
   }

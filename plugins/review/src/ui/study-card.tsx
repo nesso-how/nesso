@@ -5,7 +5,7 @@ import type { Review } from '../scheduler.ts'
 import type { messages } from '../i18n.ts'
 import { ConceptDot } from './concept-dot.tsx'
 import { formatInterval } from './format.ts'
-import { Prompt, Reference } from './reference.tsx'
+import { Recall } from './reference.tsx'
 import { useSwipeRating } from './swipe.ts'
 
 export function StudyCard({
@@ -66,11 +66,7 @@ export function StudyCard({
             {current.label}
           </h1>
         </div>
-        {revealed ? (
-          <Reference current={current} state={state} t={t} />
-        ) : (
-          <Prompt current={current} state={state} t={t} />
-        )}
+        <Recall current={current} state={state} t={t} revealed={revealed} />
       </PluginContent>
     </div>
   )

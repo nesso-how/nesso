@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ActionState } from '@nesso-how/plugin'
-import { cues, relationTypeLabels } from './cues.ts'
+import { cues } from './cues.ts'
 
 const id = (name: string) => `https://example.com/${name}`
 
-test('cues show one row per relation type and direction, hiding how many concepts match', () => {
+test('cues group concepts by relation type and direction', () => {
   const graph: ActionState['mapGraph'] = {
     concepts: [],
     relationTypes: [{ id: id('causes'), label: 'causes' }],
@@ -17,16 +17,16 @@ test('cues show one row per relation type and direction, hiding how many concept
   }
   assert.deepEqual(
     cues(id('a'), { mapGraph: graph, activeVocab: null, locale: 'en' }).map(
-      ({ outgoing, label }) => [outgoing, label],
+      ({ outgoing, label, others }) => [outgoing, label, others],
     ),
     [
-      [true, 'causes'],
-      [false, 'causes'],
+      [true, 'causes', [id('b'), id('c')]],
+      [false, 'causes', [id('c')]],
     ],
   )
 })
 
-test('review uses Italian labels for cues and references without changing stored labels', () => {
+test('review uses Italian relation labels without changing stored labels', () => {
   const type = { id: id('causes'), label: 'causes' }
   const state: Pick<ActionState, 'mapGraph' | 'activeVocab' | 'locale'> = {
     locale: 'it',
@@ -41,7 +41,6 @@ test('review uses Italian labels for cues and references without changing stored
       relations: [{ source: id('a'), predicate: type.id, target: id('b') }],
     },
   }
-  assert.equal(relationTypeLabels(state).get(type.id), 'causa')
   assert.equal(cues(id('a'), state)[0].label, 'causa')
   assert.equal(state.mapGraph.relationTypes[0].label, 'causes')
 })
