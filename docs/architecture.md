@@ -31,6 +31,14 @@ flowchart TB
 | Trusted renderer | A built-in canvas component that receives a store and commands from the host. Not the same as Electron's _renderer process_, which runs the whole app UI, canvases included. |
 | Isolated action  | A plugin command that runs in a worker, or opens a sandboxed panel. It interacts with the host through the plugin SDK.                                                       |
 
+## When to use a plugin
+
+Put a feature in the **core** if it defines what a document contains or how edits must work across tools. For example, deleting a concept must also remove its relations, whichever tool deletes it.
+
+Build a **plugin** if the feature offers a particular way to work with the document. Review chooses which concept to study next. Another plugin could use a different study method on the same map.
+
+The content and its editor can belong in different places: a note that should travel with a map belongs to the document; the panel for writing it can be a plugin.
+
 ## Follow an edit
 
 Suppose a plugin uppercases the labels on a map:
