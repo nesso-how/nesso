@@ -54,6 +54,10 @@ Not yet. You can move the data folder into a cloud-synced folder, as long as its
 
 No. AI is optional and off until you set it up. When you use it, requests go straight from your device to the provider you chose, or stay on your computer with a local model.
 
+### Is Nesso built with AI?
+
+Yes. We develop Nesso with coding agents in OpenCode. Agents draft issues, implement them, and review each other's changes, ideally with a different model. We decide the scope, settle open design choices, and approve changes before they merge, and automated tests and architecture checks run on every pull request. See the [development workflow](docs/development.md).
+
 ### Is it safe to install a plugin?
 
 Before you install a plugin, Nesso shows which graph edits it can make and which capabilities it needs, such as opening files or storing its own data. Your approval covers only that package and that access.
