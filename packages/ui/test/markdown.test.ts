@@ -6,6 +6,7 @@ import {
   continueMarkdownList,
   indentMarkdownList,
   markdownDecorations,
+  markdownHtml,
   markdownTasks,
   toggleMarkdownFormat,
   toggleMarkdownList,
@@ -48,7 +49,8 @@ test('live preview renders emphasis, inline code and links but leaves code block
   const code = preview('`**code**` and `` `a ``')
   assert.equal(code.text, '**code** and `a')
   assert.deepEqual(code.marks, ['nesso-markdown-code', 'nesso-markdown-code'])
-  const literal = '```\n- code\n```\n\n![**image**](https://nesso.how/image.png)'
+  const literal =
+    '```\n- code\n```\n\n![**image**](https://nesso.how/image.png)\n\n[](https://nesso.how)'
   assert.equal(preview(literal).text, literal)
 })
 
@@ -387,4 +389,47 @@ test('list toggles respect read-only fields, task settings, and literal Markdown
   const item = empty.update(toggleMarkdownList(empty, 'bullet')!).state
   assert.equal(item.doc.toString(), '- ')
   assert.equal(item.selection.main.head, 2)
+})
+
+test('HTML rendering formats what the editor shows and keeps other Markdown literal', () => {
+  const source =
+    '**Bold** *it* `a` [Nesso](<https://nesso.how/a b> "T") \\*x & <y>\nline\n\n- one\n  - two\n- [x] done\n\n# Head **b**\n\n```\n**x**\n```\n![**i**](u)'
+  assert.equal(
+    markdownHtml(EditorState.create({ doc: source, extensions: markdownTasks.of(true) })),
+    '<div data-nesso-markdown=""><p><strong>Bold</strong> <em>it</em> <code>a</code> <a href="https://nesso.how/a b">Nesso</a> *x &amp; &lt;y&gt;<br>line</p><ul><li>one<ul><li>two</li></ul></li><li><input type="checkbox" disabled checked> done</li></ul><p># Head <strong>b</strong></p><p>```<br>**x**<br>```</p><p>![**i**](u)</p></div>',
+  )
+  assert.equal(
+    markdownHtml(EditorState.create({ doc: '- [x] task' })),
+    '<div data-nesso-markdown=""><ul><li>[x] task</li></ul></div>',
+  )
+  assert.equal(
+    markdownHtml(EditorState.create({ doc: 'See [](https://nesso.how) **b**' })),
+    '<div data-nesso-markdown=""><p>See [](https://nesso.how) <strong>b</strong></p></div>',
+  )
+})
+
+test('clipboard HTML renders partial selections in their original Markdown context', () => {
+  const doc = '**Bold** [Nesso](https://nesso.how)\n\n```\n**literal**\n```'
+  const state = EditorState.create({ doc })
+  const ranges = ['Bold', 'Ness', '**literal**'].map((text) => {
+    const from = doc.indexOf(text)
+    return { from, to: from + text.length }
+  })
+  assert.equal(
+    markdownHtml(state, ranges),
+    '<div data-nesso-markdown=""><p><strong>Bold</strong></p><p><a href="https://nesso.how">Ness</a></p><p>**literal**</p></div>',
+  )
+})
+
+test('clipboard HTML preserves ordered list markers and starts from the first selected item', () => {
+  const doc = '3. Three\n7. Seven\n8. Eight'
+  const state = EditorState.create({ doc })
+  assert.equal(
+    markdownHtml(state),
+    '<div data-nesso-markdown=""><ol start="3"><li>Three</li><li value="7">Seven</li><li>Eight</li></ol></div>',
+  )
+  assert.equal(
+    markdownHtml(state, [{ from: doc.indexOf('Seven'), to: doc.length }]),
+    '<div data-nesso-markdown=""><ol start="7"><li>Seven</li><li>Eight</li></ol></div>',
+  )
 })

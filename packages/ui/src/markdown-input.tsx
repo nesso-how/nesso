@@ -10,11 +10,14 @@ import {
   continueMarkdownList,
   indentMarkdownList,
   markdownDecorations,
+  markdownHtml,
+  markdownHtmlAttribute,
   markdownTasks,
   toggleMarkdownFormat,
   toggleMarkdownList,
   toggleMarkdownTask,
 } from './markdown'
+import { htmlMarkdown } from './html-markdown'
 
 const formattingActions = [
   { label: 'bold', format: '**', key: 'b', shift: false, Icon: Bold },
@@ -99,6 +102,54 @@ const taskCheckboxes = EditorView.domEventHandlers({
     return true
   },
 })
+const copyHtml = ViewPlugin.define((view) => {
+  const cutSource = new WeakMap<ClipboardEvent, EditorState>()
+  const captureCut = (event: ClipboardEvent) => cutSource.set(event, view.state)
+  const listener = (event: ClipboardEvent) => {
+    if (!event.defaultPrevented || !event.clipboardData?.getData('text/plain')) return
+    const state = cutSource.get(event) ?? view.state
+    const ranges = state.selection.ranges.filter((range) => !range.empty)
+    const lines = () => {
+      const numbers = new Set(
+        state.selection.ranges.map(({ from }) => state.doc.lineAt(from).number),
+      )
+      return [...numbers].map((number) => state.doc.line(number))
+    }
+    event.clipboardData.setData('text/html', markdownHtml(state, ranges.length ? ranges : lines()))
+  }
+  view.dom.addEventListener('cut', captureCut, true)
+  view.dom.addEventListener('copy', listener)
+  view.dom.addEventListener('cut', listener)
+  return {
+    destroy() {
+      view.dom.removeEventListener('cut', captureCut, true)
+      view.dom.removeEventListener('copy', listener)
+      view.dom.removeEventListener('cut', listener)
+    },
+  }
+})
+const pasteHtml = EditorView.domEventHandlers({
+  paste(event, view) {
+    const html = event.clipboardData?.getData('text/html')
+    if (view.state.readOnly || !html) return false
+    let markdown: string | null
+    try {
+      const template = view.dom.ownerDocument.createElement('template')
+      template.innerHTML = html
+      markdown = template.content.querySelector(`[${markdownHtmlAttribute}]`)
+        ? null
+        : htmlMarkdown(template.content, view.state.facet(markdownTasks))
+    } catch {
+      return false
+    }
+    if (!markdown) return false
+    view.dispatch(view.state.replaceSelection(markdown), {
+      userEvent: 'input.paste',
+      scrollIntoView: true,
+    })
+    return true
+  },
+})
 
 export function MarkdownInput({
   value,
@@ -151,6 +202,8 @@ export function MarkdownInput({
         }),
         livePreview,
         taskCheckboxes,
+        copyHtml,
+        pasteHtml,
         configuration.of([]),
         formattingKeymap,
         keymap.of([

@@ -15,7 +15,7 @@ type SyntaxNode = ReturnType<ReturnType<typeof parser.parse>['resolveInner']>
 type MarkdownRange = { from: number; to: number }
 type InlineMarker = '**' | '*' | '`'
 type MarkdownList = 'bullet' | 'numbered' | 'task'
-type InlineFormat = { marker: InlineMarker; mark: string; decoration: Decoration }
+type InlineFormat = { marker: InlineMarker; mark: string; tag: string; decoration: Decoration }
 
 const listPrefix = /^(\s*)([-+*]|(\d{1,9})([.)]))([\t ]+|$)/
 const taskPrefix = /^\[[ xX]\]([\t ]+|$)/
@@ -25,16 +25,19 @@ const inlineFormats: Partial<Record<string, InlineFormat>> = {
   StrongEmphasis: {
     marker: '**',
     mark: 'EmphasisMark',
+    tag: 'strong',
     decoration: Decoration.mark({ class: 'nesso-markdown-bold' }),
   },
   Emphasis: {
     marker: '*',
     mark: 'EmphasisMark',
+    tag: 'em',
     decoration: Decoration.mark({ class: 'nesso-markdown-italic' }),
   },
   InlineCode: {
     marker: '`',
     mark: 'CodeMark',
+    tag: 'code',
     decoration: Decoration.mark({
       class: 'nesso-markdown-code',
       attributes: { spellcheck: 'false' },
@@ -192,8 +195,8 @@ export function markdownDecorations(state: EditorState, focused: boolean): Decor
 
       if (node.name === 'Link') {
         const url = node.node.getChild('URL')
-        if (!url) return
         const [open, close] = node.node.getChildren('LinkMark')
+        if (!url || open.to === close.from) return
         decorations.push(
           Decoration.mark({
             class: 'nesso-markdown-link',
@@ -209,6 +212,102 @@ export function markdownDecorations(state: EditorState, focused: boolean): Decor
   })
 
   return Decoration.set(decorations, true)
+}
+
+export const markdownHtmlAttribute = 'data-nesso-markdown'
+const htmlEscapes: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+}
+const htmlText = (text: string) =>
+  text.replace(/[&<>"]/g, (character) => htmlEscapes[character]).replace(/\n/g, '<br>')
+
+function childNodes(node: SyntaxNode) {
+  const children: SyntaxNode[] = []
+  for (let child = node.firstChild; child; child = child.nextSibling) children.push(child)
+  return children
+}
+
+export function markdownHtml(
+  state: EditorState,
+  ranges: readonly MarkdownRange[] = [{ from: 0, to: state.doc.length }],
+) {
+  const tree = parse(state)
+  const html = ranges.map((range) => markdownRangeHtml(state, tree.topNode, range)).join('')
+  return `<div ${markdownHtmlAttribute}="">${html}</div>`
+}
+
+function markdownRangeHtml(state: EditorState, root: SyntaxNode, range: MarkdownRange) {
+  const { doc } = state
+  const selected = (node: MarkdownRange) => node.from < range.to && node.to > range.from
+  const text = (from: number, to: number) => {
+    const start = Math.max(from, range.from)
+    const end = Math.min(to, range.to)
+    return start < end ? htmlText(doc.sliceString(start, end)) : ''
+  }
+  const wrap = (tag: string, content: string, attributes = '') =>
+    content ? `<${tag}${attributes}>${content}</${tag}>` : ''
+  const inline = (node: SyntaxNode, from = node.from, to = node.to): string => {
+    let html = ''
+    for (const child of childNodes(node).filter(selected)) {
+      if (child.from < from || child.to > to) continue
+      html += text(from, child.from) + inlineElement(child)
+      from = child.to
+    }
+    return html + text(from, to)
+  }
+  const inlineElement = (node: SyntaxNode): string => {
+    const format = inlineFormats[node.name]
+    if (format) {
+      const { from, to } = markdownInlineBounds(doc, node, format.mark)
+      return wrap(format.tag, inline(node, from, to))
+    }
+    if (node.name === 'Escape') return text(node.from + 1, node.to)
+    if (node.name === 'Image') return text(node.from, node.to)
+    const url = node.name === 'Link' && node.getChild('URL')
+    const [open, close] = node.getChildren('LinkMark')
+    if (!url || open.to === close.from) return inline(node)
+    const href = doc.sliceString(url.from, url.to).replace(/^<|>$/g, '')
+    return wrap('a', inline(node, open.to, close.from), ` href="${htmlText(href)}"`)
+  }
+  const itemNumber = (item: SyntaxNode) => {
+    const { from, to } = item.getChild('ListMark')!
+    return Number.parseInt(doc.sliceString(from, to), 10)
+  }
+  const list = (node: SyntaxNode) => {
+    const items = childNodes(node).filter(selected)
+    if (!items.length) return text(node.from, node.to)
+    const tag = node.name === 'BulletList' ? 'ul' : 'ol'
+    const start = tag === 'ol' ? itemNumber(items[0]) : 1
+    const attributes = tag === 'ol' && start !== 1 ? ` start="${start}"` : ''
+    let expected = start
+    const content = items.map((item) => {
+      const number = tag === 'ol' ? itemNumber(item) : expected
+      const value = number === expected ? '' : ` value="${number}"`
+      expected = number + 1
+      const blocks = childNodes(item).filter(
+        (child) => child.name !== 'ListMark' && selected(child),
+      )
+      return `<li${value}>${blocks.map((child, index) => block(child, index === 0)).join('')}</li>`
+    })
+    return wrap(tag, content.join(''), attributes)
+  }
+  const block = (node: SyntaxNode, inItem = false): string => {
+    if (node.name === 'BulletList' || node.name === 'OrderedList') return list(node)
+    if (node.name === 'Task') {
+      const marker = node.getChild('TaskMarker')!
+      const checked = doc.sliceString(marker.from + 1, marker.from + 2) !== ' '
+      return `<input type="checkbox" disabled${checked ? ' checked' : ''}>${inline(node, marker.to)}`
+    }
+    const content = literalBlocks.has(node.name) ? text(node.from, node.to) : inline(node)
+    return inItem ? content : wrap('p', content)
+  }
+  const blocks = childNodes(root)
+    .filter(selected)
+    .map((node) => block(node))
+  return blocks.join('') || text(range.from, range.to)
 }
 
 function markdownListItem(state: EditorState) {
