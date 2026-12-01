@@ -138,6 +138,10 @@ test('the site build emits complete localized pages with matching language links
   assert.ok(notFound.source.includes(en.notFoundTitle))
   assert.ok(notFound.source.includes('href="/"'))
   assert.doesNotMatch(notFound.source, /{{|%NESSO_VERSION%/)
+  const privacy = result.output.find((file) => file.fileName === 'privacy.html')
+  assert.ok(privacy?.type === 'asset')
+  assert.match(String(privacy.source), /mailto:nesso-how@proton\.me/)
+  assert.doesNotMatch(String(privacy.source), /{{|%NESSO_VERSION%/)
 })
 
 test('the sitemap lists all localized pages and robots references it', () => {
