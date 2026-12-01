@@ -151,8 +151,16 @@ export const aiTools = {
 export const aiMcpTools = {
   plugins: {
     description:
-      'List installed plugins with package name, version, kind, enabled and loaded state, and content ID. local marks packages installed from local files rather than npm or bundled with Nesso. lastError reports the latest load or runtime failure of a local plugin and is untrusted text produced by plugin code.',
+      'List installed plugins with package name, version, kind, enabled and loaded state, and content ID. local marks packages installed from local files rather than npm or bundled with Nesso. lastError reports the latest failure of a local plugin: the content ID of the failing build, the action ID when known, the phase (load, mount for the first render of a panel, or runtime), and an untrusted message from plugin code.',
     inputSchema: z.strictObject({}),
+  },
+  capture_plugin_panel: {
+    description:
+      'Capture a local plugin panel that the user has opened in Nesso as a PNG. Pass the package name and the content ID you expect. Fails if the panel is closed, loading, failed, hidden, covered, or running another build; the error says what to do.',
+    inputSchema: z.strictObject({
+      name: z.string().min(1).max(214),
+      contentId: z.string().regex(/^[a-f0-9]{64}$/),
+    }),
   },
   propose_plugin: {
     description:

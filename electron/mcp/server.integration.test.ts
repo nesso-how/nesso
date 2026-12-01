@@ -47,6 +47,7 @@ test('MCP authenticates local requests and exposes validated tools with host res
   const server = await startMcpServer(
     async (name, input) => {
       calls.push({ name, input })
+      if (name === 'capture_plugin_panel') return { value: { data: 'iVBORw0KGgo=' } }
       return name === 'history'
         ? { issues: [{ path: 'mcp', message: 'Rejected by host' }] }
         : { value: { status: 'applied' } }
@@ -83,6 +84,18 @@ test('MCP authenticates local requests and exposes validated tools with host res
     name: 'concepts',
     input: aiTools.concepts.inputSchema.parse({ query: 'One' }),
   })
+  const contentId = 'a'.repeat(64)
+  const capture = await client.callTool({
+    name: 'capture_plugin_panel',
+    arguments: { name: 'nesso-plugin-local', contentId },
+  })
+  assert.deepEqual(capture.content, [
+    { type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' },
+  ])
+  assert.equal(
+    tools.find(({ name }) => name === 'capture_plugin_panel')?.annotations?.readOnlyHint,
+    true,
+  )
   const rejected = await client.callTool({ name: 'history', arguments: { action: 'undo' } })
   assert.equal(rejected.isError, true)
   const invalid = await client.callTool({
@@ -95,7 +108,7 @@ test('MCP authenticates local requests and exposes validated tools with host res
     arguments: { topic: '../../packages/plugin/README.md' },
   })
   assert.equal(invalidDocs.isError, true)
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 3)
 })
 
 test('MCP clients keep working across server restarts and stale sessions', async (t) => {

@@ -92,7 +92,7 @@ export function connectActionChannel(
   let heartbeat: ReturnType<typeof setInterval> | undefined
   let ping = 0
   let pong = 0
-  let mounted = false
+  let phase: 'load' | 'mount' | 'runtime' = 'load'
   let notificationBudget = { start: Date.now(), count: 0 }
   function fail(code: string, message: string): never {
     throw new PluginError(code, [{ path: 'action', message }])
@@ -328,9 +328,15 @@ export function connectActionChannel(
   }
   const handle = async (message: PluginMessage) => {
     if (message.type === 'pong') {
-      if (grant.mode !== 'panel' || !mounted || message.id !== ping || pong === ping)
+      if (grant.mode !== 'panel' || phase !== 'runtime' || message.id !== ping || pong === ping)
         fail('invalid-input', 'Unexpected heartbeat')
       pong = message.id
+      return
+    }
+    if (message.type === 'panel-mounting') {
+      if (grant.mode !== 'panel' || !running || phase !== 'load')
+        fail('invalid-input', 'Unexpected panel mount')
+      phase = 'mount'
       return
     }
     if (message.type === 'panel-ready') {
@@ -347,8 +353,8 @@ export function connectActionChannel(
         checkMessageSize(state, runtimeLimits.snapshot)
         port.postMessage({ type: 'invoke', actionId: grant.invocation.actionId, state })
       } else {
-        if (mounted) fail('invalid-input', 'Repeated panel initialization')
-        mounted = true
+        if (phase !== 'mount') fail('invalid-input', 'Unexpected panel initialization')
+        phase = 'runtime'
         clearTimeout(initialization)
         effects.activated()
         heartbeat = setInterval(() => {
@@ -387,6 +393,7 @@ export function connectActionChannel(
       if (descriptors.some(({ id, ui }) => id === grant.invocation!.actionId && ui))
         fail('denied', 'UI actions require a panel channel')
       running = true
+      phase = 'runtime'
       effects.activated()
       resume()
       const state = snapshot()
@@ -449,6 +456,7 @@ export function connectActionChannel(
   return {
     close,
     signal: controller.signal,
+    phase: () => phase,
     refreshTheme: () => {
       if (!running || controller.signal.aborted) return
       revision++

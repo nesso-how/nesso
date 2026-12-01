@@ -4,6 +4,7 @@ import { createNessoStore } from '../store/create.ts'
 import { createPluginPanel } from './panel.ts'
 import type { ActionPackage } from './actions.ts'
 import { createPluginEntry } from './entry.ts'
+import { PluginError } from '@nesso-how/plugin/runtime'
 
 const source: ActionPackage = {
   name: 'nesso-plugin-panel',
@@ -94,6 +95,46 @@ test('map navigation reuses panel frames without ending the action or reopening 
   await pending
   host.store.setMap(null)
   assert.equal(panel.getSnapshot(), null)
+})
+
+test('panel captures require the open local panel, its exact build and a ready status', async () => {
+  const host = createNessoStore(null)
+  const panel = createPluginPanel(host.store, { notify: () => '', dismiss: () => {} })
+  const contentId = 'a'.repeat(64)
+  const local = { ...source, local: true, contentId }
+  const code = (name: string, id: string) => {
+    try {
+      panel.locate(name, id)
+    } catch (error) {
+      return error instanceof PluginError ? `${error.code}: ${error.issues[0].message}` : 'unknown'
+    }
+  }
+  const open = (target: ActionPackage) =>
+    panel.open(
+      target,
+      {
+        actionId: 'browse',
+        mapId: null,
+        descriptors: [{ id: 'browse', label: { en: 'Browse' }, ui: true }],
+      },
+      new AbortController().signal,
+    )
+  const closed = `unavailable: Ask the user to open a panel of the local plugin ${source.name}`
+  assert.equal(code(source.name, contentId), closed)
+  const bundled = open({ ...source, contentId })
+  assert.equal(code(source.name, contentId), closed)
+  panel.close()
+  await bundled
+  const pending = open(local)
+  assert.match(code('nesso-plugin-other', contentId)!, /^unavailable: /)
+  assert.match(code(source.name, 'b'.repeat(64))!, /^stale-state: /)
+  assert.equal(
+    code(source.name, contentId),
+    'unavailable: The panel is still loading. Try again shortly',
+  )
+  panel.close()
+  await pending
+  assert.equal(code(source.name, contentId), closed)
 })
 
 test('only Notes and Review are preloaded and retained until invalidation', async () => {

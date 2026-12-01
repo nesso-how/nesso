@@ -5,11 +5,15 @@ import type { AiPlugins } from './plugins.ts'
 import { host } from '../store/index.ts'
 import { notifications } from '../notifications/index.ts'
 import { translate } from '../i18n/index.ts'
-import { describePlugins, proposeLocalPlugin } from '../plugins/index.ts'
+import { describePlugins, locatePluginPanel, proposeLocalPlugin } from '../plugins/index.ts'
 import { documentation } from './docs.ts'
 
 export { documentation }
-export const aiPlugins: AiPlugins = { list: describePlugins, propose: proposeLocalPlugin }
+export const aiPlugins: AiPlugins = {
+  list: describePlugins,
+  propose: proposeLocalPlugin,
+  locate: locatePluginPanel,
+}
 export const chat = window.nessoAi
   ? createAiChat(
       window.nessoAi,

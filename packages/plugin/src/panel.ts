@@ -1,5 +1,6 @@
 import { createPluginClient, PluginError, type ActionContribution } from './runtime.ts'
 import { validateActions } from './module.ts'
+import { failureMessage } from './errors.ts'
 
 const runtime: string = JSON.parse(
   document.querySelector<HTMLScriptElement>('#react-imports')!.textContent!,
@@ -15,7 +16,11 @@ let modules: ReturnType<typeof load> | undefined
 let cleanup: (() => void) | undefined
 const bootstrap = (event: MessageEvent) => {
   if (event.source !== parent) return
-  const fail = () => parent.postMessage({ type: 'worker-failed', token: event.data.token }, '*')
+  const fail = (error: unknown) =>
+    parent.postMessage(
+      { type: 'worker-failed', token: event.data.token, message: failureMessage(error) },
+      '*',
+    )
   if (event.data?.type === 'prepare' && !modules) {
     window.addEventListener('error', fail)
     window.addEventListener('unhandledrejection', fail)
@@ -39,6 +44,8 @@ const bootstrap = (event: MessageEvent) => {
     unmount()
   }
   cleanup = dispose
+  const close = (error: unknown) =>
+    port.postMessage({ type: 'close', reason: failureMessage(error) })
   port.addEventListener('message', async ({ data }) => {
     if (data?.type !== 'invoke' || client) return
     try {
@@ -61,11 +68,18 @@ const bootstrap = (event: MessageEvent) => {
       const action = actions.find(({ id }) => id === data.actionId)
       if (!action?.ui)
         throw new PluginError('invalid-input', [{ path: 'ui', message: 'Missing action UI' }])
-      root = ReactDOMClient.createRoot(document.getElementById('root')!, { onUncaughtError: fail })
+      port.postMessage({ type: 'panel-mounting' })
+      let rendered = true
+      root = ReactDOMClient.createRoot(document.getElementById('root')!, {
+        onUncaughtError: (error) => {
+          rendered = false
+          close(error)
+        },
+      })
       ReactDOM.flushSync(() => root!.render(React.createElement(action.ui!, client!.context)))
-      if (!client.context.signal.aborted) port.postMessage({ type: 'panel-ready' })
-    } catch {
-      if (cleanup === dispose && !client?.context.signal.aborted) fail()
+      if (rendered && !client.context.signal.aborted) port.postMessage({ type: 'panel-ready' })
+    } catch (error) {
+      if (cleanup === dispose && !client?.context.signal.aborted) close(error)
     }
   })
   port.start()

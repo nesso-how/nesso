@@ -35,6 +35,7 @@ export function createPluginPanel(
   notifications: Notifications,
   bridge?: FileBridge,
   terminate?: (url: string) => void,
+  failed?: (source: ActionPackage, actionId: string, error: unknown) => void,
 ) {
   let current: Panel | null = null
   let session: { source: ActionPackage; start: () => void; close: () => void } | undefined
@@ -86,6 +87,33 @@ export function createPluginPanel(
     },
     close,
     invalidate,
+    locate: (name: string, contentId: string) => {
+      const source = session?.source
+      if (!current || !source || source.name !== name || !source.local)
+        throw new PluginError('unavailable', [
+          { path: 'panel', message: `Ask the user to open a panel of the local plugin ${name}` },
+        ])
+      if (source.contentId !== contentId)
+        throw new PluginError('stale-state', [
+          {
+            path: 'contentId',
+            message:
+              'The open panel runs a different build. Call plugins to read the installed content ID',
+          },
+        ])
+      const frame = frames.find(({ id }) => id === current!.frameId)
+      if (current.status !== 'ready' || !frame?.runtime)
+        throw new PluginError('unavailable', [
+          {
+            path: 'panel',
+            message:
+              current.status === 'loading'
+                ? 'The panel is still loading. Try again shortly'
+                : 'The panel failed. Call plugins to read lastError',
+          },
+        ])
+      return frame.runtime.element
+    },
     preload: (sources: readonly ActionPackage[]) =>
       Promise.all(
         sources
@@ -157,7 +185,11 @@ export function createPluginPanel(
                 terminate(runtime.element.src)
                 for (const item of frames) if (item !== frame) remove(item)
               }),
-          }).catch(() => update('failed'))
+          }).catch((error: unknown) => {
+            if (controller.signal.aborted || current?.id !== id) return
+            update('failed')
+            failed?.(source, target.actionId, error)
+          })
         }
         const unsubscribe = store.subscribe(() => {
           const next = store.getState()

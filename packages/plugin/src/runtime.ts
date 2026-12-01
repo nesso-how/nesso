@@ -303,6 +303,7 @@ const wireError = z.strictObject({
 const message = z.union([
   request,
   z.strictObject({ type: z.literal('panel-ready') }),
+  z.strictObject({ type: z.literal('panel-mounting') }),
   z.strictObject({ type: z.literal('pong'), id: z.number().int().positive() }),
   z.strictObject({ type: z.literal('contribution'), value: z.unknown() }),
   z.strictObject({ type: z.literal('badge-result'), value: actionBadgeResult }),

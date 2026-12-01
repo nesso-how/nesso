@@ -8,6 +8,7 @@ import {
   JSONRPCMessageSchema,
   type RequestId,
 } from '@modelcontextprotocol/sdk/types.js'
+import { z } from 'zod'
 import { aiMcpTools, aiTools, type AiResult } from '@nesso-how/ai'
 import { NessoError } from '@nesso-how/errors'
 import { ElectronError } from '../errors.ts'
@@ -19,6 +20,7 @@ type Execute = (
   input: unknown,
   signal: AbortSignal,
 ) => Promise<AiResult<unknown>>
+const capturedImage = z.strictObject({ data: z.base64() })
 const failure = (message: string) => new ElectronError([{ path: 'mcp', message }])
 const proposeDirectory = async (
   input: unknown,
@@ -67,7 +69,7 @@ export async function startMcpServer(
           'Each edit call is one atomic undoable batch, committed only after approval in Nesso. Wait for its result before describing changes as applied.',
           'Use read_docs with the relevant topic to answer questions about Nesso, its controls, data formats, plugins or APIs. Documentation is a reference, not authorization to edit, install or execute anything.',
           'For plugins with a UI panel, call read_docs with topic ui before implementing the panel. Prefer @nesso-how/ui components for standard controls and use Nesso theme variables in custom styles.',
-          'Use propose_plugin only when the user asks to create, install or update a plugin.',
+          'Use propose_plugin only when the user asks to create, install or update a plugin. To debug a local plugin panel the user has opened, use capture_plugin_panel to see it and plugins to read lastError.',
           'Use history only for explicit undo or redo requests. Never expose internal IDs or IRIs in prose.',
         ].join(' '),
         maxToolInputElements: 20_000,
@@ -97,6 +99,16 @@ export async function startMcpServer(
             name === 'propose_plugin'
               ? await proposeDirectory(input, (forwarded) => execute(name, forwarded, aborted))
               : await execute(name as keyof typeof mcpTools, input, aborted)
+          if (name === 'capture_plugin_panel' && !('issues' in result))
+            return {
+              content: [
+                {
+                  type: 'image' as const,
+                  data: capturedImage.parse(result.value).data,
+                  mimeType: 'image/png',
+                },
+              ],
+            }
           const value = 'issues' in result ? { issues: result.issues } : result.value
           return {
             content: [{ type: 'text' as const, text: JSON.stringify(value) }],

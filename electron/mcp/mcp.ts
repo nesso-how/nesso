@@ -26,6 +26,37 @@ const replySchema = z.union([
   }),
 ])
 
+const boundsSchema = z.strictObject({
+  x: z.number().nonnegative(),
+  y: z.number().nonnegative(),
+  width: z.number().positive(),
+  height: z.number().positive(),
+})
+const captureFailed = (message: string): AiResult<never> => ({
+  issues: [{ path: 'panel', message }],
+})
+
+const capturePanel = async (owner: WebContents, value: unknown): Promise<AiResult<unknown>> => {
+  const bounds = boundsSchema.safeParse(value)
+  if (!bounds.success || owner.isDestroyed())
+    return { issues: [{ path: 'mcp', message: 'Invalid host response' }] }
+  const zoom = owner.getZoomFactor()
+  const x = Math.ceil(bounds.data.x * zoom)
+  const y = Math.ceil(bounds.data.y * zoom)
+  const width = Math.floor((bounds.data.x + bounds.data.width) * zoom) - x
+  const height = Math.floor((bounds.data.y + bounds.data.height) * zoom) - y
+  if (width < 1 || height < 1)
+    return captureFailed('The panel is not visible. Ask the user to show it in Nesso')
+  try {
+    const image = await owner.capturePage({ x, y, width, height })
+    if (image.isEmpty())
+      return captureFailed('Could not capture the panel. Ask the user to bring Nesso to the front')
+    return { value: { data: image.toPNG().toString('base64') } }
+  } catch {
+    return captureFailed('Could not capture the panel')
+  }
+}
+
 const stoppedUrl = 'http://127.0.0.1:3210/mcp'
 
 export function connectMcp(trusted: TrustedRequest, location: DataLocation) {
@@ -70,7 +101,7 @@ export function connectMcp(trusted: TrustedRequest, location: DataLocation) {
   const start = async (owner: WebContents) => {
     const next = await startMcpServer(
       (name, input, signal) =>
-        new Promise((resolve) => {
+        new Promise<AiResult<unknown>>((resolve) => {
           if (location.state().moving) {
             resolve({ issues: [{ path: 'dataLocation', message: 'storageBusy' }] })
             return
@@ -97,7 +128,11 @@ export function connectMcp(trusted: TrustedRequest, location: DataLocation) {
           pending = { id, finish }
           signal.addEventListener('abort', cancel, { once: true })
           owner.send('mcp:tool', { type: 'tool', id, name, input } satisfies McpEvent)
-        }),
+        }).then((result) =>
+          name === 'capture_plugin_panel' && 'value' in result && !signal.aborted
+            ? capturePanel(owner, result.value)
+            : result,
+        ),
       app.getVersion(),
       access.get(),
     )

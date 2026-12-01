@@ -9,7 +9,7 @@ import {
   PluginError,
   resolvePluginText,
 } from '../src/runtime.ts'
-import { pluginErrorCode } from '../src/errors.ts'
+import { failureMessage, pluginErrorCode } from '../src/errors.ts'
 
 const manifest = {
   apiVersion: 7,
@@ -291,4 +291,25 @@ test('plugin error codes survive errors from another package copy and unknown co
   assert.equal(pluginErrorCode(new CopiedPluginError('stale-state')), 'stale-state')
   for (const error of [new CopiedPluginError('constructor'), { code: 'denied' }, new Error('x')])
     assert.equal(pluginErrorCode(error), 'failed')
+})
+
+test('failure messages unwrap one error event and fall back on missing or throwing values', () => {
+  const hostile = new Proxy(
+    {},
+    {
+      get: () => {
+        throw new Error('trap')
+      },
+    },
+  )
+  for (const [value, expected] of [
+    [new TypeError('boom'), 'TypeError: boom'],
+    [{ error: new RangeError('') }, 'RangeError'],
+    [{ reason: 'x'.repeat(600) }, 'x'.repeat(512)],
+    [{ error: null, message: 'Script error.' }, 'Script error.'],
+    [hostile, 'Plugin content failed'],
+    [42, 'Plugin content failed'],
+  ] as const)
+    assert.equal(failureMessage(value), expected)
+  assert.equal(failureMessage({}, 'Action initialization failed'), 'Action initialization failed')
 })

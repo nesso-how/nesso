@@ -70,7 +70,12 @@ export type AiToolResults = {
       readonly enabled: boolean
       readonly loaded: boolean
       readonly contentId?: string
-      readonly lastError?: string
+      readonly lastError?: {
+        readonly contentId: string
+        readonly actionId?: string
+        readonly phase: 'load' | 'mount' | 'runtime'
+        readonly message: string
+      }
     }[]
   }
   readonly propose_plugin:

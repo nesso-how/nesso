@@ -55,8 +55,20 @@ export function createPluginFrame(
   const message = (event: MessageEvent) => {
     if (event.source !== element.contentWindow || event.data?.guard !== guard) return
     if (event.data.type === 'plugin-ready') resolveReady()
-    if (event.data.type === 'plugin-closed')
-      fail(new PluginError('closed', [{ path: 'plugin', message: 'Plugin content failed' }]))
+    if (event.data.type === 'plugin-closed') {
+      const { message } = event.data
+      fail(
+        new PluginError('closed', [
+          {
+            path: 'plugin',
+            message:
+              typeof message === 'string' && message
+                ? message.slice(0, 512)
+                : 'Plugin content failed',
+          },
+        ]),
+      )
+    }
   }
   window.addEventListener('message', message)
   element.onload = () => {

@@ -1,4 +1,5 @@
 import {
+  aiMcpTools,
   hasAiEffects,
   type AiDocumentation,
   type AiResult,
@@ -9,6 +10,9 @@ import { NessoError } from '@nesso-how/errors'
 import { createAiTurn } from './turn.ts'
 import { executeAiPluginTool, type AiPlugins } from './plugins.ts'
 import type { HostStore } from '../store/types.ts'
+
+const isPluginTool = (name: string): name is keyof typeof aiMcpTools =>
+  Object.hasOwn(aiMcpTools, name)
 
 export function setMcpEnabled(bridge: McpBridge, store: HostStore, enabled: boolean) {
   store.applyOperations([{ kind: 'preferences.mcpEnabled', value: enabled }])
@@ -116,10 +120,9 @@ export function connectMcpHost(
     const turn = createAiTurn(boundary, signal, documentation)
     let result: AiResult<unknown>
     try {
-      const value =
-        event.name === 'plugins' || event.name === 'propose_plugin'
-          ? await executeAiPluginTool(plugins, event.name, event.input, signal)
-          : turn.execute(event.name, event.input)
+      const value = isPluginTool(event.name)
+        ? await executeAiPluginTool(plugins, event.name, event.input, signal)
+        : turn.execute(event.name, event.input)
       if (event.name === 'edit' || event.name === 'history') {
         const history = event.name === 'history' ? (value as AiToolResults['history']) : undefined
         if (history && (!(await approveHistory(history.action, signal)) || signal.aborted))

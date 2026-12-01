@@ -67,6 +67,11 @@ const fixture = (enabled = false, failure?: 'result' | 'reject') => {
   let proposal: ReturnType<typeof Promise.withResolvers<{ contentId: string } | null>> | undefined
   const plugins: AiPlugins = {
     list: () => [],
+    locate: (_name, contentId) => {
+      if (contentId !== 'c'.repeat(64))
+        throw new NessoError([{ path: 'contentId', message: 'Different build' }])
+      return { x: 1, y: 2, width: 3, height: 4 }
+    },
     propose: (input, replacing, signal) => {
       proposals.push({ input, replacing, signal })
       proposal = Promise.withResolvers()
@@ -253,6 +258,18 @@ test('MCP lists plugins and reports local proposals as installed, cancelled or f
   const before = f.host.store.getState()
   await f.emit({ type: 'tool', id: 'list', name: 'plugins', input: {} })
   assert.deepEqual(f.replies.get('list'), { value: { items: [] } })
+  for (const [id, contentId, expected] of [
+    ['visible', 'c'.repeat(64), { value: { x: 1, y: 2, width: 3, height: 4 } }],
+    ['stale', 'd'.repeat(64), { issues: [{ path: 'contentId', message: 'Different build' }] }],
+  ] as const) {
+    await f.emit({
+      type: 'tool',
+      id,
+      name: 'capture_plugin_panel',
+      input: { name: 'nesso-plugin-local', contentId },
+    })
+    assert.deepEqual(f.replies.get(id), expected)
+  }
   const received = {
     manifest: { name: 'nesso-plugin-local', version: '1.1.0' },
     files: [{ path: 'dist/index.js', bytes: new TextEncoder().encode('export const create') }],
