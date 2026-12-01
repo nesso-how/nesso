@@ -259,4 +259,37 @@ export async function verifyCreation(context: CheckContext) {
   ])
   await click('#canvas [aria-label="Undo"]')
   await ready(`${inspectorLabel}.value === 'Coffee'`)
+
+  const selectNotes = () => {
+    key('A', mod)
+    return ready(`!getSelection().isCollapsed && ${notes}.contains(getSelection().anchorNode)`)
+  }
+  const pasteInNotes = (plain: string, html = '') =>
+    evaluate(`(() => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', ${JSON.stringify(plain)})
+    clipboardData.setData('text/html', ${JSON.stringify(html)})
+    ${notes}.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  })()`)
+  await evaluate(`${notes}.focus()`)
+  await selectNotes()
+  await pasteInNotes('_italic_')
+  await ready(`${notes}.querySelector('.nesso-markdown-italic')?.textContent === 'italic'`)
+  const copyNotes = async (type: 'copy' | 'cut') => {
+    const data = await evaluate<[string, string]>(`(() => {
+      const clipboardData = new DataTransfer()
+      ${notes}.dispatchEvent(new ClipboardEvent('${type}', { clipboardData, bubbles: true, cancelable: true }))
+      return [clipboardData.getData('text/plain'), clipboardData.getData('text/html')]
+    })()`)
+    assert.deepEqual(data, ['_italic_', '<div data-nesso-markdown=""><p><em>italic</em></p></div>'])
+    return data
+  }
+  await selectNotes()
+  await copyNotes('copy')
+  const cutData = await copyNotes('cut')
+  await ready(`${notes}.querySelector('.cm-placeholder') !== null`)
+  await pasteInNotes(...cutData)
+  await ready(`${notes}.querySelector('.nesso-markdown-italic')?.textContent === 'italic'`)
+  await pasteInNotes('Nesso', '<b>Nes</b><strong>so</strong>')
+  await ready(`${notes}.querySelector('.nesso-markdown-bold')?.textContent === 'Nesso'`)
 }
