@@ -27,6 +27,7 @@ export type ConceptMapHandle = {
 }
 
 export type CanvasProps = {
+  readonly onInspectRelation?: () => void
   readonly onPresentation?: (value: ConceptMapPresentation) => void
   readonly ref?: Ref<ConceptMapHandle>
   readonly focusRef: RefObject<HTMLDivElement | null>

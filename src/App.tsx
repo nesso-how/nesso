@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useRef, useState, useEffect } from 'react'
+import { lazy, Suspense, useCallback, useRef, useState, useEffect, useLayoutEffect } from 'react'
 import { cn } from 'cn'
 import type { ConceptMapHandle } from '@nesso-how/concept-map'
 import type { WorkspaceMap } from '@nesso-how/core'
@@ -56,6 +56,14 @@ export default function App({
   const { width: inspectorWidth, minWidth: inspectorMinWidth } = resolveInspector(panels, !!chat)
   const room = usePanelRoom({ sidebar: panels.explorerWidth, inspector: inspectorWidth })
   const detailsOpen = room.inspector.open
+  const relationInput = useRef<HTMLInputElement>(null)
+  const [relationFocusRequest, requestRelationFocus] = useState(0)
+  useLayoutEffect(() => {
+    if (!relationFocusRequest || !detailsOpen) return
+    relationInput.current?.focus()
+    relationInput.current?.select()
+    requestRelationFocus(0)
+  }, [detailsOpen, relationFocusRequest])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [actionsOpen, setActionsOpen] = useState(false)
   const showPluginCommands = useCallback(() => {
@@ -239,6 +247,13 @@ export default function App({
                       showZoomLevel={!compact}
                       onDeleteMap={deleteMap}
                       onConfirmDelete={() => setDeletingConcepts(true)}
+                      onInspectRelation={() => {
+                        host.store.applyOperations([
+                          { kind: 'preferences.inspectorTab', value: 'details' },
+                        ])
+                        room.inspector.setOpen(true)
+                        requestRelationFocus((request) => request + 1)
+                      }}
                       focusRef={canvas}
                     />
                   </div>
@@ -270,9 +285,10 @@ export default function App({
                       onOpenSettings={() => openSettingsPage('ai')}
                       settingsOpen={settingsOpen}
                       renderer={renderer}
+                      relationInputRef={relationInput}
                     />
                   ) : (
-                    <Inspector renderer={renderer} />
+                    <Inspector renderer={renderer} relationInputRef={relationInput} />
                   )}
                 </SidePanel>
               )}

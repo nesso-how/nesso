@@ -111,6 +111,7 @@ function ZoomLevel({
 
 export function Canvas({
   onPresentation,
+  onInspectRelation,
   ref,
   readOnly = false,
   preview = false,
@@ -667,6 +668,19 @@ export function Canvas({
               else addSelectedEdges(branches.map(({ id }) => id))
             }
           : undefined,
+      onEdgeDoubleClick:
+        interactive && onInspectRelation
+          ? (event: ReactMouseEvent, edge: RelationEdge) => {
+              if (
+                !(event.target instanceof Element) ||
+                !event.target.closest('.react-flow__edge-interaction, .react-flow__edge-path')
+              )
+                return
+              event.stopPropagation()
+              selection((edge.data?.relations ?? [edge.id]).map((id) => ({ kind: 'relation', id })))
+              onInspectRelation()
+            }
+          : undefined,
       onReconnect: interactive
         ? (_edge: RelationEdge, connection: { source: string; target: string }) => {
             const reconnect = reconnecting.current
@@ -694,6 +708,7 @@ export function Canvas({
     }),
     [
       handleContextMenu,
+      onInspectRelation,
       interactive,
       write,
       store,

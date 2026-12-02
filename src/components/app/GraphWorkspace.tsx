@@ -32,6 +32,7 @@ export function GraphWorkspace({
   showZoomLevel,
   onDeleteMap,
   onConfirmDelete,
+  onInspectRelation,
   focusRef,
 }: {
   ref?: Ref<ConceptMapHandle>
@@ -45,6 +46,7 @@ export function GraphWorkspace({
   showZoomLevel?: boolean
   onDeleteMap?: () => void
   onConfirmDelete?: () => void
+  onInspectRelation?: () => void
   focusRef?: RefObject<HTMLDivElement | null>
 }) {
   const activeMapId = useSyncExternalStore(
@@ -150,6 +152,7 @@ export function GraphWorkspace({
           showZoomLevel={showZoomLevel}
           focusRef={target}
           conceptLabelMaxLength={maxConceptLabelLength}
+          onInspectRelation={readOnly || suspended ? undefined : onInspectRelation}
           onPresentation={preview ? undefined : store.setConceptMapPresentation}
         />
       )}
