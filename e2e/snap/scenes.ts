@@ -39,6 +39,7 @@ export function labels(lang: Locale) {
     reviewTab: `${review}, ${t('actionBadgeCount', { count: coffee.members.length })}`,
     start: reviewMessages[lang].start,
     settings: t('settings'),
+    shortcuts: t('shortcuts'),
   }
 }
 
@@ -113,6 +114,11 @@ export const scenes: Record<string, Scene> = {
       ...(compact ? openMenuItem(labels, labels.reviewTab) : [click('tab', labels.reviewTab)]),
       click('button', labels.start),
     ],
+  },
+  shortcuts: {
+    fixture: () => [seen],
+    steps: (labels) => [click('button', labels.settings), click('button', labels.shortcuts)],
+    compact: false,
   },
   settings: {
     fixture: () => [seen],

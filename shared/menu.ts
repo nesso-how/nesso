@@ -3,6 +3,8 @@ import { z } from 'zod'
 
 export const menuState = z.strictObject({
   locale: z.enum(locales),
+  bindings: z.record(z.string().max(80), z.string().max(100)).optional(),
+  recording: z.boolean().optional(),
   enabled: z.record(
     z.enum(['undo', 'redo', 'selectAll', 'settings', 'shortcuts', 'about', 'whatsNew']),
     z.boolean(),

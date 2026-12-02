@@ -11,6 +11,7 @@ import type { TrustedRequest } from '../ipc.ts'
 import { ElectronError } from '../errors.ts'
 import { logError } from '../logs.ts'
 import { menuState, type MenuCommand, type MenuState } from '../../shared/menu.ts'
+import { eventChord } from '../../shared/shortcut-keys.ts'
 import { isAllowedExternalLink } from '../../shared/link-policy.ts'
 import en from './menu-locales/en.json' with { type: 'json' }
 import it from './menu-locales/it.json' with { type: 'json' }
@@ -41,7 +42,25 @@ function createMenuTemplate(state: MenuState, dev: boolean): MenuItemConstructor
       if (window instanceof BrowserWindow) window.webContents.send('menu:command', id)
     },
   })
-  const settings = command('settings', 'CmdOrCtrl+,')
+  function accelerator(action: string, fallback?: string) {
+    const chord = state.bindings?.[action]
+    if (!chord) return fallback
+    return chord
+      .split(' + ')
+      .map((key) =>
+        key === 'Meta'
+          ? mac
+            ? 'Command'
+            : 'Super'
+          : key === '+'
+            ? 'Plus'
+            : key === 'Esc'
+              ? 'Escape'
+              : key,
+      )
+      .join('+')
+  }
+  const settings = command('settings', accelerator('settings', 'CmdOrCtrl+,'))
   const about = command('about')
   return [
     ...(mac
@@ -75,30 +94,66 @@ function createMenuTemplate(state: MenuState, dev: boolean): MenuItemConstructor
     {
       label: t.edit,
       submenu: [
-        command('undo', 'CmdOrCtrl+Z'),
-        command('redo', mac ? 'Cmd+Shift+Z' : 'Ctrl+Y'),
+        command('undo', accelerator('shortcutUndo', 'CmdOrCtrl+Z')),
+        command('redo', accelerator('shortcutRedo', mac ? 'Cmd+Shift+Z' : 'Ctrl+Y')),
         { type: 'separator' },
-        { role: 'cut', label: t.cut },
-        { role: 'copy', label: t.copy },
-        { role: 'paste', label: t.paste },
+        {
+          role: 'cut',
+          ...(state.bindings?.shortcutCut ? { accelerator: accelerator('shortcutCut') } : {}),
+          label: t.cut,
+        },
+        {
+          role: 'copy',
+          ...(state.bindings?.shortcutCopy ? { accelerator: accelerator('shortcutCopy') } : {}),
+          label: t.copy,
+        },
+        {
+          role: 'paste',
+          ...(state.bindings?.shortcutPaste ? { accelerator: accelerator('shortcutPaste') } : {}),
+          label: t.paste,
+        },
         { type: 'separator' },
-        command('selectAll', 'CmdOrCtrl+A'),
+        command('selectAll', accelerator('shortcutSelectAll', 'CmdOrCtrl+A')),
       ],
     },
     {
       label: t.view,
       submenu: [
-        { role: 'zoomIn', label: t.zoomIn },
+        {
+          role: 'zoomIn',
+          ...(state.bindings?.shortcutZoomIn ? { accelerator: accelerator('shortcutZoomIn') } : {}),
+          label: t.zoomIn,
+        },
         {
           role: 'zoomIn',
           label: t.zoomIn,
-          accelerator: 'CmdOrCtrl+=',
+          accelerator: state.bindings?.shortcutZoomIn
+            ? accelerator('shortcutZoomIn')
+            : 'CmdOrCtrl+=',
           visible: false,
         },
-        { role: 'zoomOut', label: t.zoomOut },
-        { role: 'resetZoom', label: t.actualSize },
+        {
+          role: 'zoomOut',
+          ...(state.bindings?.shortcutZoomOut
+            ? { accelerator: accelerator('shortcutZoomOut') }
+            : {}),
+          label: t.zoomOut,
+        },
+        {
+          role: 'resetZoom',
+          ...(state.bindings?.shortcutActualSize
+            ? { accelerator: accelerator('shortcutActualSize') }
+            : {}),
+          label: t.actualSize,
+        },
         { type: 'separator' },
-        { role: 'togglefullscreen', label: t.fullscreen },
+        {
+          role: 'togglefullscreen',
+          ...(state.bindings?.shortcutFullscreen
+            ? { accelerator: accelerator('shortcutFullscreen') }
+            : {}),
+          label: t.fullscreen,
+        },
         ...(dev
           ? [
               { type: 'separator' } as const,
@@ -150,14 +205,29 @@ function createMenuTemplate(state: MenuState, dev: boolean): MenuItemConstructor
   ]
 }
 
+const perWindow = new WeakMap<WebContents, MenuState>()
+
 export function connectTabShortcuts(contents: WebContents) {
   const mac = process.platform === 'darwin'
   contents.on('before-input-event', (event, input) => {
-    const digit = /^Digit([1-9])$/.exec(input.code)
-    if (!digit || input.type !== 'keyDown' || input.shift || input.alt) return
-    if (!(mac ? input.meta : input.control)) return
-    event.preventDefault()
-    if (!input.isAutoRepeat) contents.send('menu:tab', Number(digit[1]) - 1)
+    const state = perWindow.get(contents)
+    if (input.type !== 'keyDown' || state?.recording) return
+    const chord = eventChord({
+      key: input.key,
+      code: input.code,
+      ctrlKey: input.control,
+      altKey: input.alt,
+      shiftKey: input.shift,
+      metaKey: input.meta,
+      isComposing: input.isComposing,
+    })
+    for (let digit = 1; digit <= 9; digit++) {
+      if ((state?.bindings?.['tab' + digit] ?? (mac ? 'Meta' : 'Ctrl') + ' + ' + digit) !== chord)
+        continue
+      event.preventDefault()
+      if (!input.isAutoRepeat) contents.send('menu:tab', digit - 1)
+      return
+    }
   })
 }
 
@@ -182,7 +252,11 @@ export function connectMenu(trusted: TrustedRequest, dev: boolean) {
     if (!trusted(event)) return
     const parsed = menuState.safeParse(input)
     if (!parsed.success) return
-    const changedLocale = state.locale !== parsed.data.locale
+    perWindow.set(event.sender, parsed.data)
+    event.sender.setIgnoreMenuShortcuts(!!parsed.data.recording)
+    const changedLocale =
+      state.locale !== parsed.data.locale ||
+      JSON.stringify(state.bindings) !== JSON.stringify(parsed.data.bindings)
     state = parsed.data
     if (changedLocale) return install()
     const menu = Menu.getApplicationMenu()

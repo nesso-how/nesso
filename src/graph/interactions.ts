@@ -197,6 +197,12 @@ export function useGraphInteractions(
           return
         if (document.querySelector('[data-data-transfer][data-open]')) return
         if (event.metaKey || event.ctrlKey) {
+          if (!event.nativeEvent.isTrusted && ['c', 'x', 'v'].includes(event.key)) {
+            event.preventDefault()
+            if (event.key === 'v') void commands.paste()
+            else void commands.copy(event.key === 'x')
+            return
+          }
           if (!readOnly && event.key === 'Enter') {
             event.preventDefault()
             if (event.repeat) return

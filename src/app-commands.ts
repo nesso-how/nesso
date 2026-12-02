@@ -7,6 +7,7 @@ import { historyShortcut, historyTarget } from './graph/editing-policy.ts'
 import { selectAllInView } from './graph/commands.ts'
 
 export function useAppCommands({
+  bindings,
   store,
   readonly,
   introOpen,
@@ -17,6 +18,7 @@ export function useAppCommands({
   openWhatsNew,
   openTab,
 }: {
+  bindings: Record<string, string>
   store: HostStore
   readonly: boolean
   introOpen: boolean
@@ -113,6 +115,8 @@ export function useAppCommands({
       const target = historyTarget(current)
       const { preferences, history } = store.getState()
       const state: MenuState = {
+        bindings,
+        recording: !!document.activeElement?.closest('[data-shortcut-recorder]'),
         locale: preferences.locale ?? defaultLocale,
         enabled: {
           undo: target === 'native' || (target === 'document' && history.canUndo),
@@ -153,6 +157,7 @@ export function useAppCommands({
       document.removeEventListener('focusout', onFocus)
     }
   }, [
+    bindings,
     store,
     readonly,
     introOpen,

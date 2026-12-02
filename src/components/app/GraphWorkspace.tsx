@@ -125,7 +125,7 @@ export function GraphWorkspace({
   }
 
   return (
-    <div key={epoch} {...surfaceProps} className="h-full w-full">
+    <div key={epoch} data-shortcut-canvas="" {...surfaceProps} className="h-full w-full">
       {inGraph ? (
         <KnowledgeGraph
           ref={graph}

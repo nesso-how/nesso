@@ -36,6 +36,8 @@ import { WhatsNewBanner, WhatsNewDialog } from '@/components/app/WhatsNew'
 import { compactQuery } from '@/layout'
 import { useWhatsNew } from '@/whats-new'
 
+import { useShortcutBindings, ShortcutContext } from './shortcut-bindings'
+
 const CompactShell = lazy(() => import('@/compact/CompactShell'))
 const CompactIntro = lazy(() =>
   import('@/compact/CompactIntro').then(({ CompactIntro }) => ({ default: CompactIntro })),
@@ -123,7 +125,9 @@ export default function App({
     },
     [setSettingsPage, setSettingsOpen],
   )
+  const shortcuts = useShortcutBindings()
   useAppCommands({
+    bindings: shortcuts.bindings,
     store: host.store,
     readonly: compact,
     introOpen: introOpen || loading,
@@ -141,7 +145,7 @@ export default function App({
   }
 
   return (
-    <>
+    <ShortcutContext.Provider value={shortcuts}>
       <SidebarProvider open={room.sidebar.open} onOpenChange={room.sidebar.setOpen}>
         {introOpen &&
           (compact ? (
@@ -341,6 +345,6 @@ export default function App({
         onClose={() => setDeletingConcepts(false)}
         finalFocus={() => canvas.current}
       />
-    </>
+    </ShortcutContext.Provider>
   )
 }

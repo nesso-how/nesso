@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { ShortcutContext, shortcutLabel } from '@/shortcut-bindings'
 import type { WorkspaceMap } from '@nesso-how/core'
 import {
   Button,
@@ -64,6 +66,7 @@ export function AppSidebar({
   onOpenSearch?: () => void
   status?: ReactNode
 }) {
+  const { bindings } = useContext(ShortcutContext)
   const t = useTranslation(store)
   const workspace = useNessoStore((state) => state.workspace, store)
   const conceptCount = useNessoStore(graphConceptCount, store)
@@ -309,7 +312,7 @@ export function AppSidebar({
             <Search />
             {t('search')}
             <Kbd className="ml-auto h-5 min-w-0 px-1 text-[10px]">
-              {/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}
+              {shortcutLabel('search', bindings.search)}
             </Kbd>
           </Button>
         )}

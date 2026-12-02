@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { ShortcutContext, shortcutLabel } from '@/shortcut-bindings'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { defaultLocale, isLocale, localeNames, locales } from '@nesso-how/i18n'
 import { Button, Dialog, DialogPopup, PanelHeader, PreferenceSelect } from '@nesso-how/ui'
@@ -83,6 +85,7 @@ export function SettingsDialog({
 }) {
   const preferences = useNessoStore((state) => state.preferences)
   const locale = preferences.locale ?? defaultLocale
+  const { bindings } = useContext(ShortcutContext)
   const t = translate(locale)
   const title = useRef<HTMLHeadingElement>(null)
   const pageTitle = useRef<HTMLHeadingElement>(null)
@@ -164,8 +167,11 @@ export function SettingsDialog({
               variant="ghost"
               className="settings-nav w-full justify-start"
               aria-current={page === 'shortcuts' ? 'page' : undefined}
-              aria-keyshortcuts="?"
-              title={`${t('shortcuts')} (?)`}
+              aria-keyshortcuts={shortcutLabel('shortcuts', bindings.shortcuts).replaceAll(
+                ' + ',
+                '+',
+              )}
+              title={`${t('shortcuts')} (${shortcutLabel('shortcuts', bindings.shortcuts)})`}
               onClick={() => setPage('shortcuts')}
             >
               <Keyboard />
