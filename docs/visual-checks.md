@@ -31,6 +31,10 @@ Then return the `steps` that reach the state, with roles and names as `tree.txt`
 
 For interactive exploration of the web version, open `pnpm dev` in a browser, such as the harness browser when your agent has one, and switch to snap to record the result. The desktop app has no remote debugging port; use `pnpm desktop:dev` and its DevTools instead.
 
+## Landing screenshot
+
+On macOS, `pnpm site:screenshot` opens the desktop app on a throwaway profile with the demo graph from `site/nesso-understanding.jsonld` and the same map, selection, and window size as `site/public/nesso-understanding.png`, then prints how to capture and convert it. Refresh the screenshot when a change alters what it shows.
+
 ## Limits
 
 - Fonts and rendering differ across operating systems, so compare screenshots only from the same machine. On Linux, captures run in `xvfb-run`.
