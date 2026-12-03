@@ -21,4 +21,7 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nesso.how/zh-CN/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nesso.how/" />
   </url>
+  <url>
+    <loc>https://nesso.how/privacy</loc>
+  </url>
 </urlset>
