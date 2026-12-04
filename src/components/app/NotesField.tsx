@@ -1,7 +1,7 @@
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { newIri } from '@nesso-how/schema'
 import { Label, MarkdownInput } from '@nesso-how/ui'
-import { nessoStore } from '@/store'
+import { nessoStore, useNessoStore } from '@/store'
 import type { HostStore } from '@/store/types'
 import { useTranslation } from '@/i18n'
 import { openNotesLink } from './notes-link'
@@ -23,6 +23,22 @@ export function NotesField({
 }) {
   const t = useTranslation(store)
   const group = useRef<string | undefined>(undefined)
+  const custom = useNessoStore((state) => state.preferences.shortcuts, store)
+  const shortcuts = useMemo(
+    () => ({
+      bold: custom?.notesBold,
+      italic: custom?.notesItalic,
+      code: custom?.notesCode,
+      bullet: custom?.notesBulletList,
+      numbered: custom?.notesNumberedList,
+      task: custom?.notesTaskList,
+      find: custom?.notesFind,
+      undo: custom?.undo,
+      redo: custom?.redo,
+      selectAll: custom?.selectAll,
+    }),
+    [custom],
+  )
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{t('notes')}</Label>
@@ -46,6 +62,7 @@ export function NotesField({
           next: t('notesFindNext'),
           close: t('notesFindClose'),
         }}
+        shortcuts={shortcuts}
         compactToolbar
         tasks
         value={value}

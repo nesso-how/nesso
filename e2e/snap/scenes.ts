@@ -39,6 +39,7 @@ export function labels(lang: Locale) {
     reviewTab: `${review}, ${t('actionBadgeCount', { count: coffee.members.length })}`,
     start: reviewMessages[lang].start,
     settings: t('settings'),
+    shortcuts: t('shortcuts'),
   }
 }
 
@@ -117,6 +118,15 @@ export const scenes: Record<string, Scene> = {
   settings: {
     fixture: () => [seen],
     steps: (labels) => [click('button', labels.settings)],
+    compact: false,
+  },
+  shortcuts: {
+    fixture: () => [
+      seen,
+      { kind: 'preferences.shortcut', action: 'search', value: 'Alt+K' },
+      { kind: 'preferences.shortcut', action: 'mapFitView', value: 'Shift+F' },
+    ],
+    steps: (labels) => [click('button', labels.settings), click('button', labels.shortcuts)],
     compact: false,
   },
   'storage-error': { fixture: () => [seen], records: { 'plugin-storage': 'unreadable' } },

@@ -10,7 +10,8 @@ import {
 import type { TrustedRequest } from '../ipc.ts'
 import { ElectronError } from '../errors.ts'
 import { logError } from '../logs.ts'
-import { menuState, type MenuCommand, type MenuState } from '../../shared/menu.ts'
+import { canvasTabShortcuts, matchesShortcut, shortcutDefaults } from '@nesso-how/core'
+import { menuShortcuts, menuState, type MenuCommand, type MenuState } from '../../shared/menu.ts'
 import { isAllowedExternalLink } from '../../shared/link-policy.ts'
 import en from './menu-locales/en.json' with { type: 'json' }
 import it from './menu-locales/it.json' with { type: 'json' }
@@ -29,19 +30,49 @@ function openLink(url: string) {
     )
 }
 
-function createMenuTemplate(state: MenuState, dev: boolean): MenuItemConstructorOptions[] {
+const empty: MenuState = {
+  locale: 'en',
+  shortcuts: {},
+  recording: false,
+  enabled: {
+    undo: false,
+    redo: false,
+    selectAll: false,
+    settings: false,
+    shortcuts: false,
+    about: false,
+    whatsNew: false,
+  },
+}
+let state = empty
+
+const acceleratorKeys: Record<string, string> = {
+  ArrowUp: 'Up',
+  ArrowDown: 'Down',
+  ArrowLeft: 'Left',
+  ArrowRight: 'Right',
+}
+
+function createMenuTemplate(dev: boolean): MenuItemConstructorOptions[] {
   const mac = process.platform === 'darwin'
   const t = { en, it, 'zh-CN': zhCN }[state.locale]
-  const command = (id: MenuCommand, accelerator?: string): MenuItemConstructorOptions => ({
-    id,
-    label: t[id],
-    enabled: state.enabled[id],
-    accelerator,
-    click: (_item, window) => {
-      if (window instanceof BrowserWindow) window.webContents.send('menu:command', id)
-    },
-  })
-  const settings = command('settings', 'CmdOrCtrl+,')
+  const command = (id: MenuCommand): MenuItemConstructorOptions => {
+    const action = menuShortcuts.find((action) => action === id)
+    const shortcut = action && (state.shortcuts[action] ?? shortcutDefaults(mac)[action].keys[0])
+    return {
+      id,
+      label: t[id],
+      enabled: state.enabled[id],
+      accelerator: shortcut
+        ?.split('+')
+        .map((key) => acceleratorKeys[key] ?? key)
+        .join('+'),
+      click: (_item, window) => {
+        if (window instanceof BrowserWindow) window.webContents.send('menu:command', id)
+      },
+    }
+  }
+  const settings = command('settings')
   const about = command('about')
   return [
     ...(mac
@@ -75,14 +106,14 @@ function createMenuTemplate(state: MenuState, dev: boolean): MenuItemConstructor
     {
       label: t.edit,
       submenu: [
-        command('undo', 'CmdOrCtrl+Z'),
-        command('redo', mac ? 'Cmd+Shift+Z' : 'Ctrl+Y'),
+        command('undo'),
+        command('redo'),
         { type: 'separator' },
         { role: 'cut', label: t.cut },
         { role: 'copy', label: t.copy },
         { role: 'paste', label: t.paste },
         { type: 'separator' },
-        command('selectAll', 'CmdOrCtrl+A'),
+        command('selectAll'),
       ],
     },
     {
@@ -153,38 +184,37 @@ function createMenuTemplate(state: MenuState, dev: boolean): MenuItemConstructor
 export function connectTabShortcuts(contents: WebContents) {
   const mac = process.platform === 'darwin'
   contents.on('before-input-event', (event, input) => {
-    const digit = /^Digit([1-9])$/.exec(input.code)
-    if (!digit || input.type !== 'keyDown' || input.shift || input.alt) return
-    if (!(mac ? input.meta : input.control)) return
+    if (input.type !== 'keyDown' || state.recording) return
+    const key = {
+      key: input.key,
+      code: input.code,
+      ctrlKey: input.control,
+      altKey: input.alt,
+      shiftKey: input.shift,
+      metaKey: input.meta,
+    }
+    const index = canvasTabShortcuts.findIndex((action) =>
+      matchesShortcut(key, state.shortcuts, action, mac),
+    )
+    if (index < 0) return
     event.preventDefault()
-    if (!input.isAutoRepeat) contents.send('menu:tab', Number(digit[1]) - 1)
+    if (!input.isAutoRepeat) contents.send('menu:tab', index)
   })
 }
 
 export function connectMenu(trusted: TrustedRequest, dev: boolean) {
-  const empty: MenuState = {
-    locale: 'en',
-    enabled: {
-      undo: false,
-      redo: false,
-      selectAll: false,
-      settings: false,
-      shortcuts: false,
-      about: false,
-      whatsNew: false,
-    },
-  }
-  let state = empty
-  const install = () =>
-    Menu.setApplicationMenu(Menu.buildFromTemplate(createMenuTemplate(state, dev)))
+  const install = () => Menu.setApplicationMenu(Menu.buildFromTemplate(createMenuTemplate(dev)))
   install()
   ipcMain.on('menu:state', (event, input: unknown) => {
     if (!trusted(event)) return
     const parsed = menuState.safeParse(input)
     if (!parsed.success) return
-    const changedLocale = state.locale !== parsed.data.locale
+    event.sender.setIgnoreMenuShortcuts(parsed.data.recording)
+    const rebuild =
+      state.locale !== parsed.data.locale ||
+      JSON.stringify(state.shortcuts) !== JSON.stringify(parsed.data.shortcuts)
     state = parsed.data
-    if (changedLocale) return install()
+    if (rebuild) return install()
     const menu = Menu.getApplicationMenu()
     for (const [id, enabled] of Object.entries(state.enabled)) {
       const item = menu?.getMenuItemById(id)
@@ -196,7 +226,7 @@ export function connectMenu(trusted: TrustedRequest, dev: boolean) {
       event.sender[command]()
   })
   app.on('window-all-closed', () => {
-    state = { ...empty, locale: state.locale }
+    state = { ...empty, locale: state.locale, shortcuts: state.shortcuts }
     install()
   })
 }

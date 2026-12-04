@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from 'react'
+import { matchesShortcut } from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
-import type { MenuState } from '../shared/menu.ts'
+import { menuShortcuts, type MenuState } from '../shared/menu.ts'
 import type { HostStore } from './store/types.ts'
 import { isEditableTarget } from './graph/interactions.ts'
 import { historyShortcut, historyTarget } from './graph/editing-policy.ts'
@@ -46,15 +47,16 @@ export function useAppCommands({
       }
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.altKey) return
-      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'k') {
+      if (event.defaultPrevented || event.isComposing) return
+      const { shortcuts } = store.getState().preferences
+      if (matchesShortcut(event, shortcuts, 'search')) {
         const current = context(event.target)
         if (event.repeat || readonly || !current.canOpenSettings) return
         event.preventDefault()
         openSearch()
         return
       }
-      if (event.key === '?' && !event.metaKey && !event.ctrlKey) {
+      if (matchesShortcut(event, shortcuts, 'openShortcuts')) {
         const current = context(event.target)
         if (
           event.repeat ||
@@ -68,10 +70,10 @@ export function useAppCommands({
         openSettings('shortcuts')
         return
       }
-      const command = historyShortcut(event)
-      if (!command || historyTarget(context(event.target)) !== 'document') return
+      const history = historyShortcut(event, shortcuts)
+      if (!history || historyTarget(context(event.target)) !== 'document') return
       event.preventDefault()
-      store[command]()
+      store[history]()
     }
     const stopMenu = menu?.subscribe((command) => {
       const current = context(document.activeElement)
@@ -112,8 +114,15 @@ export function useAppCommands({
       const current = context(document.activeElement)
       const target = historyTarget(current)
       const { preferences, history } = store.getState()
+      const shortcuts: MenuState['shortcuts'] = {}
+      for (const action of menuShortcuts) {
+        const shortcut = preferences.shortcuts?.[action]
+        if (shortcut) shortcuts[action] = shortcut
+      }
       const state: MenuState = {
         locale: preferences.locale ?? defaultLocale,
+        shortcuts,
+        recording: !!document.activeElement?.closest('[data-shortcut-recorder]'),
         enabled: {
           undo: target === 'native' || (target === 'document' && history.canUndo),
           redo: target === 'native' || (target === 'document' && history.canRedo),

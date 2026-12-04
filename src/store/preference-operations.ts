@@ -1,4 +1,4 @@
-import type { Preferences } from '@nesso-how/core'
+import { isShortcut, shortcutActions, type Preferences } from '@nesso-how/core'
 import { isLocale } from '@nesso-how/i18n'
 import type { ThemeDefinition } from '@nesso-how/plugin'
 import { SchemaError } from '@nesso-how/schema'
@@ -63,6 +63,8 @@ export function applyPreferenceOperation(
       return { ...preferences, appearance: operation.value }
     case 'preferences.relationGroups':
       return { ...preferences, relationGroups: operation.value }
+    case 'preferences.shortcut':
+      return applyShortcut(preferences, operation)
     case 'preferences.section': {
       if (!sectionIds.includes(operation.id))
         fail('preferences.collapsedSections', 'Unknown section')
@@ -80,4 +82,16 @@ export function applyPreferenceOperation(
       operation satisfies never
       throw new SchemaError([{ path: 'operations', message: 'Unknown operation' }])
   }
+}
+
+function applyShortcut(
+  preferences: Preferences,
+  { action, value }: Extract<HostOperation, { kind: 'preferences.shortcut' }>,
+): Preferences {
+  if (!shortcutActions.includes(action)) fail('preferences.shortcuts', 'Unknown shortcut action')
+  if (value !== null && !isShortcut(value))
+    fail(`preferences.shortcuts.${action}`, 'Invalid shortcut')
+  const { [action]: previous, ...rest } = preferences.shortcuts ?? {}
+  if ((previous ?? null) === value) return preferences
+  return { ...preferences, shortcuts: value === null ? rest : { ...rest, [action]: value } }
 }

@@ -1,20 +1,20 @@
 import type { Locale } from '@nesso-how/i18n'
+import { shortcutDefaults } from '@nesso-how/core'
 import { translate } from './i18n/index.ts'
 
 export function conceptMapShortcuts(locale: Locale) {
   const t = translate(locale)
-  const modifier =
-    typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
-  return {
-    title: t('shortcutsTitle'),
-    rows: [
-      { label: t('shortcutRename'), keys: [['Enter']] },
-      { label: t('shortcutBold'), keys: [[modifier, 'B']] },
-      { label: t('shortcutItalic'), keys: [[modifier, 'I']] },
-      { label: t('shortcutStrikethrough'), keys: [[modifier, 'Shift', 'X']] },
-      { label: t('shortcutFitView'), keys: [['F']] },
-      { label: t('groupRelations'), keys: [['G']] },
-      { label: t('shortcutRearrange'), keys: [['L']] },
-    ],
-  }
+  const defaults = shortcutDefaults()
+  const rows = (
+    [
+      ['mapRename', t('shortcutRename')],
+      ['mapBold', t('shortcutBold')],
+      ['mapItalic', t('shortcutItalic')],
+      ['mapStrikethrough', t('shortcutStrikethrough')],
+      ['mapFitView', t('shortcutFitView')],
+      ['mapGroupRelations', t('groupRelations')],
+      ['mapRearrange', t('shortcutRearrange')],
+    ] as const
+  ).map(([action, label]) => ({ action, label, ...defaults[action] }))
+  return { title: t('shortcutsTitle'), rows }
 }

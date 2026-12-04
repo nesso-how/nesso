@@ -1,12 +1,27 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 import { cn } from 'cn'
 import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state'
 import { EditorView, ViewPlugin, keymap, placeholder as editorPlaceholder } from '@codemirror/view'
-import { defaultKeymap, history as editorHistory, historyKeymap, redo } from '@codemirror/commands'
+import {
+  defaultKeymap,
+  history as editorHistory,
+  historyKeymap,
+  redo,
+  selectAll,
+  undo,
+} from '@codemirror/commands'
 import { Bold, Code, Italic, List, ListOrdered, ListTodo } from 'lucide-react'
 import { Button } from './button'
 import { markdownSearch } from './markdown-find'
-import { useMarkdownFind, type MarkdownFindLabels } from './markdown-find-bar'
+import { findScope, useMarkdownFind, type MarkdownFindLabels } from './markdown-find-bar'
+import { codeMirrorKey, isMacPlatform, shortcutText } from './shortcut'
 import {
   activeMarkdownFormats,
   continueMarkdownList,
@@ -31,7 +46,24 @@ const formattingActions = [
 ] as const
 
 type Format = ReturnType<typeof activeMarkdownFormats>[number]
-type ToolbarLabels = Record<'label' | (typeof formattingActions)[number]['label'], string>
+type FormatLabel = (typeof formattingActions)[number]['label']
+type ToolbarLabels = Record<'label' | FormatLabel, string>
+export type MarkdownShortcuts = Readonly<
+  Partial<Record<FormatLabel | 'find' | 'undo' | 'redo' | 'selectAll', string>>
+>
+
+const command = (key: string, shift: boolean, mac: boolean) =>
+  mac ? `${shift ? 'Shift+' : ''}Meta+${key}` : `Control+${shift ? 'Shift+' : ''}${key}`
+const resolveShortcuts = (shortcuts: MarkdownShortcuts | undefined, mac: boolean) => ({
+  ...shortcuts,
+  ...(Object.fromEntries(
+    formattingActions.map(({ label, key, shift }) => [
+      label,
+      shortcuts?.[label] ?? command(key.toUpperCase(), shift, mac),
+    ]),
+  ) as Record<FormatLabel, string>),
+  find: shortcuts?.find ? [shortcuts.find] : [command('F', false, mac), command('F', false, !mac)],
+})
 
 type MarkdownInputProps = Omit<ComponentProps<'div'>, 'onChange' | 'children' | 'defaultValue'> & {
   value: string
@@ -46,6 +78,7 @@ type MarkdownInputProps = Omit<ComponentProps<'div'>, 'onChange' | 'children' | 
   readOnlyToolbar?: boolean
   toolbarEnd?: ReactNode
   find?: MarkdownFindLabels
+  shortcuts?: MarkdownShortcuts
 }
 
 function runFormat(view: EditorView, format: Format) {
@@ -57,14 +90,6 @@ function runFormat(view: EditorView, format: Format) {
   view.dispatch(transaction)
   return true
 }
-
-const formattingKeymap = keymap.of(
-  formattingActions.map(({ format, key, shift }) => ({
-    key: `Mod-${shift ? 'Shift-' : ''}${key}`,
-    preventDefault: format === '**' || format === '*' || format === '`',
-    run: (view: EditorView) => runFormat(view, format),
-  })),
-)
 
 const externalChange = Annotation.define<boolean>()
 const resetHistory = (view: EditorView, compartment: Compartment) => {
@@ -167,6 +192,7 @@ export function MarkdownInput({
   readOnlyToolbar,
   toolbarEnd,
   find,
+  shortcuts,
   className,
   id,
   'aria-label': ariaLabel,
@@ -182,11 +208,12 @@ export function MarkdownInput({
   const [initialValue] = useState(value)
   const [activeFormats, setActiveFormats] = useState<Format[]>([])
   const showToolbar = !!toolbar && (!readOnly || readOnlyToolbar)
-  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+  const mac = isMacPlatform()
+  const keys = useMemo(() => resolveShortcuts(shortcuts, mac), [shortcuts, mac])
   const buttonSize = compactToolbar
     ? 'size-6 any-pointer-coarse:size-10 [&_svg]:size-3'
     : 'pointer-coarse:size-10'
-  const finder = useMarkdownFind(editor, find, buttonSize, mac)
+  const finder = useMarkdownFind(editor, find, buttonSize, keys.find[0])
   const { setSearch } = finder
 
   useLayoutEffect(() => {
@@ -215,7 +242,6 @@ export function MarkdownInput({
         pasteHtml,
         markdownSearch,
         configuration.of([]),
-        formattingKeymap,
         keymap.of([
           ...(['Tab', 'Shift-Tab'] as const).map((key) => ({
             key,
@@ -235,7 +261,7 @@ export function MarkdownInput({
               return true
             },
           },
-          ...defaultKeymap,
+          ...defaultKeymap.filter(({ run }) => run !== selectAll),
         ]),
         EditorView.updateListener.of(
           ({ docChanged, selectionSet, state, startState, transactions }) => {
@@ -276,6 +302,8 @@ export function MarkdownInput({
   useLayoutEffect(() => {
     const view = editor.current
     if (!view) return
+    const custom = (command: typeof undo, key: string | undefined) =>
+      key ? [{ key: codeMirrorKey(key), run: command, preventDefault: true }] : []
     view.dispatch({
       effects: configuration.reconfigure([
         EditorState.readOnly.of(readOnly),
@@ -294,11 +322,30 @@ export function MarkdownInput({
           ? [
               historyState.of(editorHistory()),
               keymap.of([
-                ...historyKeymap,
-                { key: 'Mod-Shift-z', run: redo, preventDefault: true },
+                ...custom(undo, keys.undo),
+                ...custom(redo, keys.redo),
+                ...historyKeymap.filter(
+                  ({ run }) => !(run === undo && keys.undo) && !(run === redo && keys.redo),
+                ),
+                ...(keys.redo ? [] : [{ key: 'Mod-Shift-z', run: redo, preventDefault: true }]),
               ]),
             ]
           : []),
+        keymap.of([
+          ...formattingActions.map(({ label, format }) => ({
+            key: codeMirrorKey(keys[label]),
+            preventDefault: format === '**' || format === '*' || format === '`',
+            run: (view: EditorView) => runFormat(view, format),
+          })),
+          ...keys.find.map((key) => ({
+            key: codeMirrorKey(key),
+            scope: findScope,
+            run: () => true,
+          })),
+          keys.selectAll
+            ? { key: codeMirrorKey(keys.selectAll), run: selectAll, preventDefault: true }
+            : { key: 'Mod-a', run: selectAll },
+        ]),
         ...(history === 'focus'
           ? [
               EditorView.domEventHandlers({
@@ -323,6 +370,7 @@ export function MarkdownInput({
     ariaLabelledBy,
     placeholder,
     showToolbar,
+    keys,
   ])
 
   useLayoutEffect(() => {
@@ -359,11 +407,8 @@ export function MarkdownInput({
                 aria-label={toolbar.label}
                 className="flex min-w-0 flex-wrap gap-0.5"
               >
-                {formattingActions.map(({ label, format, key, shift, Icon }) => {
+                {formattingActions.map(({ label, format, Icon }) => {
                   if (format === 'task' && !tasks) return null
-                  const shortcut = mac
-                    ? `⌘${shift ? '⇧' : ''}${key.toUpperCase()}`
-                    : `Ctrl+${shift ? 'Shift+' : ''}${key.toUpperCase()}`
                   return (
                     <Button
                       key={format}
@@ -372,10 +417,10 @@ export function MarkdownInput({
                       size="icon-sm"
                       className={cn('aria-pressed:bg-accent', buttonSize)}
                       aria-label={toolbar[label]}
-                      aria-keyshortcuts={`${mac ? 'Meta' : 'Control'}+${shift ? 'Shift+' : ''}${key}`}
+                      aria-keyshortcuts={keys[label]}
                       aria-pressed={activeFormats.includes(format)}
                       disabled={readOnly}
-                      title={`${toolbar[label]} (${shortcut})`}
+                      title={`${toolbar[label]} (${shortcutText(keys[label], mac)})`}
                       onPointerDown={(event) => event.preventDefault()}
                       onClick={() => {
                         const view = editor.current

@@ -1,6 +1,16 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { defaultLocale } from '@nesso-how/i18n'
-import { ActionIcon, IconButton, Menu, MenuItem, MenuPopup, PanelHeader, Tabs } from '@nesso-how/ui'
+import { canvasTabShortcuts, shortcutDefaults, type Shortcuts } from '@nesso-how/core'
+import {
+  ActionIcon,
+  IconButton,
+  Menu,
+  MenuItem,
+  MenuPopup,
+  PanelHeader,
+  shortcutText,
+  Tabs,
+} from '@nesso-how/ui'
 import { ChevronDown, MoreHorizontal } from 'lucide-react'
 import { CanvasIcon } from './CanvasIcon'
 import { useTranslation } from '@/i18n'
@@ -16,9 +26,10 @@ import type { HostStore } from '@/store/types'
 import { MapActions } from './MapActions'
 import { ActionBadge } from './ActionBadge'
 
-const shortcut = (index: number) => {
+const tabShortcut = (index: number, shortcuts: Shortcuts | undefined) => {
   if (!window.nessoMenu || index > 8) return undefined
-  return `${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'}${index + 1}`
+  const action = canvasTabShortcuts[index]
+  return shortcutText(shortcuts?.[action] ?? shortcutDefaults()[action].keys[0])
 }
 
 export function MapHeader({
@@ -37,6 +48,7 @@ export function MapHeader({
   const t = useTranslation(store)
   const workspace = useNessoStore((state) => state.workspace, store)
   const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale, store)
+  const shortcuts = useNessoStore((state) => state.preferences.shortcuts, store)
   const availableTabs = useCanvasTabs()
   const tabs = preview?.tabs ?? availableTabs
   const commands = useMapActions().length > 0
@@ -98,7 +110,7 @@ export function MapHeader({
   }, [keys, locale, isPreview])
 
   const tab = (value: string, index: number, children: ReactNode, text: string) => {
-    const key = shortcut(index)
+    const key = tabShortcut(index, shortcuts)
     return (
       <Tabs.Tab
         key={value}
@@ -170,7 +182,7 @@ export function MapHeader({
           </Menu.Trigger>
           <MenuPopup>
             {hidden.map((item) => {
-              const key = shortcut(tabs.indexOf(item) + 1)
+              const key = tabShortcut(tabs.indexOf(item) + 1, shortcuts)
               return (
                 <MenuItem key={item.key} onClick={() => openCanvasTab(item.id)}>
                   {content(item)}

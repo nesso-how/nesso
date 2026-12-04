@@ -4,6 +4,7 @@ import type {
   NessoStore,
   Preferences,
   SectionId,
+  ShortcutAction,
 } from '@nesso-how/core'
 import type { AiChatMessage } from '@nesso-how/ai'
 import type { PersistenceIssue } from '../../shared/persistence.ts'
@@ -70,6 +71,11 @@ export type HostOperation =
   | {
       readonly kind: 'preferences.appearance'
       readonly value: NonNullable<Preferences['appearance']>
+    }
+  | {
+      readonly kind: 'preferences.shortcut'
+      readonly action: ShortcutAction
+      readonly value: string | null
     }
   | { readonly kind: 'conversation.messages'; readonly value: readonly AiChatMessage[] }
   | { readonly kind: 'conversation.append'; readonly id: string; readonly text: string }
