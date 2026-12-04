@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0-beta.37 — 2026-12-04
+
+### Documentation
+
+- **site:** Drop notes plugin and update privacy and examples (#460)
+- **site:** Refresh landing screenshot without notes tab (#461)
+
+### Features
+
+- Make keyboard shortcuts editable in Settings (#459)
+
+### Fixes
+
+- **i18n:** Polish simplified chinese translations (#463)
+
 ## 1.0.0-beta.36 — 2026-12-01
 
 ### Breaking Changes
