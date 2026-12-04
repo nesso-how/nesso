@@ -10,8 +10,8 @@ import {
 import type { TrustedRequest } from '../ipc.ts'
 import { ElectronError } from '../errors.ts'
 import { logError } from '../logs.ts'
-import { menuState, type MenuCommand, type MenuState } from '../../shared/menu.ts'
-import { eventChord } from '../../shared/shortcut-keys.ts'
+import { canvasTabShortcuts, matchesShortcut, shortcutDefaults } from '@nesso-how/core'
+import { menuShortcuts, menuState, type MenuCommand, type MenuState } from '../../shared/menu.ts'
 import { isAllowedExternalLink } from '../../shared/link-policy.ts'
 import en from './menu-locales/en.json' with { type: 'json' }
 import it from './menu-locales/it.json' with { type: 'json' }
@@ -30,37 +30,49 @@ function openLink(url: string) {
     )
 }
 
-function createMenuTemplate(state: MenuState, dev: boolean): MenuItemConstructorOptions[] {
+const empty: MenuState = {
+  locale: 'en',
+  shortcuts: {},
+  recording: false,
+  enabled: {
+    undo: false,
+    redo: false,
+    selectAll: false,
+    settings: false,
+    shortcuts: false,
+    about: false,
+    whatsNew: false,
+  },
+}
+let state = empty
+
+const acceleratorKeys: Record<string, string> = {
+  ArrowUp: 'Up',
+  ArrowDown: 'Down',
+  ArrowLeft: 'Left',
+  ArrowRight: 'Right',
+}
+
+function createMenuTemplate(dev: boolean): MenuItemConstructorOptions[] {
   const mac = process.platform === 'darwin'
   const t = { en, it, 'zh-CN': zhCN }[state.locale]
-  const command = (id: MenuCommand, accelerator?: string): MenuItemConstructorOptions => ({
-    id,
-    label: t[id],
-    enabled: state.enabled[id],
-    accelerator,
-    click: (_item, window) => {
-      if (window instanceof BrowserWindow) window.webContents.send('menu:command', id)
-    },
-  })
-  function accelerator(action: string, fallback?: string) {
-    const chord = state.bindings?.[action]
-    if (!chord) return fallback
-    return chord
-      .split(' + ')
-      .map((key) =>
-        key === 'Meta'
-          ? mac
-            ? 'Command'
-            : 'Super'
-          : key === '+'
-            ? 'Plus'
-            : key === 'Esc'
-              ? 'Escape'
-              : key,
-      )
-      .join('+')
+  const command = (id: MenuCommand): MenuItemConstructorOptions => {
+    const action = menuShortcuts.find((action) => action === id)
+    const shortcut = action && (state.shortcuts[action] ?? shortcutDefaults(mac)[action].keys[0])
+    return {
+      id,
+      label: t[id],
+      enabled: state.enabled[id],
+      accelerator: shortcut
+        ?.split('+')
+        .map((key) => acceleratorKeys[key] ?? key)
+        .join('+'),
+      click: (_item, window) => {
+        if (window instanceof BrowserWindow) window.webContents.send('menu:command', id)
+      },
+    }
   }
-  const settings = command('settings', accelerator('settings', 'CmdOrCtrl+,'))
+  const settings = command('settings')
   const about = command('about')
   return [
     ...(mac
@@ -94,66 +106,30 @@ function createMenuTemplate(state: MenuState, dev: boolean): MenuItemConstructor
     {
       label: t.edit,
       submenu: [
-        command('undo', accelerator('shortcutUndo', 'CmdOrCtrl+Z')),
-        command('redo', accelerator('shortcutRedo', mac ? 'Cmd+Shift+Z' : 'Ctrl+Y')),
+        command('undo'),
+        command('redo'),
         { type: 'separator' },
-        {
-          role: 'cut',
-          ...(state.bindings?.shortcutCut ? { accelerator: accelerator('shortcutCut') } : {}),
-          label: t.cut,
-        },
-        {
-          role: 'copy',
-          ...(state.bindings?.shortcutCopy ? { accelerator: accelerator('shortcutCopy') } : {}),
-          label: t.copy,
-        },
-        {
-          role: 'paste',
-          ...(state.bindings?.shortcutPaste ? { accelerator: accelerator('shortcutPaste') } : {}),
-          label: t.paste,
-        },
+        { role: 'cut', label: t.cut },
+        { role: 'copy', label: t.copy },
+        { role: 'paste', label: t.paste },
         { type: 'separator' },
-        command('selectAll', accelerator('shortcutSelectAll', 'CmdOrCtrl+A')),
+        command('selectAll'),
       ],
     },
     {
       label: t.view,
       submenu: [
-        {
-          role: 'zoomIn',
-          ...(state.bindings?.shortcutZoomIn ? { accelerator: accelerator('shortcutZoomIn') } : {}),
-          label: t.zoomIn,
-        },
+        { role: 'zoomIn', label: t.zoomIn },
         {
           role: 'zoomIn',
           label: t.zoomIn,
-          accelerator: state.bindings?.shortcutZoomIn
-            ? accelerator('shortcutZoomIn')
-            : 'CmdOrCtrl+=',
+          accelerator: 'CmdOrCtrl+=',
           visible: false,
         },
-        {
-          role: 'zoomOut',
-          ...(state.bindings?.shortcutZoomOut
-            ? { accelerator: accelerator('shortcutZoomOut') }
-            : {}),
-          label: t.zoomOut,
-        },
-        {
-          role: 'resetZoom',
-          ...(state.bindings?.shortcutActualSize
-            ? { accelerator: accelerator('shortcutActualSize') }
-            : {}),
-          label: t.actualSize,
-        },
+        { role: 'zoomOut', label: t.zoomOut },
+        { role: 'resetZoom', label: t.actualSize },
         { type: 'separator' },
-        {
-          role: 'togglefullscreen',
-          ...(state.bindings?.shortcutFullscreen
-            ? { accelerator: accelerator('shortcutFullscreen') }
-            : {}),
-          label: t.fullscreen,
-        },
+        { role: 'togglefullscreen', label: t.fullscreen },
         ...(dev
           ? [
               { type: 'separator' } as const,
@@ -205,60 +181,40 @@ function createMenuTemplate(state: MenuState, dev: boolean): MenuItemConstructor
   ]
 }
 
-const perWindow = new WeakMap<WebContents, MenuState>()
-
 export function connectTabShortcuts(contents: WebContents) {
   const mac = process.platform === 'darwin'
   contents.on('before-input-event', (event, input) => {
-    const state = perWindow.get(contents)
-    if (input.type !== 'keyDown' || state?.recording) return
-    const chord = eventChord({
+    if (input.type !== 'keyDown' || state.recording) return
+    const key = {
       key: input.key,
       code: input.code,
       ctrlKey: input.control,
       altKey: input.alt,
       shiftKey: input.shift,
       metaKey: input.meta,
-      isComposing: input.isComposing,
-    })
-    for (let digit = 1; digit <= 9; digit++) {
-      if ((state?.bindings?.['tab' + digit] ?? (mac ? 'Meta' : 'Ctrl') + ' + ' + digit) !== chord)
-        continue
-      event.preventDefault()
-      if (!input.isAutoRepeat) contents.send('menu:tab', digit - 1)
-      return
     }
+    const index = canvasTabShortcuts.findIndex((action) =>
+      matchesShortcut(key, state.shortcuts, action, mac),
+    )
+    if (index < 0) return
+    event.preventDefault()
+    if (!input.isAutoRepeat) contents.send('menu:tab', index)
   })
 }
 
 export function connectMenu(trusted: TrustedRequest, dev: boolean) {
-  const empty: MenuState = {
-    locale: 'en',
-    enabled: {
-      undo: false,
-      redo: false,
-      selectAll: false,
-      settings: false,
-      shortcuts: false,
-      about: false,
-      whatsNew: false,
-    },
-  }
-  let state = empty
-  const install = () =>
-    Menu.setApplicationMenu(Menu.buildFromTemplate(createMenuTemplate(state, dev)))
+  const install = () => Menu.setApplicationMenu(Menu.buildFromTemplate(createMenuTemplate(dev)))
   install()
   ipcMain.on('menu:state', (event, input: unknown) => {
     if (!trusted(event)) return
     const parsed = menuState.safeParse(input)
     if (!parsed.success) return
-    perWindow.set(event.sender, parsed.data)
-    event.sender.setIgnoreMenuShortcuts(!!parsed.data.recording)
-    const changedLocale =
+    event.sender.setIgnoreMenuShortcuts(parsed.data.recording)
+    const rebuild =
       state.locale !== parsed.data.locale ||
-      JSON.stringify(state.bindings) !== JSON.stringify(parsed.data.bindings)
+      JSON.stringify(state.shortcuts) !== JSON.stringify(parsed.data.shortcuts)
     state = parsed.data
-    if (changedLocale) return install()
+    if (rebuild) return install()
     const menu = Menu.getApplicationMenu()
     for (const [id, enabled] of Object.entries(state.enabled)) {
       const item = menu?.getMenuItemById(id)
@@ -270,7 +226,7 @@ export function connectMenu(trusted: TrustedRequest, dev: boolean) {
       event.sender[command]()
   })
   app.on('window-all-closed', () => {
-    state = { ...empty, locale: state.locale }
+    state = { ...empty, locale: state.locale, shortcuts: state.shortcuts }
     install()
   })
 }

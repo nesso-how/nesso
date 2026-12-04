@@ -4,7 +4,7 @@ import { historyShortcut, historyTarget } from './editing-policy.ts'
 
 test('history shortcuts preserve macOS and Windows/Linux undo and both redo combinations', () => {
   const key = (key: string, ctrlKey = false, metaKey = false, shiftKey = false) =>
-    historyShortcut({ key, ctrlKey, metaKey, shiftKey })
+    historyShortcut({ key, code: '', altKey: false, ctrlKey, metaKey, shiftKey })
   assert.equal(key('z', false, true), 'undo')
   assert.equal(key('Z', false, true, true), 'redo')
   assert.equal(key('z', true), 'undo')

@@ -40,7 +40,6 @@ function RelationInput({
   onCreate,
   readonly,
   autoFocus,
-  inputRef,
 }: {
   typeId: string
   label: string
@@ -51,7 +50,6 @@ function RelationInput({
   onCreate: (label: string) => void
   readonly: boolean
   autoFocus?: boolean
-  inputRef?: RefObject<HTMLInputElement | null>
 }) {
   const t = useTranslation()
   const hintId = useId()
@@ -131,7 +129,6 @@ function RelationInput({
         <div className="relative">
           <Autocomplete.Input
             id="relation-label"
-            ref={inputRef}
             autoFocus={autoFocus}
             readOnly={readonly}
             maxLength={maxRelationLabelLength}
@@ -180,14 +177,12 @@ export function Inspector({
   readonly = false,
   relationTypeOnly = false,
   focusRelation = false,
-  relationInputRef,
   renderer,
 }: {
   store?: HostStore
   readonly?: boolean
   relationTypeOnly?: boolean
   focusRelation?: boolean
-  relationInputRef?: RefObject<HTMLInputElement | null>
   renderer?: RefObject<ConceptMapHandle | null>
 }) {
   const t = useTranslation(store)
@@ -385,7 +380,6 @@ export function Inspector({
             }
             readonly={readonly}
             autoFocus={focusRelation}
-            inputRef={relationInputRef}
           />
           <div className="space-y-3">
             <dl className="flex flex-col gap-1.5">

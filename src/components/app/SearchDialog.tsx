@@ -7,7 +7,7 @@ import {
   type RefObject,
 } from 'react'
 import { Button, Combobox, ComboboxItem, Dialog, DialogPopup, Kbd } from '@nesso-how/ui'
-import type { WorkspaceMap } from '@nesso-how/core'
+import { matchesShortcut, type WorkspaceMap } from '@nesso-how/core'
 import { CornerDownLeft, Plus, Search, Workflow, X } from 'lucide-react'
 import { useNessoStore } from '@/store'
 import { useTranslation } from '@/i18n'
@@ -312,9 +312,11 @@ export function SearchDialog({
                   }
                   if (
                     !event.nativeEvent.isComposing &&
-                    !event.altKey &&
-                    (event.metaKey || event.ctrlKey) &&
-                    event.key.toLowerCase() === 'k'
+                    matchesShortcut(
+                      event.nativeEvent,
+                      store.getState().preferences.shortcuts,
+                      'search',
+                    )
                   ) {
                     event.preventDefault()
                     event.currentTarget.select()

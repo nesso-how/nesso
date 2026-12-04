@@ -1,6 +1,6 @@
 # Canvas controls and map actions
 
-For a first look at Nesso, open **Settings → About → Introduction** and try the example. This page is for later, when you need a gesture or shortcut or want to know what an edit will change. **Cmd/Ctrl** means Command on macOS and Control on Windows or Linux.
+For a first look at Nesso, open **Settings → About → Introduction** and try the example. This page is for later, when you need a gesture or shortcut or want to know what an edit will change. **Cmd/Ctrl** means Command on macOS and Control on Windows or Linux. The shortcuts here are the defaults. To change one, open **Settings → Shortcuts**, click its keys and press the new combination, or press Escape to cancel. Combinations that another command or the notes editor already uses are refused. Each changed shortcut has its own reset button, and **Restore all defaults** resets them all. Copy, cut, paste, zoom, full screen, list indentation and line breaks in notes, and Cmd/Ctrl-click on links keep their keys.
 
 ## Explore the graph
 

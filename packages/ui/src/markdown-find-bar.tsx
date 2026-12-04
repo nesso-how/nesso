@@ -7,25 +7,22 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { EditorView } from '@codemirror/view'
+import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 import { IconButton } from './button'
 import { Input } from './input'
 import { markdownSearch, setMarkdownSearch, type MarkdownSearch } from './markdown-find'
+import { shortcutText } from './shortcut'
 
 export type MarkdownFindLabels = Record<'label' | 'previous' | 'next' | 'close', string>
 
-const isFindShortcut = (event: KeyboardEvent) =>
-  event.key.toLowerCase() === 'f' &&
-  (event.metaKey || event.ctrlKey) &&
-  !event.altKey &&
-  !event.shiftKey
+export const findScope = 'nesso-markdown-find'
 
 export function useMarkdownFind(
   editor: RefObject<EditorView | null>,
   labels: MarkdownFindLabels | undefined,
   buttonClassName: string,
-  mac: boolean,
+  shortcut: string,
 ) {
   const [search, setSearch] = useState<MarkdownSearch | null>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -68,7 +65,8 @@ export function useMarkdownFind(
   const onKeyDownCapture = (event: KeyboardEvent) => {
     if (!labels || event.nativeEvent.isComposing) return
     const escape = event.key === 'Escape' && searching
-    if (!escape && !isFindShortcut(event)) return
+    const view = editor.current
+    if (!escape && !(view && runScopeHandlers(view, event.nativeEvent, findScope))) return
     event.preventDefault()
     event.stopPropagation()
     if (escape) close()
@@ -91,10 +89,10 @@ export function useMarkdownFind(
     <IconButton
       type="button"
       aria-label={labels.label}
-      aria-keyshortcuts="Meta+F Control+F"
+      aria-keyshortcuts={shortcut}
       aria-expanded={searching}
       aria-controls={searching ? id : undefined}
-      title={`${labels.label} (${mac ? '⌘F' : 'Ctrl+F'})`}
+      title={`${labels.label} (${shortcutText(shortcut)})`}
       className={buttonClassName}
       onPointerDown={(event) => event.preventDefault()}
       onClick={open}

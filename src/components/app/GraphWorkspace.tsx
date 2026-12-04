@@ -32,7 +32,6 @@ export function GraphWorkspace({
   showZoomLevel,
   onDeleteMap,
   onConfirmDelete,
-  onInspectRelation,
   focusRef,
 }: {
   ref?: Ref<ConceptMapHandle>
@@ -46,7 +45,6 @@ export function GraphWorkspace({
   showZoomLevel?: boolean
   onDeleteMap?: () => void
   onConfirmDelete?: () => void
-  onInspectRelation?: () => void
   focusRef?: RefObject<HTMLDivElement | null>
 }) {
   const activeMapId = useSyncExternalStore(
@@ -127,7 +125,7 @@ export function GraphWorkspace({
   }
 
   return (
-    <div key={epoch} data-shortcut-canvas="" {...surfaceProps} className="h-full w-full">
+    <div key={epoch} {...surfaceProps} className="h-full w-full">
       {inGraph ? (
         <KnowledgeGraph
           ref={graph}
@@ -152,7 +150,6 @@ export function GraphWorkspace({
           showZoomLevel={showZoomLevel}
           focusRef={target}
           conceptLabelMaxLength={maxConceptLabelLength}
-          onInspectRelation={readOnly || suspended ? undefined : onInspectRelation}
           onPresentation={preview ? undefined : store.setConceptMapPresentation}
         />
       )}

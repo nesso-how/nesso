@@ -28,8 +28,15 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react'
-import { viewportKey, type Selection } from '@nesso-how/core'
+import {
+  matchesShortcut,
+  shortcutDefaults,
+  viewportKey,
+  type Selection,
+  type ShortcutAction,
+} from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
+import { shortcutText } from '@nesso-how/ui'
 import {
   Background,
   BackgroundVariant,
@@ -111,7 +118,6 @@ function ZoomLevel({
 
 export function Canvas({
   onPresentation,
-  onInspectRelation,
   ref,
   readOnly = false,
   preview = false,
@@ -521,7 +527,19 @@ export function Canvas({
       })),
     )
   }
-  const emphasizeModifier = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
+  const shortcuts = useNesso((state) => state.preferences.shortcuts)
+  const keyHint = (action: ShortcutAction) => {
+    const custom = shortcuts?.[action]
+    const { keys, aliases } = shortcutDefaults()[action]
+    const active = custom ? [custom] : [...keys, ...aliases]
+    return { text: shortcutText(active[0]), aria: active.join(' ') }
+  }
+  const fitHint = keyHint('mapFitView')
+  const groupHint = keyHint('mapGroupRelations')
+  const rearrangeHint = keyHint('mapRearrange')
+  const boldHint = keyHint('mapBold')
+  const italicHint = keyHint('mapItalic')
+  const strikethroughHint = keyHint('mapStrikethrough')
   const canUndo = useNesso((state) => state.history.canUndo)
   const canRedo = useNesso((state) => state.history.canRedo)
 
@@ -668,19 +686,6 @@ export function Canvas({
               else addSelectedEdges(branches.map(({ id }) => id))
             }
           : undefined,
-      onEdgeDoubleClick:
-        interactive && onInspectRelation
-          ? (event: ReactMouseEvent, edge: RelationEdge) => {
-              if (
-                !(event.target instanceof Element) ||
-                !event.target.closest('.react-flow__edge-interaction, .react-flow__edge-path')
-              )
-                return
-              event.stopPropagation()
-              selection((edge.data?.relations ?? [edge.id]).map((id) => ({ kind: 'relation', id })))
-              onInspectRelation()
-            }
-          : undefined,
       onReconnect: interactive
         ? (_edge: RelationEdge, connection: { source: string; target: string }) => {
             const reconnect = reconnecting.current
@@ -708,7 +713,6 @@ export function Canvas({
     }),
     [
       handleContextMenu,
-      onInspectRelation,
       interactive,
       write,
       store,
@@ -920,40 +924,19 @@ export function Canvas({
           event.stopPropagation()
           return
         }
-        if (
-          !readOnly &&
-          !hasOverlay &&
-          !event.altKey &&
-          !event.ctrlKey &&
-          !event.metaKey &&
-          !event.shiftKey &&
-          event.key.toLowerCase() === 'g'
-        ) {
+        const shortcuts = store.getState().preferences.shortcuts
+        const is = (action: ShortcutAction) => matchesShortcut(event.nativeEvent, shortcuts, action)
+        if (!readOnly && !hasOverlay && is('mapGroupRelations')) {
           event.preventDefault()
           write([{ kind: 'preferences.relationGroups', value: !grouping }])
           return
         }
-        if (
-          canRearrange &&
-          !hasOverlay &&
-          !event.altKey &&
-          !event.ctrlKey &&
-          !event.metaKey &&
-          !event.shiftKey &&
-          event.key.toLowerCase() === 'l'
-        ) {
+        if (canRearrange && !hasOverlay && is('mapRearrange')) {
           event.preventDefault()
           if (!event.repeat) rearrange()
           return
         }
-        if (
-          !hasOverlay &&
-          !event.altKey &&
-          !event.ctrlKey &&
-          !event.metaKey &&
-          !event.shiftKey &&
-          event.key.toLowerCase() === 'f'
-        ) {
+        if (!hasOverlay && is('mapFitView')) {
           event.preventDefault()
           void fitView(animatedFraming)
           return
@@ -970,26 +953,23 @@ export function Canvas({
           }
         }
         if (readOnly) return
-        if ((event.metaKey || event.ctrlKey) && !event.altKey && !hasOverlay) {
-          const key = event.key.toLowerCase()
-          if (
-            (!event.shiftKey && (key === 'b' || key === 'i')) ||
-            (event.shiftKey && key === 'x')
-          ) {
-            if (!interactive || !canEmphasize || event.repeat) return
-            event.preventDefault()
-            if (key === 'b') toggleBold()
-            else if (key === 'i') toggleItalic()
-            else toggleStrikethrough()
-            return
-          }
+        const emphasis = hasOverlay
+          ? undefined
+          : is('mapBold')
+            ? toggleBold
+            : is('mapItalic')
+              ? toggleItalic
+              : is('mapStrikethrough')
+                ? toggleStrikethrough
+                : undefined
+        if (emphasis) {
+          if (!interactive || !canEmphasize || event.repeat) return
+          event.preventDefault()
+          emphasis()
+          return
         }
         if (
-          !event.altKey &&
-          !event.ctrlKey &&
-          !event.metaKey &&
-          !event.shiftKey &&
-          event.key === 'Enter' &&
+          is('mapRename') &&
           interactive &&
           !(event.target instanceof Element && event.target.closest('button'))
         ) {
@@ -1124,9 +1104,9 @@ export function Canvas({
               onClick={() => {
                 void fitView(animatedFraming)
               }}
-              title={`${t('fitView')} (F)`}
+              title={`${t('fitView')} (${fitHint.text})`}
               aria-label={t('fitView')}
-              aria-keyshortcuts="f"
+              aria-keyshortcuts={fitHint.aria}
             >
               <Maximize aria-hidden="true" />
             </ControlButton>
@@ -1143,9 +1123,9 @@ export function Canvas({
                 </ControlButton>
                 <ControlButton
                   onClick={() => write([{ kind: 'preferences.relationGroups', value: !grouping }])}
-                  title={`${t(grouping ? 'ungroupRelations' : 'groupRelations')} (G)`}
+                  title={`${t(grouping ? 'ungroupRelations' : 'groupRelations')} (${groupHint.text})`}
                   aria-label={t(grouping ? 'ungroupRelations' : 'groupRelations')}
-                  aria-keyshortcuts="g"
+                  aria-keyshortcuts={groupHint.aria}
                   aria-pressed={grouping}
                 >
                   <Group aria-hidden="true" />
@@ -1153,9 +1133,9 @@ export function Canvas({
                 <ControlButton
                   onClick={rearrange}
                   disabled={!canRearrange}
-                  title={`${rearrangeLabel} (L)`}
+                  title={`${rearrangeLabel} (${rearrangeHint.text})`}
                   aria-label={rearrangeLabel}
-                  aria-keyshortcuts="l"
+                  aria-keyshortcuts={rearrangeHint.aria}
                 >
                   <Network aria-hidden="true" />
                 </ControlButton>
@@ -1235,9 +1215,9 @@ export function Canvas({
               <ControlButton
                 onClick={toggleBold}
                 disabled={!canEmphasize}
-                title={`${t('bold')} (${emphasizeModifier === '⌘' ? '⌘B' : 'Ctrl+B'})`}
+                title={`${t('bold')} (${boldHint.text})`}
                 aria-label={t('bold')}
-                aria-keyshortcuts="Control+b Meta+b"
+                aria-keyshortcuts={boldHint.aria}
                 aria-pressed={allBold}
               >
                 <Bold aria-hidden="true" />
@@ -1245,9 +1225,9 @@ export function Canvas({
               <ControlButton
                 onClick={toggleItalic}
                 disabled={!canEmphasize}
-                title={`${t('italic')} (${emphasizeModifier === '⌘' ? '⌘I' : 'Ctrl+I'})`}
+                title={`${t('italic')} (${italicHint.text})`}
                 aria-label={t('italic')}
-                aria-keyshortcuts="Control+i Meta+i"
+                aria-keyshortcuts={italicHint.aria}
                 aria-pressed={allItalic}
               >
                 <Italic aria-hidden="true" />
@@ -1255,9 +1235,9 @@ export function Canvas({
               <ControlButton
                 onClick={toggleStrikethrough}
                 disabled={!canEmphasize}
-                title={`${t('strikethrough')} (${emphasizeModifier === '⌘' ? '⌘⇧X' : 'Ctrl+Shift+X'})`}
+                title={`${t('strikethrough')} (${strikethroughHint.text})`}
                 aria-label={t('strikethrough')}
-                aria-keyshortcuts="Control+Shift+x Meta+Shift+x"
+                aria-keyshortcuts={strikethroughHint.aria}
                 aria-pressed={allStrikethrough}
               >
                 <Strikethrough aria-hidden="true" />

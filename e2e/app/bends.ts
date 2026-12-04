@@ -130,15 +130,4 @@ export async function verifyBends(context: CheckContext) {
   await ready(`!document.querySelector('${handle}')`)
   await click('#canvas [aria-label="Unlock interactions"]')
   await ready(`!!document.querySelector('${handle}')`)
-  const inspector = '#inspector-panel'
-  await evaluate(`if (!document.querySelector('${inspector}').inert) {
-    document.querySelector('button[aria-controls="inspector-panel"]').click()
-  }`)
-  await ready(`document.querySelector('${inspector}').inert`)
-  await evaluate(
-    `document.querySelector(${JSON.stringify(`${edge} .react-flow__edge-interaction`)}).dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`,
-  )
-  await ready(
-    `!document.querySelector('${inspector}').inert && document.activeElement?.matches('${inspector} #relation-label:not([readonly])')`,
-  )
 }

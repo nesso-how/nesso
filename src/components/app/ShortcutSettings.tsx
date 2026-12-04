@@ -1,118 +1,173 @@
-import { useContext, useState, type KeyboardEvent, type Ref } from 'react'
+import { useId, useRef, useState, type Ref } from 'react'
+import { eventShortcut, type ShortcutAction, type Shortcuts } from '@nesso-how/core'
+import { conceptMapShortcuts } from '@nesso-how/concept-map'
 import { defaultLocale } from '@nesso-how/i18n'
-import { Button, Kbd } from '@nesso-how/ui'
-import { ShortcutContext, conflicts } from '@/shortcut-bindings'
-import { eventChord, normalize } from '../../../shared/shortcut-keys.ts'
-import { shortcutGroups } from '@/shortcut-catalog'
-import { useNessoStore } from '@/store'
+import { Button, IconButton, Kbd, isMacPlatform, shortcutKeys } from '@nesso-how/ui'
+import { RotateCcw } from 'lucide-react'
+import { host, useNessoStore } from '@/store'
 import { useTranslation } from '@/i18n'
+import {
+  activeKeys,
+  editorConflict,
+  shortcutConflict,
+  shortcutGroups,
+  type ShortcutGroup,
+  type ShortcutRow,
+} from '@/shortcuts'
 
-const keyNames: Record<string, string> = { '⌘': 'Command', '⇧': 'Shift' }
-const keycapClass = 'flex flex-wrap items-center justify-end gap-x-2 gap-y-1'
-const rowClass = 'flex min-h-8 items-center justify-between gap-4 py-1 text-xs'
+const keyNames: Record<string, string> = {
+  '⌘': 'Command',
+  '⇧': 'Shift',
+  '⌥': 'Option',
+  '⌃': 'Control',
+  '↑': 'Up',
+  '↓': 'Down',
+  '←': 'Left',
+  '→': 'Right',
+}
+
+const reservedShortcuts = (mac: boolean) =>
+  !window.nessoMenu
+    ? []
+    : mac
+      ? ['Meta+Q', 'Meta+W', 'Meta+H', 'Alt+Meta+H', 'Meta+M']
+      : ['Control+Q', 'Control+W', 'Control+M']
+
+const setShortcut = (action: ShortcutAction, value: string | null) =>
+  host.store.applyOperations([{ kind: 'preferences.shortcut', action, value }])
+
+function Keycaps({ keys, id }: { keys: readonly string[]; id?: string }) {
+  const t = useTranslation()
+  return (
+    <span id={id} className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+      {keys.map((shortcut, index) => (
+        <span key={shortcut} className="inline-flex items-center gap-1">
+          {index > 0 && (
+            <span className="mr-1 text-[10px] text-muted-foreground">{t('shortcutOr')}</span>
+          )}
+          {shortcutKeys(shortcut).map((key) => (
+            <Kbd key={key} aria-label={keyNames[key]}>
+              {key}
+            </Kbd>
+          ))}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function ShortcutRecorder({
+  row,
+  group,
+  groups,
+  shortcuts,
+  labelId,
+}: {
+  row: ShortcutRow & { action: ShortcutAction }
+  group: string
+  groups: readonly ShortcutGroup[]
+  shortcuts: Shortcuts | undefined
+  labelId: string
+}) {
+  const { action, label, keys, aliases = [], modifier } = row
+  const restoreConflict = () =>
+    [...keys, ...aliases]
+      .map((key) => shortcutConflict(groups, shortcuts, group, action, key))
+      .find(Boolean)
+  const t = useTranslation()
+  const id = useId()
+  const button = useRef<HTMLButtonElement>(null)
+  const [recording, setRecording] = useState(false)
+  const [error, setError] = useState('')
+  const custom = shortcuts?.[action]
+  const stop = () => {
+    setRecording(false)
+    setError('')
+  }
+
+  return (
+    <dd className="flex max-w-[60%] flex-wrap items-center justify-end gap-x-1 gap-y-1">
+      <button
+        ref={button}
+        type="button"
+        className="flex min-h-6 cursor-pointer items-center rounded-sm px-0.5 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-muted aria-pressed:px-2 aria-pressed:text-foreground"
+        title={recording ? undefined : t('shortcutChange')}
+        aria-labelledby={`${labelId} ${id}-keys`}
+        aria-describedby={error ? `${id}-error` : undefined}
+        aria-pressed={recording}
+        data-shortcut-recorder=""
+        onClick={() => {
+          setRecording(!recording)
+          setError('')
+        }}
+        onBlur={stop}
+        onKeyDown={(event) => {
+          if (!recording || event.nativeEvent.isComposing) return
+          const shortcut = eventShortcut(event.nativeEvent)
+          if (shortcut === 'Tab' || shortcut === 'Shift+Tab') return
+          event.preventDefault()
+          event.stopPropagation()
+          if (shortcut === 'Escape') return stop()
+          if (!shortcut || event.repeat) return
+          const conflict = shortcutConflict(groups, shortcuts, group, action, shortcut)
+          if (conflict) return setError(t('shortcutInUse', { name: conflict.label }))
+          const mac = isMacPlatform()
+          if (editorConflict(group, row, shortcut, mac)) return setError(t('shortcutInEditor'))
+          if (reservedShortcuts(mac).includes(shortcut)) return setError(t('shortcutReserved'))
+          const typingModifiers = mac ? ['Control', 'Meta'] : ['Control', 'Alt', 'Meta']
+          if (
+            modifier &&
+            !shortcut
+              .split('+')
+              .slice(0, -1)
+              .some((key) => typingModifiers.includes(key))
+          )
+            return setError(t(mac ? 'shortcutNeedsCommand' : 'shortcutNeedsModifier'))
+          const restore = keys.length === 1 && keys[0] === shortcut && !restoreConflict()
+          setShortcut(action, restore ? null : shortcut)
+          stop()
+        }}
+      >
+        {recording ? (
+          <span id={`${id}-keys`} className="text-xs">
+            {t('pressShortcut')}
+          </span>
+        ) : (
+          <Keycaps id={`${id}-keys`} keys={activeKeys({ action, label, keys }, shortcuts)} />
+        )}
+      </button>
+      {custom && !recording && (
+        <IconButton
+          size="icon-sm"
+          aria-label={t('shortcutReset', { name: label })}
+          title={t('shortcutReset', { name: label })}
+          onClick={() => {
+            const conflict = restoreConflict()
+            if (conflict) return setError(t('shortcutInUse', { name: conflict.label }))
+            setShortcut(action, null)
+            setError('')
+            button.current?.focus()
+          }}
+        >
+          <RotateCcw />
+        </IconButton>
+      )}
+      {error && (
+        <span id={`${id}-error`} role="alert" className="basis-full text-right text-destructive">
+          {error}
+        </span>
+      )}
+    </dd>
+  )
+}
 
 export function ShortcutSettings({ titleRef }: { titleRef: Ref<HTMLHeadingElement> }) {
-  const { bindings, change, reset } = useContext(ShortcutContext)
-  const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale)
   const t = useTranslation()
-  const groups = shortcutGroups(locale)
-  const [recording, setRecording] = useState('')
-  const [error, setError] = useState<{ action: string; message: string }>()
-  function findConflict(groupId: string, action: string, chords: string[]) {
-    for (const group of groups) {
-      if (!conflicts(groupId, group.id)) continue
-      const used = group.rows.find((row) => {
-        if (row.action === action) return false
-        const active = bindings[row.action] ? [bindings[row.action]] : row.keys.map(normalize)
-        return active.some((chord) => chords.includes(chord))
-      })
-      if (used) return used.label
-    }
-  }
-
-  function keycaps(keys: readonly (readonly string[])[]) {
-    return keys.map((combination, index) => (
-      <span key={combination.join('+')} className="inline-flex items-center gap-1">
-        {index > 0 && (
-          <span className="mr-1 text-[10px] text-muted-foreground">{t('shortcutOr')}</span>
-        )}
-        {combination.map((key) => (
-          <Kbd key={key} aria-label={keyNames[key]}>
-            {key}
-          </Kbd>
-        ))}
-      </span>
-    ))
-  }
-
-  function record(
-    event: KeyboardEvent<HTMLButtonElement>,
-    group: string,
-    action: string,
-    keys: readonly (readonly string[])[],
-  ) {
-    if (recording !== action) return
-    const chord = eventChord(event.nativeEvent)
-    if (!chord || event.repeat) return
-    const used = findConflict(group, action, [chord])
-    event.stopPropagation()
-    if (used && event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey) return
-    event.preventDefault()
-    if (used && chord !== 'Esc') {
-      setError({ action, message: t('shortcutInUse', { name: used }) })
-      return
-    }
-    if (!used) {
-      change(action, keys.length === 1 && normalize(keys[0]) === chord ? '' : chord)
-    }
-    setRecording('')
-    setError(undefined)
-  }
-
-  function renderRow(
-    group: string,
-    { action, label, keys }: (typeof groups)[number]['rows'][number],
-  ) {
-    const binding = bindings[action]
-    const displayedKeys = binding ? [binding.split(' + ')] : keys
-    return (
-      <div key={action} className={rowClass}>
-        <dt>{label}</dt>
-        <dd className={`max-w-[60%] ${keycapClass}`}>
-          {action === 'shortcutNotesOpenLink' ? (
-            keycaps([[keys[0][0], t('shortcutClick')]])
-          ) : (
-            <button
-              type="button"
-              className={`cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-ring ${keycapClass}`}
-              aria-label={label}
-              aria-pressed={recording === action}
-              aria-describedby={`shortcut-value-${action}`}
-              data-shortcut-recorder=""
-              onClick={() => {
-                setRecording(recording === action ? '' : action)
-                setError(undefined)
-              }}
-              onBlur={() => {
-                setRecording('')
-                setError(undefined)
-              }}
-              onKeyDown={(event) => record(event, group, action, keys)}
-            >
-              <span id={`shortcut-value-${action}`} className={keycapClass}>
-                {recording === action ? t('pressShortcut') : keycaps(displayedKeys)}
-              </span>
-            </button>
-          )}
-          {error?.action === action && (
-            <span role="status" className="basis-full text-right text-destructive">
-              {error.message}
-            </span>
-          )}
-        </dd>
-      </div>
-    )
-  }
+  const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale)
+  const shortcuts = useNessoStore((state) => state.preferences.shortcuts)
+  const groups = [...shortcutGroups(t), { id: 'concept-map', ...conceptMapShortcuts(locale) }]
+  const id = useId()
+  const customized = Object.keys(shortcuts ?? {}) as ShortcutAction[]
 
   return (
     <>
@@ -120,49 +175,57 @@ export function ShortcutSettings({ titleRef }: { titleRef: Ref<HTMLHeadingElemen
         {t('shortcuts')}
       </h2>
       <p className="settings-page-description">{t('shortcutsDescription')}</p>
-      {groups.map(({ id, title, rows }, index) => (
+      {groups.map(({ id: group, title, rows }, index) => (
         <section
-          key={id}
+          key={group}
           className={`settings-section${index === 0 ? ' settings-section-first' : ''}`}
-          aria-labelledby={`settings-${id}`}
+          aria-labelledby={`settings-${group}`}
         >
-          <h3 id={`settings-${id}`} className="settings-section-title">
+          <h3 id={`settings-${group}`} className="settings-section-title">
             {title}
           </h3>
-          <div className="mt-2">
-            {rows.map((row) => {
-              if (id !== 'general' || !/^tab[1-9]$/.test(row.action)) {
-                return <dl key={row.action}>{renderRow(id, row)}</dl>
-              }
-              if (row.action !== 'tab1') return null
-              const tabs = rows.filter(({ action }) => /^tab[1-9]$/.test(action))
+          <dl className="mt-2">
+            {rows.map((row, rowIndex) => {
+              const labelId = `${id}-${group}-${rowIndex}`
               return (
-                <details key="tabs">
-                  <summary
-                    className={`cursor-pointer list-none rounded focus-visible:outline-2 focus-visible:outline-ring ${rowClass}`}
-                  >
-                    <span>{t('shortcutCanvasTab')}</span>
-                    <span className={keycapClass}>{keycaps([[row.keys[0][0], '1–9']])}</span>
-                  </summary>
-                  <dl className="pl-4">{tabs.map((tab) => renderRow(id, tab))}</dl>
-                </details>
+                <div
+                  key={row.label}
+                  className="flex min-h-8 items-center justify-between gap-4 py-1 text-xs"
+                >
+                  <dt id={labelId}>{row.label}</dt>
+                  {row.action ? (
+                    <ShortcutRecorder
+                      row={{ ...row, action: row.action }}
+                      group={group}
+                      groups={groups}
+                      shortcuts={shortcuts}
+                      labelId={labelId}
+                    />
+                  ) : (
+                    <dd className="max-w-[60%]">
+                      <Keycaps keys={row.keys} />
+                    </dd>
+                  )}
+                </div>
               )
             })}
-          </div>
+          </dl>
         </section>
       ))}
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={!Object.keys(bindings).length}
-        onClick={() => {
-          reset()
-          setRecording('')
-          setError(undefined)
-        }}
-      >
-        {t('restoreShortcuts')}
-      </Button>
+      <div className="settings-section">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!customized.length}
+          onClick={() =>
+            host.store.applyOperations(
+              customized.map((action) => ({ kind: 'preferences.shortcut', action, value: null })),
+            )
+          }
+        >
+          {t('restoreShortcuts')}
+        </Button>
+      </div>
     </>
   )
 }

@@ -68,6 +68,10 @@ export const scenarios: Record<string, Scenario> = {
     platforms: desktop,
     load: () => import('./app/startup.ts').then(({ verifyStartup }) => verifyStartup),
   },
+  shortcuts: {
+    platforms: desktop,
+    load: () => import('./app/shortcuts.ts').then(({ verifyShortcuts }) => verifyShortcuts),
+  },
   'whats-new': {
     platforms: desktop,
     load: () => import('./app/whats-new.ts').then(({ verifyWhatsNew }) => verifyWhatsNew),

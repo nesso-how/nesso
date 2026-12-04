@@ -9,6 +9,7 @@ import type {
   ConceptMapMember,
 } from '@nesso-how/schema'
 import type { Locale } from '@nesso-how/i18n'
+import type { Shortcuts } from './shortcuts.ts'
 
 export type DeepReadonly<T> = T extends readonly (infer U)[]
   ? readonly DeepReadonly<U>[]
@@ -155,6 +156,7 @@ export type Preferences = {
   readonly appearance?: 'system' | 'light' | 'dark'
   readonly relationGroups?: boolean
   readonly collapsedSections?: readonly SectionId[]
+  readonly shortcuts?: Shortcuts
 }
 
 export type NessoState = {

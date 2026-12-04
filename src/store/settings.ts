@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import type { PanelSizes, Preferences, WorkspaceState } from '@nesso-how/core'
+import {
+  isShortcut,
+  shortcutActions,
+  type PanelSizes,
+  type Preferences,
+  type WorkspaceState,
+} from '@nesso-how/core'
 import { isLocale } from '@nesso-how/i18n'
 import { aiConversation, aiTextLimits } from '@nesso-how/ai'
 import { NessoError, validationIssues } from '@nesso-how/errors'
@@ -133,6 +139,9 @@ export const preferencesSchema = z.strictObject({
   collapsedSections: z
     .array(z.enum(sectionIds))
     .refine((ids) => new Set(ids).size === ids.length, 'Duplicate section id')
+    .optional(),
+  shortcuts: z
+    .partialRecord(z.enum(shortcutActions), z.string().refine(isShortcut, 'Invalid shortcut'))
     .optional(),
 }) satisfies z.ZodType<Preferences>
 

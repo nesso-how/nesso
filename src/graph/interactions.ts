@@ -7,6 +7,7 @@ import {
   type ComponentProps,
   type RefObject,
 } from 'react'
+import { matchesShortcut, type ShortcutAction } from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
 import type { Position } from '@nesso-how/schema'
 import type { HostStore } from '../store/types.ts'
@@ -69,15 +70,8 @@ export function useGraphInteractions(
   useEffect(() => {
     if (readOnly) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.altKey ||
-        event.shiftKey ||
-        !(event.metaKey || event.ctrlKey)
-      )
-        return
-      if (event.key.toLowerCase() !== 'a') return
+      if (event.defaultPrevented || event.isComposing) return
+      if (!matchesShortcut(event, store.getState().preferences.shortcuts, 'selectAll')) return
       if (document.querySelector('[data-data-transfer][data-open]')) return
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
       if (isEditableTarget(event.target)) return
@@ -190,34 +184,26 @@ export function useGraphInteractions(
         if (
           event.defaultPrevented ||
           event.nativeEvent.isComposing ||
-          event.altKey ||
-          event.shiftKey ||
           isEditableTarget(event.target)
         )
           return
         if (document.querySelector('[data-data-transfer][data-open]')) return
-        if (event.metaKey || event.ctrlKey) {
-          if (!event.nativeEvent.isTrusted && ['c', 'x', 'v'].includes(event.key)) {
-            event.preventDefault()
-            if (event.key === 'v') void commands.paste()
-            else void commands.copy(event.key === 'x')
+        const { shortcuts } = store.getState().preferences
+        const is = (action: ShortcutAction) => matchesShortcut(event.nativeEvent, shortcuts, action)
+        if (!readOnly && is('addConcept')) {
+          event.preventDefault()
+          if (event.repeat) return
+          try {
+            store.addConcept()
+          } catch {
+            notify('commandFailed')
             return
           }
-          if (!readOnly && event.key === 'Enter') {
-            event.preventDefault()
-            if (event.repeat) return
-            try {
-              store.addConcept()
-            } catch {
-              notify('commandFailed')
-              return
-            }
-            focus()
-          }
-        } else if (event.key === 'Escape' && (!readOnly || preview)) {
+          focus()
+        } else if ((!readOnly || preview) && is('clearSelection')) {
           event.preventDefault()
           store.setSelection([])
-        } else if (!readOnly && (event.key === 'Delete' || event.key === 'Backspace')) {
+        } else if (!readOnly && is('delete')) {
           event.preventDefault()
           commands.deleteSelection()
         }

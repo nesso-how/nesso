@@ -1,6 +1,4 @@
-import { useContext } from 'react'
-import { ShortcutContext, shortcutLabel } from '@/shortcut-bindings'
-import type { WorkspaceMap } from '@nesso-how/core'
+import { shortcutDefaults, type WorkspaceMap } from '@nesso-how/core'
 import {
   Button,
   IconButton,
@@ -16,6 +14,7 @@ import {
   MenuSubmenuTrigger,
   RevealActions,
   SectionHeading,
+  shortcutText,
   TextPromptDialog,
 } from '@nesso-how/ui'
 import {
@@ -66,11 +65,12 @@ export function AppSidebar({
   onOpenSearch?: () => void
   status?: ReactNode
 }) {
-  const { bindings } = useContext(ShortcutContext)
   const t = useTranslation(store)
   const workspace = useNessoStore((state) => state.workspace, store)
   const conceptCount = useNessoStore(graphConceptCount, store)
   const collapsed = useNessoStore((state) => state.preferences.collapsedSections, store)
+  const searchShortcut = useNessoStore((state) => state.preferences.shortcuts?.search, store)
+  const search = shortcutDefaults().search
   const pinnedOpen = !collapsed?.includes('sidebar.pinned-maps')
   const mapsOpen = !collapsed?.includes('sidebar.maps')
   const [deleting, setDeleting] = useState<WorkspaceMap | null>(null)
@@ -307,12 +307,12 @@ export function AppSidebar({
             variant="ghost"
             className="w-full justify-start"
             onClick={onOpenSearch}
-            aria-keyshortcuts="Meta+K Control+K"
+            aria-keyshortcuts={searchShortcut ?? [...search.keys, ...search.aliases].join(' ')}
           >
             <Search />
             {t('search')}
             <Kbd className="ml-auto h-5 min-w-0 px-1 text-[10px]">
-              {shortcutLabel('search', bindings.search)}
+              {shortcutText(searchShortcut ?? search.keys[0])}
             </Kbd>
           </Button>
         )}

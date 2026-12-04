@@ -8,7 +8,7 @@ import type {
   MapGraphSnapshot,
   WorkspaceState,
 } from '@nesso-how/core'
-import { viewportKey } from '@nesso-how/core'
+import { shortcutActions, viewportKey } from '@nesso-how/core'
 import {
   newIri,
   relationKey,
@@ -409,6 +409,7 @@ export const samePreferences = (left: Preferences, right: Preferences): boolean 
   (left.inspectorTab ?? 'details') === (right.inspectorTab ?? 'details') &&
   (left.appearance ?? 'system') === (right.appearance ?? 'system') &&
   (left.relationGroups ?? true) === (right.relationGroups ?? true) &&
+  shortcutActions.every((action) => left.shortcuts?.[action] === right.shortcuts?.[action]) &&
   sameItems(left.collapsedSections ?? [], right.collapsedSections ?? [], (a, b) => a === b)
 
 export const applyStateOperations = (
