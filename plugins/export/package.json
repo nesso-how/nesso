@@ -31,7 +31,7 @@
       "documentation": {
         "en": "Export saves the invoked map as JSON-LD, including its layout and styles, or as a high-resolution PNG with the current theme. The graph exports every concept as JSON-LD, without layout, or as a PNG of the graph canvas. PNG includes all concepts and internal relations, without canvas controls or selection.",
         "it": "Export salva la mappa invocata in JSON-LD, con disposizione e stili, o come PNG ad alta risoluzione con il tema corrente. Il grafo esporta tutti i concetti in JSON-LD, senza disposizione, o come PNG del canvas del grafo. Il PNG include tutti i concetti e le relazioni interne, senza controlli o selezione.",
-        "zh-CN": "将调用的导图保存为包含布局和样式的 JSON-LD，或使用当前主题的高分辨率 PNG。图谱会将所有概念导出为不含布局的 JSON-LD，或导出为图谱画布的 PNG。PNG 包含所有概念和内部关系，不含画布控件或选中状态。"
+        "zh-CN": "导出功能可将当前导图保存为包含布局和样式的 JSON-LD，或按当前主题导出为高分辨率 PNG。在图谱中，可将所有概念导出为不含布局的 JSON-LD，或将图谱画布导出为 PNG。PNG 包含所有概念和内部关系，不含画布控件或选中状态。"
       }
     },
     "label": {

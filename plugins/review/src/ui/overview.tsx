@@ -84,11 +84,7 @@ export function Overview({
               </>
             )}
           </p>
-          {!ready.size && next && (
-            <p>
-              {t.next} {t.inTime} {formatInterval(next, time, t)}.
-            </p>
-          )}
+          {!ready.size && next && <p>{t.next.replace('{time}', formatInterval(next, time, t))}</p>}
         </div>
       ) : (
         <p className="review-intro">
@@ -121,7 +117,7 @@ export function Overview({
                     ? t.new
                     : ready.has(concept.id)
                       ? t.now
-                      : `${t.inTime} ${formatInterval(record.card.dueAt, time, t)}`}
+                      : t.inTime.replace('{time}', formatInterval(record.card.dueAt, time, t))}
                 </span>
               </li>
             )
