@@ -29,6 +29,6 @@ Desktop updates use the `alpha`, `beta`, or stable (`latest`) channel, while npm
 
 ## Verify publication
 
-- Check the GitHub release for notes, installers, and update files, and confirm the new npm versions.
+- Check the GitHub release for notes, installers, and update files, and confirm the new npm versions. The registry can take a few minutes to list them after the workflow publishes, so check the publish job log before treating a missing version as a failure.
 - The website deploys separately and pins the app version at build time, so verify its download links after that deployment.
 - Before retrying, check where the run stopped. A failed push can leave a local commit and tag, and after a partial npm publish, a rerun fails on the versions already published. The GitHub release and desktop update files are published only after all packages succeed.
