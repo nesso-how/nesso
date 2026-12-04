@@ -183,7 +183,7 @@ test('migration backups preserve all original records and restore through the ma
   const candidate = await manual.choose(1, file)
   const restored = manual.take(1, candidate.id)
   assert.deepEqual(restored.records.preferences, {
-    version: 5,
+    version: 6,
     preferences: preferences.preferences,
   })
   await storage.write('plugin-storage', { version: 1, documentId: loaded.documentId, plugins: [] })

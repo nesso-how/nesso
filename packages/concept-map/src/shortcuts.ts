@@ -13,7 +13,6 @@ export function conceptMapShortcuts(locale: Locale) {
       ['mapStrikethrough', t('shortcutStrikethrough')],
       ['mapFitView', t('shortcutFitView')],
       ['mapGroupRelations', t('groupRelations')],
-      ['mapRearrange', t('shortcutRearrange')],
     ] as const
   ).map(([action, label]) => ({ action, label, ...defaults[action] }))
   return { title: t('shortcutsTitle'), rows }

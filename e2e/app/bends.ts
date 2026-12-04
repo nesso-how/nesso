@@ -8,10 +8,6 @@ export async function verifyBends(context: CheckContext) {
   const ready = (script: string) => waitFor(() => evaluate<boolean>(script), Boolean)
   const click = (selector: string) =>
     evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`)
-  const key = (keyCode: string) => {
-    context.window.webContents.sendInputEvent({ type: 'keyDown', keyCode })
-    context.window.webContents.sendInputEvent({ type: 'keyUp', keyCode })
-  }
   await evaluate(
     `[...document.querySelectorAll('button')].find(button=>button.textContent.trim().startsWith('Energy')).click()`,
   )
@@ -112,18 +108,6 @@ export async function verifyBends(context: CheckContext) {
     `document.querySelector('${handle}').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`,
   )
   await waitFor(path, (value) => value === automatic)
-  await click('#canvas [aria-label="Undo"]')
-  await waitFor(path, (value) => value === dragged)
-  const relation = JSON.parse(id) as [string, string, string]
-  await click(`#canvas .react-flow__node[data-id="${relation[0]}"]`)
-  await evaluate(`document.querySelector('#canvas .react-flow').parentElement.focus()`)
-  key('L')
-  await waitFor(path, (value) => value !== dragged)
-  await openRelationMenu()
-  await ready(`(${resetItem})?.getAttribute('aria-disabled')==='true'`)
-  await ready(`!!document.activeElement?.closest('[role="menu"]')`)
-  key('Escape')
-  await ready(`!(${resetItem})`)
   await click('#canvas [aria-label="Undo"]')
   await waitFor(path, (value) => value === dragged)
   await click('#canvas [aria-label="Lock interactions"]')

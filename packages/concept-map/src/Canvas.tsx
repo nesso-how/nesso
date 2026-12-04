@@ -18,7 +18,6 @@ import {
   LockOpen,
   Group,
   Maximize,
-  Network,
   ClipboardPaste,
   Plus,
   Redo2,
@@ -536,7 +535,6 @@ export function Canvas({
   }
   const fitHint = keyHint('mapFitView')
   const groupHint = keyHint('mapGroupRelations')
-  const rearrangeHint = keyHint('mapRearrange')
   const boldHint = keyHint('mapBold')
   const italicHint = keyHint('mapItalic')
   const strikethroughHint = keyHint('mapStrikethrough')
@@ -572,42 +570,11 @@ export function Canvas({
     })
   }
 
-  const canRearrange = interactive && (selectedConcepts.length > 0 || visibleCount > 1)
   const bentRelations = graph.relations.filter(
     (relation) =>
       relation.bend &&
       selected.some(({ kind, id }) => kind === 'relation' && id === relationKey(relation)),
   )
-  const rearrangeLabel = t(selectedConcepts.length > 0 ? 'rearrangeSelection' : 'rearrangeMap')
-  const rearrange = () => {
-    const { concepts, relations } = presentedGraph(store.getState())
-    const chosen = new Set(selectedConcepts.map(({ id }) => id))
-    const moving = ({ id }: { id: string }) => chosen.size === 0 || chosen.has(id)
-    const boxes = conceptBoxes(concepts, sizes)
-    const positions = arrange({
-      fixed: boxes.filter((box) => !moving(box)),
-      free: boxes.filter(moving),
-      links: relations,
-    })
-    write([
-      {
-        kind: 'concept.positions',
-        updates: [...positions].map(([id, position]) => ({ id, position })),
-      },
-      ...relations
-        .filter(
-          (relation) =>
-            relation.bend &&
-            (chosen.size === 0 || chosen.has(relation.source) || chosen.has(relation.target)),
-        )
-        .map((relation) => ({
-          kind: 'relation.bend' as const,
-          id: relationKey(relation),
-          value: 0,
-        })),
-    ])
-  }
-
   const handleDelete = () => {
     setContextMenu(null)
     commands.deleteSelection()
@@ -931,11 +898,6 @@ export function Canvas({
           write([{ kind: 'preferences.relationGroups', value: !grouping }])
           return
         }
-        if (canRearrange && !hasOverlay && is('mapRearrange')) {
-          event.preventDefault()
-          if (!event.repeat) rearrange()
-          return
-        }
         if (!hasOverlay && is('mapFitView')) {
           event.preventDefault()
           void fitView(animatedFraming)
@@ -1130,15 +1092,6 @@ export function Canvas({
                 >
                   <Group aria-hidden="true" />
                 </ControlButton>
-                <ControlButton
-                  onClick={rearrange}
-                  disabled={!canRearrange}
-                  title={`${rearrangeLabel} (${rearrangeHint.text})`}
-                  aria-label={rearrangeLabel}
-                  aria-keyshortcuts={rearrangeHint.aria}
-                >
-                  <Network aria-hidden="true" />
-                </ControlButton>
               </>
             )}
           </Controls>
@@ -1316,17 +1269,6 @@ export function Canvas({
                     else handleAdd()
                   },
                   disabled: !interactive,
-                },
-              ]
-            : []),
-          ...(!readOnly &&
-          (contextMenu?.target === 'concept' || contextMenu?.target === 'selection')
-            ? [
-                {
-                  label: t('rearrangeSelection'),
-                  icon: Network,
-                  onClick: rearrange,
-                  disabled: !interactive || selectedConcepts.length === 0,
                 },
               ]
             : []),
