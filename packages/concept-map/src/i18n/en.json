@@ -36,8 +36,5 @@
   "shortcutItalic": "Toggle italic",
   "shortcutStrikethrough": "Toggle strikethrough",
   "shortcutFitView": "Fit view",
-  "rearrangeSelection": "Rearrange selection",
-  "rearrangeMap": "Rearrange map",
-  "shortcutRearrange": "Rearrange selection or map",
   "reuseConcept": "Use an existing concept"
 }

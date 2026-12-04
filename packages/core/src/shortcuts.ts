@@ -34,7 +34,6 @@ export const shortcutActions = [
   'mapStrikethrough',
   'mapFitView',
   'mapGroupRelations',
-  'mapRearrange',
 ] as const
 
 export type ShortcutAction = (typeof shortcutActions)[number]
@@ -82,7 +81,6 @@ function platformDefaults(mac: boolean): Record<ShortcutAction, ShortcutDefault>
     mapStrikethrough: command('X', true),
     mapFitView: only('F'),
     mapGroupRelations: only('G'),
-    mapRearrange: only('L'),
   }
 }
 

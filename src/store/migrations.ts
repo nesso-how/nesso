@@ -81,13 +81,19 @@ const preferencesV2 = z.strictObject({
 const preferencesV3 = z.strictObject({ version: z.literal(3), preferences: legacyPreferences })
 const preferencesV4 = z.strictObject({ version: z.literal(4), preferences: legacyPreferences })
 const retiredSections = new Set(['inspector.nodes', 'inspector.connections', 'inspector.maps'])
-export const preferencesVersion = 5
 const preferencesV5 = z.strictObject({
+  version: z.literal(5),
+  preferences: preferencesSchema.extend({
+    shortcuts: z.record(z.string(), z.string()).optional(),
+  }),
+})
+export const preferencesVersion = 6
+const preferencesV6 = z.strictObject({
   version: z.literal(preferencesVersion),
   preferences: preferencesSchema,
 })
 
-export function migratePreferences(value: unknown): z.infer<typeof preferencesV5> {
+export function migratePreferences(value: unknown): z.infer<typeof preferencesV6> {
   const { version } = parseSettings(versionSchema, value)
   switch (version) {
     case 1:
@@ -127,8 +133,16 @@ export function migratePreferences(value: unknown): z.infer<typeof preferencesV5
               },
       })
     }
+    case 5: {
+      const { preferences } = parseSettings(preferencesV5, value)
+      const { mapRearrange: _mapRearrange, ...shortcuts } = preferences.shortcuts ?? {}
+      return migratePreferences({
+        version: 6,
+        preferences: preferences.shortcuts ? { ...preferences, shortcuts } : preferences,
+      })
+    }
     case preferencesVersion:
-      return parseSettings(preferencesV5, value)
+      return parseSettings(preferencesV6, value)
     default:
       return fail('version', 'Unsupported preferences version')
   }
