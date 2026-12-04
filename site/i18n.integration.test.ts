@@ -144,11 +144,12 @@ test('the site build emits complete localized pages with matching language links
   assert.doesNotMatch(String(privacy.source), /{{|%NESSO_VERSION%/)
 })
 
-test('the sitemap lists all localized pages and robots references it', () => {
+test('the sitemap lists all localized pages and the privacy page, and robots references it', () => {
   const sitemap = readFileSync(new URL('./public/sitemap.xml', import.meta.url), 'utf8')
   const robots = readFileSync(new URL('./public/robots.txt', import.meta.url), 'utf8')
   assert.match(robots, /Sitemap: https:\/\/nesso.how\/sitemap.xml/)
-  assert.equal([...sitemap.matchAll(/<loc>/g)].length, locales.length)
+  assert.equal([...sitemap.matchAll(/<loc>/g)].length, locales.length + 1)
+  assert.ok(sitemap.includes('<loc>https://nesso.how/privacy</loc>'))
   for (const locale of locales) {
     const url = `https://nesso.how${locale === 'en' ? '/' : `/${locale}/`}`
     assert.ok(sitemap.includes(`<loc>${url}</loc>`))

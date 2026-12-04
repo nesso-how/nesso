@@ -3,6 +3,7 @@
 ## Documentation
 
 - [README](https://raw.githubusercontent.com/nesso-how/nesso/main/README.md)
+- [Canvas controls and map actions](https://raw.githubusercontent.com/nesso-how/nesso/main/docs/guide.md)
 - [AI and MCP](https://raw.githubusercontent.com/nesso-how/nesso/main/packages/ai/README.md)
 - [Plugin guide](https://raw.githubusercontent.com/nesso-how/nesso/main/packages/plugin/README.md)
 - [Plugin example](https://raw.githubusercontent.com/nesso-how/nesso/main/packages/plugin/example/README.md)

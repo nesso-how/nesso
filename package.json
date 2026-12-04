@@ -30,6 +30,7 @@
     "site:dev": "tsc -b packages/i18n && vite --config site/vite.config.ts",
     "site:build": "tsc -b packages/i18n && vite build --config site/vite.config.ts",
     "site:preview": "tsc -b packages/i18n && vite preview --config site/vite.config.ts",
+    "site:screenshot": "pnpm build && node scripts/site-screenshot.ts",
     "desktop": "pnpm build && electron .",
     "desktop:dev": "pnpm build:packages && tsc -b tsconfig.electron.json && electron . --dev",
     "dist:mac": "pnpm build && electron-builder --mac dmg zip --universal --publish never",
