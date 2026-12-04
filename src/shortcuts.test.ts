@@ -28,9 +28,8 @@ test('shortcut conflicts depend on where both shortcuts work', () => {
 })
 
 test('notes editor commands are taken outside the map', () => {
-  const rows = shortcutGroups((key) => key, true).flatMap(({ rows }) => rows)
-  const search = rows.find(({ action }) => action === 'search')!
-  const addConcept = rows.find(({ action }) => action === 'addConcept')!
+  const search = { action: 'search', label: 'Search', keys: ['Meta+K'] } as const
+  const addConcept = { action: 'addConcept', label: 'Add', keys: ['Meta+Enter'] } as const
   assert.equal(editorConflict('general', search, 'Shift+Meta+K', true), true)
   assert.equal(editorConflict('general', search, 'Control+Shift+K', false), true)
   assert.equal(editorConflict('concept-map', search, 'Shift+Meta+K', true), false)
