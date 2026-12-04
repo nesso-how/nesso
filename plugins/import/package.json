@@ -30,7 +30,7 @@
       "documentation": {
         "en": "Import merges a JSON-LD file into the graph with fresh concept IDs, preserving labels, notes, relations, and relation types. Each map in the file becomes a new map with its layout and styles, named after the file when it has no name. A file without maps imports only concepts and relations, without creating maps or adding concepts to the active map.",
         "it": "Import unisce un file JSON-LD al grafo con nuovi ID di concetto, preservando etichette, note, relazioni e tipi. Ogni mappa del file diventa una nuova mappa con disposizione e stili, e prende il nome dal file se non ne ha uno. Un file senza mappe importa solo concetti e relazioni, senza creare mappe o aggiungere concetti alla mappa attiva.",
-        "zh-CN": "导入功能将 JSON-LD 文件合并到图谱中，创建新概念 ID 并保留标签、笔记、关系和类型。文件中的每个导图都会成为带有布局和样式的新导图，未命名时以文件名命名。没有导图的文件仅导入概念和关系，不创建导图，也不向当前导图添加概念。"
+        "zh-CN": "导入功能将 JSON-LD 文件合并到图谱中，创建新概念 ID 并保留标签、笔记、关系和类型。文件中的每张导图都会成为带有布局和样式的新导图，未命名时以文件名命名。没有导图的文件仅导入概念和关系，不创建导图，也不向当前导图添加概念。"
       }
     },
     "label": {

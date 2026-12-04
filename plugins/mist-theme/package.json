@@ -25,7 +25,7 @@
       "description": {
         "en": "A cool theme with misty blue surfaces, slate text, and steel blue accents, in light and dark.",
         "it": "Un tema freddo con superfici azzurrate, testo ardesia e accenti blu acciaio, chiaro e scuro.",
-        "zh-CN": "冷色主题，雾蓝界面、石板文字和钢蓝色点缀，提供浅色和深色。"
+        "zh-CN": "冷色调主题，搭配雾蓝色界面、石板灰文字和钢蓝色点缀，支持浅色和深色模式。"
       },
       "documentation": {
         "en": "Mist brings a cool, calm palette to Nesso, with Geist and IBM Plex Mono fonts. It does not change your graph or maps.",

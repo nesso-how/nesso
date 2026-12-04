@@ -36,7 +36,7 @@
       "documentation": {
         "en": "Review includes every concept in the invoked map. Explain each concept and recall its in-map connections from their relation types, then reveal notes and connections and rate your recall. FSRS-7 schedules the next review. Private progress follows each concept across maps without changing your graph.",
         "it": "Ripasso include tutti i concetti della mappa. Spiega ogni concetto e ricorda i suoi collegamenti nella mappa partendo dai tipi di relazione, poi mostra note e connessioni e valuta il ricordo. FSRS-7 programma il prossimo ripasso. I progressi privati seguono ogni concetto nelle diverse mappe senza modificare il grafo.",
-        "zh-CN": "复习包含所选导图的所有概念。解释每个概念，并根据关系类型回忆其在导图内的连接，然后显示笔记和连接并评价回忆程度。FSRS-7 安排下次复习。私人进度随概念跨导图共享，不改变图谱。"
+        "zh-CN": "复习涵盖导图中的所有概念。先用自己的话解释每个概念，并根据关系类型回忆它在导图中的连接，然后查看笔记和连接，为回忆效果评分。FSRS-7 会安排下次复习的时间。个人进度跟随概念在各导图间共享，不会修改图谱。"
       }
     }
   },
