@@ -9,6 +9,10 @@ import {
 import type { FileBridge } from '../../shared/files.ts'
 
 type PickerHost = {
+  readonly showOpenFilePicker?: (options: {
+    id: string
+    types: { accept: Record<string, string[]> }[]
+  }) => Promise<FileSystemFileHandle[]>
   readonly showSaveFilePicker?: (options: { readonly suggestedName: string }) => Promise<{
     readonly createWritable: () => Promise<
       Pick<FileSystemWritableFileStream, 'write' | 'close' | 'abort'>
@@ -31,6 +35,19 @@ export function createPluginFiles(bridge: FileBridge | undefined, signal: AbortS
         throw error instanceof PluginError ? error : unavailable()
       })
       .finally(() => signal.removeEventListener('abort', onAbort))
+  }
+  const readFile = async (file: File): Promise<FileOpenResult> => {
+    const tooLarge = () =>
+      new PluginError('invalid-input', [{ path: 'files', message: 'File limit exceeded' }])
+    if (file.size > fileTextLimit) throw tooLarge()
+    const bytes = await file.arrayBuffer()
+    if (signal.aborted) throw closed()
+    if (bytes.byteLength > fileTextLimit) throw tooLarge()
+    return {
+      name: file.name,
+      mediaType: file.type || 'application/octet-stream',
+      text: new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+    }
   }
   const browserOpen = (options: FileOpenOptions): Promise<FileOpenResult> =>
     new Promise((resolve, reject) => {
@@ -64,32 +81,48 @@ export function createPluginFiles(bridge: FileBridge | undefined, signal: AbortS
           resolve(null)
           return
         }
-        if (file.size > fileTextLimit) {
-          reject(
-            new PluginError('invalid-input', [{ path: 'files', message: 'File limit exceeded' }]),
-          )
-          return
-        }
-        void file
-          .arrayBuffer()
-          .then((bytes) => {
-            if (signal.aborted) throw closed()
-            if (bytes.byteLength > fileTextLimit)
-              throw new PluginError('invalid-input', [
-                { path: 'files', message: 'File limit exceeded' },
-              ])
-            return {
-              name: file.name,
-              mediaType: file.type || 'application/octet-stream',
-              text: new TextDecoder('utf-8', { fatal: true }).decode(bytes),
-            }
-          })
-          .then(resolve, reject)
+        void readFile(file).then(resolve, reject)
       }
       signal.addEventListener('abort', abort, { once: true })
       document.body.append(input)
       input.click()
     })
+  const openFromLastFolder = async (options: FileOpenOptions) => {
+    if (signal.aborted) throw closed()
+    const host = globalThis as PickerHost
+    if (
+      host.showOpenFilePicker &&
+      options.extensions.some((ext) => ext === 'json' || ext === 'jsonld')
+    ) {
+      try {
+        const [handle] = await host.showOpenFilePicker({
+          id: 'nesso-json-import',
+          types: [
+            {
+              accept: {
+                [options.mimeTypes[0] ?? 'application/octet-stream']: options.extensions.map(
+                  (ext) => `.${ext}`,
+                ),
+              },
+            },
+          ],
+        })
+        if (signal.aborted) throw closed()
+        return await readFile(await handle.getFile())
+      } catch (error) {
+        if (signal.aborted) throw closed()
+        if (error instanceof DOMException && error.name === 'AbortError') return null
+        if (
+          !(
+            error instanceof DOMException &&
+            (error.name === 'SecurityError' || error.name === 'NotAllowedError')
+          )
+        )
+          throw error
+      }
+    }
+    return browserOpen(options)
+  }
   const browserSave = async (options: FileSaveOptions): Promise<{ saved: boolean }> => {
     if (signal.aborted) return Promise.reject(closed())
     const content =
@@ -155,7 +188,7 @@ export function createPluginFiles(bridge: FileBridge | undefined, signal: AbortS
     open: (input: FileOpenOptions) => {
       const options = parseFileOptions('open', input)
       if (bridge) return direct((id) => bridge.open(id, options))
-      return browserOpen(options).catch((error: unknown) => {
+      return openFromLastFolder(options).catch((error: unknown) => {
         throw error instanceof PluginError ? error : unavailable()
       })
     },
