@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import { parseFileOptions } from '@nesso-how/plugin/runtime'
 import type { TrustedRequest } from '../ipc.ts'
@@ -9,6 +10,7 @@ function fail(message: string): never {
 }
 
 export function connectFiles(trusted: TrustedRequest) {
+  let lastJsonFolder: string | undefined
   const active = new Map<number, { id: string; cancelled: boolean }>()
   ipcMain.on('files:cancel', (event, id: unknown) => {
     if (!trusted(event)) return
@@ -32,16 +34,22 @@ export function connectFiles(trusted: TrustedRequest) {
       try {
         if (kind === 'open') {
           const options = parseFileOptions('open', input)
+          const json = options.extensions.some(
+            (extension) => extension === 'json' || extension === 'jsonld',
+          )
           const result = await dialog.showOpenDialog(window, {
+            defaultPath: json ? lastJsonFolder : undefined,
             properties: ['openFile'],
             filters: [{ name: 'Text files', extensions: options.extensions }],
           })
           if (!current() || result.canceled || !result.filePaths[0]) return null
-          return await readChosenFile(
+          const file = await readChosenFile(
             result.filePaths[0],
             options.mimeTypes[0] ?? 'application/octet-stream',
             current,
           )
+          if (json && current()) lastJsonFolder = dirname(result.filePaths[0])
+          return file
         }
         const options = parseFileOptions('save', input)
         const result = await dialog.showSaveDialog(window, { defaultPath: options.name })
