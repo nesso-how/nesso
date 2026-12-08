@@ -33,6 +33,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { openCanvasTab } from '@/plugins'
 import { Sidebar } from './SidebarLayout'
 import { NewMapButton } from './NewMapButton'
 import { DeleteMapDialog } from './DeleteMapDialog'
@@ -67,6 +68,7 @@ export function AppSidebar({
 }) {
   const t = useTranslation(store)
   const workspace = useNessoStore((state) => state.workspace, store)
+  const groupGraphId = useNessoStore((s) => s.groupGraphId, store)
   const conceptCount = useNessoStore(graphConceptCount, store)
   const collapsed = useNessoStore((state) => state.preferences.collapsedSections, store)
   const searchShortcut = useNessoStore((state) => state.preferences.shortcuts?.search, store)
@@ -333,7 +335,7 @@ export function AppSidebar({
           <ListRowButton
             className="flex items-center justify-between gap-2 self-stretch"
             onClick={() => navigate(null)}
-            aria-current={workspace.activeMapId === null ? 'page' : undefined}
+            aria-current={workspace.activeMapId === null && !groupGraphId ? 'page' : undefined}
             aria-label={`${t('completeGraph')} ${t('conceptCount', { count: conceptCount })}`}
           >
             <ListRowTitle>{t('completeGraph')}</ListRowTitle>
@@ -369,16 +371,34 @@ export function AppSidebar({
                 {...dropTarget(groupKey(group.id), item)}
               >
                 <div className="group grid grid-cols-[minmax(0,1fr)_auto] items-center">
-                  {heading(
-                    group.name,
-                    id,
-                    open,
-                    () =>
-                      store.applyOperations([
-                        { kind: 'map-group.setOpen', id: group.id, open: !open },
-                      ]),
-                    (event) => !readonly && start(event, item),
-                  )}
+                  <div className="flex items-center min-w-0">
+                    <SectionHeading
+                      open={open}
+                      aria-label={t('toggleGroup', { name: group.name })}
+                      title={group.name}
+                      aria-controls={id}
+                      className="w-auto px-1"
+                      onClick={() =>
+                        store.applyOperations([
+                          { kind: 'map-group.setOpen', id: group.id, open: !open },
+                        ])
+                      }
+                    />
+                    <button
+                      type="button"
+                      aria-label={group.name}
+                      className="truncate text-left text-sm flex-1"
+                      aria-current={groupGraphId === group.id ? 'page' : undefined}
+                      onPointerDown={(event) => !readonly && start(event, item)}
+                      onClick={() => {
+                        store.applyOperations([{ kind: 'group.open', id: group.id }])
+                        openCanvasTab(null)
+                        onNavigate?.()
+                      }}
+                    >
+                      {group.name}
+                    </button>
+                  </div>
                   {actions(
                     groupKey(group.id),
                     t('mapGroupActionsFor', { name: group.name }),

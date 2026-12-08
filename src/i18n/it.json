@@ -490,6 +490,8 @@
   "noMapsInGroup": "Nessuna mappa",
   "showInGraph": "Mostra {{name}} nel grafo",
   "hideFromGraph": "Nascondi {{name}} dal grafo",
+  "toggleGroup": "Espandi o comprimi {{name}}",
+  "mapOutlines": "Mostra i contorni delle mappe",
   "unmappedConcepts": "Senza mappa",
   "visibility": "Visibilità",
   "completeGraph": "Grafo",

@@ -87,7 +87,8 @@ export function useGraphInteractions(
     deleteSelection: () => {
       if (readOnly) return
       const state = store.getState()
-      if (selectionCoversGraph(state.selected, state.mapGraph)) onDeleteMap?.()
+      if (!state.groupGraphId && selectionCoversGraph(state.selected, state.mapGraph))
+        onDeleteMap?.()
       else if (canCutSelection(state)) remove()
     },
     copy: async (cut = false, event?: ClipboardEvent<HTMLDivElement>) => {

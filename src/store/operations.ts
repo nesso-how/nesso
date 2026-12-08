@@ -130,7 +130,7 @@ export const hiddenConceptIds = (
 }
 
 export const graphConceptCount = (state: HostState): number =>
-  state.workspace.activeMapId === null
+  state.workspace.activeMapId === null && !state.groupGraphId
     ? state.mapGraph.concepts.length
     : state.graph.concepts.length - hiddenConceptIds(state.graph, state.workspace.maps, state).size
 
@@ -249,9 +249,31 @@ export const materialize = (
   previous?: HostState,
   hidden: MapVisibility = previous ?? allVisible,
   changes?: GraphChanges,
+  groupGraphId: string | null = previous?.groupGraphId ?? null,
 ): MapGraphSnapshot => {
   carryAdjacency(previous?.graph.relations, graph.relations, changes?.relations)
-  if (workspace.activeMapId === null) return visibleGraph(graph, workspace, hidden, previous)
+  if (workspace.activeMapId === null) {
+    if (groupGraphId && workspace.mapGroups?.some((g) => g.id === groupGraphId)) {
+      if (
+        previous?.groupGraphId === groupGraphId &&
+        previous.graph === graph &&
+        previous.workspace.maps === workspace.maps &&
+        previous.hiddenMapIds === hidden.hiddenMapIds
+      )
+        return previous.mapGraph
+      const ids = new Set(
+        workspace.maps
+          .filter((m) => m.groupId === groupGraphId && !hidden.hiddenMapIds.includes(m.id))
+          .flatMap((m) => m.members.map((b) => b.id)),
+      )
+      return {
+        ...graph,
+        concepts: graph.concepts.filter((c) => ids.has(c.id)),
+        relations: graph.relations.filter((r) => ids.has(r.source) && ids.has(r.target)),
+      }
+    }
+    return visibleGraph(graph, workspace, hidden, previous?.groupGraphId ? undefined : previous)
+  }
   const map = workspace.maps.find(({ id }) => id === workspace.activeMapId)
   const previousMap =
     previous?.workspace.activeMapId === workspace.activeMapId
@@ -453,6 +475,9 @@ export const applyStateOperations = (
   let selected = state.selected
   let explicitSelection = state.selected
   let hiddenMapGroupIds = state.hiddenMapGroupIds
+  let groupGraphId = state.groupGraphId
+  let highlightedMap = state.highlightedMap
+  let showOutlines = state.showOutlines
   let hiddenMapIds = state.hiddenMapIds
   let reset = false
 
@@ -886,7 +911,16 @@ export const applyStateOperations = (
         selected = reconcile(operation.value.map((item) => ({ ...item })))
         explicitSelection = selected
         break
+      case 'group.open':
+        if (!mapGroups.get(operation.id)) fail('group.id', 'Unknown map group')
+        groupGraphId = operation.id
+        highlightedMap = null
+        selected = []
+        if (workspace.activeMapId !== null) workspace = { ...workspace, activeMapId: null }
+        break
       case 'map.activate':
+        groupGraphId = undefined
+        highlightedMap = null
         if (operation.id !== null && !workspace.maps.some((map) => map.id === operation.id))
           fail('workspace.activeMapId', 'Unknown map')
         if (workspace.activeMapId === operation.id) break
@@ -995,6 +1029,12 @@ export const applyStateOperations = (
         hiddenMapGroupIds = setHidden(hiddenMapGroupIds, operation.id, operation.visible)
         break
       }
+      case 'overview.highlight':
+        highlightedMap = operation.id
+        break
+      case 'overview.outlines':
+        showOutlines = operation.value
+        break
       case 'map.setVisible':
         if (operation.id !== null && !maps.get(operation.id)) fail('map.id', 'Unknown map')
         if (typeof operation.visible !== 'boolean') fail('map.visible', 'Expected a boolean')
@@ -1109,7 +1149,20 @@ export const applyStateOperations = (
     if (samePreferences(preferences, state.preferences)) preferences = state.preferences
   }
   const visibility = pruneMapVisibility({ hiddenMapGroupIds, hiddenMapIds }, workspace, state)
-  const mapGraph = materialize(candidate, workspace, state, visibility, changes)
+  if (
+    reset ||
+    workspace.activeMapId !== null ||
+    !workspace.mapGroups?.some((g) => g.id === groupGraphId)
+  )
+    groupGraphId = undefined
+  const mapGraph = materialize(
+    candidate,
+    workspace,
+    state,
+    visibility,
+    changes,
+    groupGraphId ?? null,
+  )
   selected = reconcileSelection(mapGraph, selected)
   if (
     conversationReplaced &&
@@ -1126,6 +1179,9 @@ export const applyStateOperations = (
   )
     pluginStorage = state.pluginStorage
   const unchanged =
+    groupGraphId === state.groupGraphId &&
+    highlightedMap === state.highlightedMap &&
+    showOutlines === state.showOutlines &&
     candidate === state.graph &&
     workspace === state.workspace &&
     preferences === state.preferences &&
@@ -1140,6 +1196,9 @@ export const applyStateOperations = (
     : {
         ...state,
         graph: candidate,
+        groupGraphId,
+        highlightedMap,
+        showOutlines,
         workspace,
         preferences,
         conversation,

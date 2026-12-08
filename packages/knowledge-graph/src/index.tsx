@@ -13,14 +13,16 @@ import { viewportKey, type NessoStore, type Selection } from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
 import { bounds, draw, readTheme, relationLabels, type Transform } from './draw.ts'
 import {
+  scene,
   cool,
   remember,
-  scene,
   simulation,
   warmth,
   type Bubble,
   type KnowledgeGraphLayout,
 } from './layout.ts'
+import { constellationScene, occurrenceKey } from './constellations.ts'
+import { outline } from './outlines.ts'
 import { translate } from './i18n/index.ts'
 
 export type { KnowledgeGraphLayout } from './layout.ts'
@@ -64,6 +66,7 @@ export function KnowledgeGraph({
   ref,
   store,
   layout,
+  groupId,
   readOnly = false,
   floatingControls = false,
   bottomInset = 0,
@@ -71,7 +74,16 @@ export function KnowledgeGraph({
   onOpen,
 }: {
   ref?: Ref<KnowledgeGraphHandle>
-  store: Pick<NessoStore, 'getState' | 'subscribe' | 'applyOperations' | 'undo' | 'redo'>
+  store: Pick<NessoStore, 'subscribe' | 'applyOperations' | 'undo' | 'redo'> & {
+    getState(): ReturnType<NessoStore['getState']> & {
+      groupGraphId?: string
+      highlightedMap?: string | null
+      showOutlines?: boolean
+      hiddenMapIds?: readonly (string | null)[]
+      hiddenMapGroupIds?: readonly (string | null)[]
+    }
+  }
+  groupId?: string
   layout: KnowledgeGraphLayout
   readOnly?: boolean
   floatingControls?: boolean
@@ -103,20 +115,37 @@ export function KnowledgeGraph({
     const element = canvas.current!
     const context = element.getContext('2d')!
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    let graph = store.getState().mapGraph
-    let current = scene(graph, layout.positions)
-    let byId = new Map(current.bubbles.map((bubble) => [bubble.id, bubble]))
+    let previousState = store.getState()
+    const buildScene = (state: typeof previousState, previous?: Map<string, Bubble>) =>
+      groupId
+        ? constellationScene(
+            state.mapGraph,
+            layout,
+            state.workspace.maps.filter(
+              (m) => m.groupId === groupId && !state.hiddenMapIds?.includes(m.id),
+            ),
+          )
+        : { ...scene(state.mapGraph, layout.positions, previous), groups: [] }
+    let current = buildScene(previousState)
+    let paths: {
+      id: string
+      members: Bubble[]
+      name: string
+      titlePosition: Point
+      path: Path2D
+    }[] = []
     let hovered: string | null = null
     let pending: string[] = []
     let frame = 0
     let motion = 0
     let settling = 0
-    const saved = store.getState().workspace.viewports[viewportKey('knowledge-graph', null)]
+    const saved =
+      !groupId && store.getState().workspace.viewports[viewportKey('knowledge-graph', null)]
     let transform: Transform = saved
       ? { x: saved.x, y: saved.y, k: saved.zoom }
       : { x: 0, y: 0, k: 1 }
     const save = (value = transform) => {
-      if (readOnly || store.getState().workspace.activeMapId !== null) return
+      if (groupId || readOnly || store.getState().workspace.activeMapId !== null) return
       store.applyOperations([
         {
           kind: 'viewport.set',
@@ -135,6 +164,10 @@ export function KnowledgeGraph({
       const ids = (kind: Selection[number]['kind']) =>
         new Set(state.selected.filter((item) => item.kind === kind).map(({ id }) => id))
       context.setTransform(ratio, 0, 0, ratio, 0, 0)
+      const active = current.groups.find((g) => g.id === state.highlightedMap)
+      paths = current.groups
+        .filter((g) => state.showOutlines !== false || g === active)
+        .map((g) => ({ ...g, ...outline(g.members) }))
       draw(
         context,
         { ...current, labels: relationLabels(state) },
@@ -144,6 +177,9 @@ export function KnowledgeGraph({
           concepts: new Set([...ids('concept'), ...pending]),
           relations: ids('relation'),
           hovered,
+
+          highlighted: active && new Set(active.members),
+          paths,
         },
       )
     }
@@ -227,7 +263,7 @@ export function KnowledgeGraph({
       if (next) move(next)
     }
     focus.current = (id) => {
-      const bubble = byId.get(id)
+      const bubble = current.bubbles.find((b) => b.id === id)
       if (!bubble) return
       const k = Math.max(transform.k, 1)
       const next = {
@@ -243,26 +279,20 @@ export function KnowledgeGraph({
     heat(warmth(current, layout))
     const unsubscribe = store.subscribe(() => {
       const state = store.getState()
-      const visible = state.workspace.activeMapId === null ? state.mapGraph : graph
-      if (visible !== graph) {
-        graph = visible
-        const lines = new Set(current.lines.map(({ id }) => id))
-        const next = scene(graph, layout.positions, byId)
-        const changed =
-          next.bubbles.length !== current.bubbles.length ||
-          next.lines.length !== current.lines.length ||
-          next.bubbles.some(({ id }) => !byId.has(id)) ||
-          next.lines.some(({ id }) => !lines.has(id))
-        current = next
-        byId = new Map(current.bubbles.map((bubble) => [bubble.id, bubble]))
-        if (changed) {
-          forces.stop()
-          const alpha = Math.max(next.heat, forces.alpha())
-          forces = animate(current.bubbles, current.lines)
-          heat(alpha)
-          remember(current.bubbles, layout, forces.alpha())
-        }
+      if (
+        state.groupGraphId === groupId &&
+        state.workspace.activeMapId === null &&
+        (state.mapGraph !== previousState.mapGraph ||
+          state.workspace.maps !== previousState.workspace.maps ||
+          state.hiddenMapIds !== previousState.hiddenMapIds ||
+          state.hiddenMapGroupIds !== previousState.hiddenMapGroupIds)
+      ) {
+        forces.stop()
+        current = buildScene(state, new Map(current.bubbles.map((b) => [b.id, b])))
+        forces = animate(current.bubbles, current.lines)
+        heat(warmth(current, layout))
       }
+      previousState = state
       invalidate()
     })
     const resize = new ResizeObserver(() => {
@@ -327,6 +357,7 @@ export function KnowledgeGraph({
     let pinch: { start: Point; distance: number; origin: Transform } | null = null
     let gesture: {
       pointerId: number
+      members?: { bubble: Bubble; x: number; y: number }[]
       bubble?: Bubble
       area: boolean
       start: Point
@@ -339,8 +370,8 @@ export function KnowledgeGraph({
         pending = []
         invalidate()
       }
-      if (gesture?.bubble && gesture.moved) {
-        gesture.bubble.fx = gesture.bubble.fy = null
+      if (gesture?.bubble && !gesture.members && gesture.moved) {
+        if (!gesture.bubble.mapId) gesture.bubble.fx = gesture.bubble.fy = null
         forces.alphaTarget(0)
       }
       gesture = null
@@ -353,6 +384,16 @@ export function KnowledgeGraph({
         origin: transform,
       }
     }
+    const hitOutline = (event: PointerEvent) => {
+      const position = world(event)
+      return paths.findLast((g) => {
+        context.save()
+        context.resetTransform()
+        const inside = context.isPointInPath(g.path, position.x, position.y)
+        context.restore()
+        return inside
+      })
+    }
     const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return
       cancelAnimationFrame(motion)
@@ -364,7 +405,17 @@ export function KnowledgeGraph({
         return
       }
       const bubble = hit(event)
+      const state = store.getState()
+      const containing = bubble ? current.groups.filter((g) => g.members.includes(bubble)) : []
+      const group =
+        state.showOutlines !== false &&
+        (bubble
+          ? (containing.find((g) => g.id === state.highlightedMap) ?? containing.at(-1))
+          : !event.shiftKey && !hitLine(event) && hitOutline(event))
       gesture = {
+        members: group
+          ? group.members.map((bubble) => ({ bubble, x: bubble.x!, y: bubble.y! }))
+          : undefined,
         pointerId: event.pointerId,
         bubble,
         area: !bubble && event.shiftKey,
@@ -393,9 +444,13 @@ export function KnowledgeGraph({
       }
       if (!gesture) {
         const next = hit(event)?.id ?? hitLine(event)?.id ?? null
+        element.style.cursor = next
+          ? 'pointer'
+          : store.getState().showOutlines !== false && hitOutline(event)
+            ? 'grab'
+            : ''
         if (next === hovered) return
         hovered = next
-        element.style.cursor = hovered ? 'pointer' : ''
         invalidate()
         return
       }
@@ -403,7 +458,7 @@ export function KnowledgeGraph({
       const dx = point.x - gesture.start.x
       const dy = point.y - gesture.start.y
       if (!gesture.moved && Math.hypot(dx, dy) < 4) return
-      if (!gesture.moved && gesture.bubble) forces.alphaTarget(0.3).restart()
+      if (!gesture.moved && gesture.bubble && !gesture.members) forces.alphaTarget(0.3).restart()
       gesture.moved = true
       if (gesture.area) {
         Object.assign(area.style, {
@@ -425,9 +480,29 @@ export function KnowledgeGraph({
         invalidate()
         return
       }
-      if (gesture.bubble) {
-        gesture.bubble.fx = (point.x - transform.x) / transform.k
-        gesture.bubble.fy = (point.y - transform.y) / transform.k
+      if (gesture.members) {
+        element.style.cursor = 'grabbing'
+        for (const m of gesture.members) {
+          m.bubble.x = m.bubble.fx = m.x + dx / transform.k
+          m.bubble.y = m.bubble.fy = m.y + dy / transform.k
+          ;(layout.movedConcepts ??= new Map()).set(occurrenceKey(m.bubble.mapId!, m.bubble.id), {
+            x: m.bubble.x,
+            y: m.bubble.y,
+          })
+          m.bubble.vx = m.bubble.vy = 0
+        }
+        remember(current.bubbles, layout, forces.alpha())
+      } else if (gesture.bubble) {
+        gesture.bubble.x = gesture.bubble.fx = (point.x - transform.x) / transform.k
+        gesture.bubble.y = gesture.bubble.fy = (point.y - transform.y) / transform.k
+        if (gesture.bubble.mapId)
+          (layout.movedConcepts ??= new Map()).set(
+            occurrenceKey(gesture.bubble.mapId, gesture.bubble.id),
+            {
+              x: gesture.bubble.x,
+              y: gesture.bubble.y,
+            },
+          )
       } else {
         transform = { ...gesture.origin, x: gesture.origin.x + dx, y: gesture.origin.y + dy }
         save()
@@ -454,6 +529,7 @@ export function KnowledgeGraph({
         return
       }
       if (!gesture) return
+      if (gesture.members) element.style.cursor = 'grab'
       if (!gesture.moved && event.type === 'pointerup') {
         const line = gesture.bubble ? undefined : hitLine(event)
         select(
@@ -466,7 +542,7 @@ export function KnowledgeGraph({
       if (gesture.area && gesture.moved) {
         const { selected } = store.getState()
         const chosen = new Set(selected.map(({ id }) => id))
-        const added = pending.filter((id) => !chosen.has(id))
+        const added = [...new Set(pending)].filter((id) => !chosen.has(id))
         if (event.type === 'pointerup' && added.length)
           store.applyOperations([
             {
@@ -534,7 +610,7 @@ export function KnowledgeGraph({
       element.removeEventListener('wheel', onWheel)
       container.removeEventListener('keydown', onKeyDown)
     }
-  }, [store, layout, focusRef, readOnly])
+  }, [store, layout, focusRef, readOnly, groupId])
 
   return (
     <div

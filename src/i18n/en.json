@@ -479,6 +479,8 @@
   "noMapsInGroup": "No maps",
   "showInGraph": "Show {{name}} in the graph",
   "hideFromGraph": "Hide {{name}} from the graph",
+  "toggleGroup": "Expand or collapse {{name}}",
+  "mapOutlines": "Outline maps",
   "unmappedConcepts": "No map",
   "visibility": "Visibility",
   "completeGraph": "Graph",

@@ -468,6 +468,8 @@
   "noMapsInGroup": "没有导图",
   "showInGraph": "在图谱中显示 {{name}}",
   "hideFromGraph": "从图谱中隐藏 {{name}}",
+  "toggleGroup": "展开或折叠 {{name}}",
+  "mapOutlines": "显示地图轮廓",
   "unmappedConcepts": "不在导图中",
   "visibility": "可见性",
   "completeGraph": "图谱",

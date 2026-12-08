@@ -23,6 +23,7 @@ export function MapBar({
   const name = useNessoStore(
     (state) =>
       state.workspace.maps.find(({ id }) => id === state.workspace.activeMapId)?.name ??
+      state.workspace.mapGroups?.find((g) => g.id === state.groupGraphId)?.name ??
       t('completeGraph'),
   )
   const tabs = useCanvasTabs()

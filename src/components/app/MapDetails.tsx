@@ -60,6 +60,17 @@ export function MapDetails({
   const mapGraph = useNessoStore((state) => state.mapGraph, store)
   const map = workspace.maps.find((map) => map.id === workspace.activeMapId)
 
+  const groupName = useNessoStore(
+    (s) => s.workspace.mapGroups?.find((g) => g.id === s.groupGraphId)?.name,
+    store,
+  )
+  if (groupName)
+    return (
+      <>
+        <ContextLabel>{groupName}</ContextLabel>
+        <MapVisibility store={store} />
+      </>
+    )
   return (
     <>
       <ContextLabel>{t(map ? 'activeMap' : 'completeGraph')}</ContextLabel>

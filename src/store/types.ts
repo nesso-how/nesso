@@ -26,6 +26,9 @@ export type MapVisibility = {
 
 export type HostState = NessoState &
   MapVisibility & {
+    readonly groupGraphId?: string
+    readonly highlightedMap?: string | null
+    readonly showOutlines?: boolean
     readonly documentEpoch: number
     readonly documentId: string
     readonly pluginStorage: readonly PluginStorageNamespace[]
@@ -35,6 +38,9 @@ export type HostState = NessoState &
 
 export type HostOperation =
   | NessoOperation
+  | { readonly kind: 'group.open'; readonly id: string }
+  | { readonly kind: 'overview.highlight'; readonly id: string | null }
+  | { readonly kind: 'overview.outlines'; readonly value: boolean }
   | PluginStorageWrite
   | {
       readonly kind: 'relation.connect'
@@ -84,6 +90,7 @@ export type HostOperation =
 export type HostStore = Omit<NessoStore, 'getState' | 'applyOperations'> & {
   readonly getConceptMapPresentation: () => ConceptMapPresentation | undefined
   readonly setConceptMapPresentation: (value: ConceptMapPresentation) => void
+  readonly getGroupLayout: (id: string) => KnowledgeGraphLayout
   readonly knowledgeGraphLayout: KnowledgeGraphLayout
   readonly getState: () => HostState
   readonly applyOperations: (
