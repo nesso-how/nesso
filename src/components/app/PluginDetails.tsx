@@ -11,7 +11,7 @@ import {
   stopActionsForPlugin,
   usePluginActionsRunning,
 } from '@/plugins'
-import { isLocalPlugin, type PluginEntry } from '@/plugins/registry'
+import { canTogglePlugin, isLocalPlugin, type PluginEntry } from '@/plugins/registry'
 import type { createPluginInstaller } from '@/plugins/installer'
 import { translate } from '@/i18n'
 import { notifications } from '@/notifications'
@@ -267,7 +267,7 @@ function LifecycleControls({
   }
   return (
     <>
-      {!entry.error && (
+      {canTogglePlugin(entry) && (
         <Button
           size="sm"
           variant="outline"

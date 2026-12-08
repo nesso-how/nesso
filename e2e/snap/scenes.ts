@@ -76,6 +76,11 @@ cut-off = bedtime - 8 h
 export const scenes: Record<string, Scene> = {
   intro: {},
   map: { fixture: () => [seen], steps: openCoffee },
+  'plugin-tab-menu': {
+    compact: false,
+    fixture: () => [seen],
+    steps: (labels) => [{ kind: 'click', role: 'tab', name: labels.reviewTab, button: 'right' }],
+  },
   graph: {
     fixture: () => [seen, { kind: 'map.activate', id: null }],
     steps: (labels, compact) => (compact ? [click('button', labels.graph)] : []),

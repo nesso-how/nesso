@@ -21,6 +21,9 @@ export type PluginEntry = {
   | { readonly kind: 'actions'; readonly contribution: readonly ActionDescriptor[] }
 )
 
+export const canTogglePlugin = (entry: PluginEntry) =>
+  !entry.error && (!!entry.contentId || entry.kind === 'actions')
+
 export const isLocalPlugin = (plugin: Pick<PluginEntry, 'contentId' | 'npmIntegrity'>) =>
   plugin.contentId !== undefined && plugin.npmIntegrity === undefined
 
