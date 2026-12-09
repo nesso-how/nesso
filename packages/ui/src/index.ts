@@ -41,4 +41,5 @@ export {
 export { SectionHeading } from './section-heading'
 export { ActionIcon, type ActionIconName } from './action-icon'
 export { Collapsible } from '@base-ui/react/collapsible'
+export { ContextMenu } from '@base-ui/react/context-menu'
 export { Tabs } from '@base-ui/react/tabs'

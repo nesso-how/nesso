@@ -2,7 +2,8 @@ import { NessoError } from '@nesso-how/errors'
 
 export type Target = { readonly role: string; readonly name: string }
 export type Step =
-  | ({ readonly kind: 'click' | 'wait' } & Target)
+  | ({ readonly kind: 'click'; readonly button?: 'right' } & Target)
+  | ({ readonly kind: 'wait' } & Target)
   | { readonly kind: 'type'; readonly text: string }
   | { readonly kind: 'press'; readonly key: string }
 

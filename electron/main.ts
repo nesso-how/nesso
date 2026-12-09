@@ -194,6 +194,7 @@ app
       ipcMain.on('update:subscribe', (event) => {
         if (trusted(event)) event.sender.send('update:state', updates.getState())
       })
+      ipcMain.handle('update:check', (event) => (trusted(event) ? updates.check() : 'failed'))
       ipcMain.on('update:startup-complete', (event) => {
         if (trusted(event)) updates.start()
       })

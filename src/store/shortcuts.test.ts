@@ -22,6 +22,7 @@ test('shortcut preferences set, reset and reject invalid combinations', () => {
 test('saved shortcut preferences accept only known actions and canonical combinations', () => {
   const parse = (shortcuts: unknown) =>
     preferencesSchema.shape.shortcuts.safeParse(shortcuts).success
-  assert.equal(parse({ undo: 'Alt+U', canvasTab1: 'Control+1' }), true)
+  assert.equal(parse({ undo: 'Alt+U', canvasTabs: 'Control+1' }), true)
+  assert.equal(parse({ canvasTabs: 'Control+2' }), false)
   assert.equal(parse({ copy: 'Control+C' }), false)
 })

@@ -30,6 +30,7 @@ import {
   markdownHtml,
   markdownHtmlAttribute,
   markdownTasks,
+  replaceMarkdown,
   toggleMarkdownFormat,
   toggleMarkdownList,
   toggleMarkdownTask,
@@ -378,7 +379,7 @@ export function MarkdownInput({
     if (!view || value === view.state.doc.toString()) return
     if (history === 'focus') resetHistory(view, historyState)
     view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: value },
+      ...replaceMarkdown(view.state, value),
       annotations: [externalChange.of(true), Transaction.addToHistory.of(false)],
     })
   }, [value, history, historyState])

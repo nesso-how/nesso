@@ -11,14 +11,16 @@ export type UpdateState = {
   error?: 'download' | 'save' | 'install'
 } | null
 
+export type UpdateCheck = UpdateState | 'failed'
+
 export type UpdateBridge = {
   subscribe: (listener: (state: UpdateState) => void) => () => void
+  check: () => Promise<UpdateCheck>
   restart: () => void
   startupComplete: () => void
   beforeInstall: (save: () => Promise<boolean>, confirm: () => Promise<boolean>) => () => void
 }
 
-export const INSTALL_FEEDBACK_MS = 1_000
 export const INSTALL_TIMEOUT_MS = 30_000
 export const CONFIRM_TIMEOUT_MS = 10 * 60 * 1000
 export const STARTUP_CHECK_FALLBACK_MS = 60_000
@@ -30,7 +32,7 @@ export function connectUpdates(
   installOnQuit = false,
 ) {
   let state: UpdateState = null
-  let checking = false
+  let checking: Promise<boolean> | undefined
   let download: CancellationToken | undefined
   let progress = false
   let installTimer: ReturnType<typeof setTimeout> | undefined
@@ -97,16 +99,21 @@ export function connectUpdates(
       publish({ status: 'ready', version: state.version })
   })
 
-  const check = async () => {
-    if (!idle() || checking || download) return
-    checking = true
+  const run = async () => {
     try {
       await updater.checkForUpdates()
+      return true
     } catch (error) {
       fail(error)
-    } finally {
-      checking = false
+      return false
     }
+  }
+  const check = () => {
+    if (!idle() || download) return Promise.resolve(true)
+    checking ??= run().finally(() => {
+      checking = undefined
+    })
+    return checking
   }
   let started = false
   const start = () => {
@@ -131,6 +138,8 @@ export function connectUpdates(
   return {
     getState: () => state,
     start,
+    check: async (): Promise<UpdateCheck> =>
+      state?.status === 'ready' || (await check()) ? state : 'failed',
     restart: () => {
       if (state?.status !== 'ready') return
       const { version } = state
@@ -145,18 +154,15 @@ export function connectUpdates(
       clearTimeout(installTimer)
       if (!saved) return publish({ ...state, status: 'ready', error: 'save' })
       publish({ ...state, status: 'installing' })
+      try {
+        updater.quitAndInstall()
+      } catch (error) {
+        return fail(error)
+      }
       installTimer = setTimeout(() => {
-        try {
-          updater.quitAndInstall()
-        } catch (error) {
-          return fail(error)
-        }
         if (state?.status === 'installing')
-          installTimer = setTimeout(
-            () => fail(new ElectronError([{ path: 'update', message: 'Update did not restart' }])),
-            INSTALL_TIMEOUT_MS,
-          )
-      }, INSTALL_FEEDBACK_MS)
+          fail(new ElectronError([{ path: 'update', message: 'Update did not restart' }]))
+      }, INSTALL_TIMEOUT_MS)
     },
   }
 }

@@ -9,6 +9,7 @@ import { PersistenceBanner } from '@/components/app/PersistenceBanner'
 import { AppSidebar } from '@/components/app/Sidebar'
 import { McpStatusButton } from '@/components/app/McpStatusButton'
 import { SettingsDialog } from '@/components/app/SettingsDialog'
+import { pluginDetailsPage } from '@/components/app/PluginSettings'
 import { Dialog, SidePanel, useMediaQuery } from '@nesso-how/ui'
 import { SidebarInset, SidebarProvider } from '@/components/app/SidebarLayout'
 import { usePanelRoom } from '@/components/app/panel-room'
@@ -26,6 +27,8 @@ import { GraphWorkspace } from '@/components/app/GraphWorkspace'
 import { useAppCommands } from '@/app-commands'
 import { PluginApprovalDialog } from '@/components/app/PluginApprovalDialog'
 import { UpdateBar } from '@/components/app/UpdateBar'
+import { useUpdateCheck } from '@/components/app/useUpdateCheck'
+import { AboutUpdate } from '@/components/app/AboutUpdate'
 import { PluginContent } from '@/components/app/PluginPanel'
 import { pluginPanel as activePluginPanel, openCanvasTabAt, usePluginPanel } from '@/plugins'
 import { MapHeader } from '@/components/app/MapHeader'
@@ -76,6 +79,7 @@ export default function App({
     () => !import.meta.env.DEV && !host.store.getState().preferences.introSeen,
   )
   const whatsNew = useWhatsNew(loading)
+  const updateCheck = useUpdateCheck(window.nessoUpdater)
   const [settingsPage, setSettingsPage] = useState('general')
   const [deleting, setDeleting] = useState<WorkspaceMap | 'complete-graph' | null>(null)
   const [deletingConcepts, setDeletingConcepts] = useState(false)
@@ -133,6 +137,7 @@ export default function App({
     openSearch,
     openWhatsNew: openWhatsNewFromMenu,
     openTab: openCanvasTabAt,
+    checkUpdates: updateCheck.check,
   })
   const finishIntro = (keepExample: boolean) => {
     completeIntro(host.store, { selectExample: !compact, keepExample })
@@ -199,7 +204,11 @@ export default function App({
                     />
                   </Suspense>
                 ) : (
-                  <MapHeader actionsOpen={actionsOpen} onActionsOpenChange={setActionsOpen} />
+                  <MapHeader
+                    actionsOpen={actionsOpen}
+                    onActionsOpenChange={setActionsOpen}
+                    onPluginDetails={(id) => openSettingsPage(pluginDetailsPage(id))}
+                  />
                 )}
                 <WhatsNewBanner
                   visible={whatsNew.newNotes.length > 0 && !(compact && exploring)}
@@ -300,7 +309,7 @@ export default function App({
           }}
         />
       )}
-      {window.nessoUpdater && <UpdateBar updater={window.nessoUpdater} />}
+      {window.nessoUpdater && !showSettings && <UpdateBar updater={window.nessoUpdater} />}
       {!showSettings && (
         <WhatsNewDialog
           {...notesDialog}
@@ -319,6 +328,9 @@ export default function App({
             onPageChange={setSettingsPage}
             whatsNew={
               window.nessoWhatsNew && <WhatsNewDialog {...notesDialog} onOpen={openHistory} />
+            }
+            update={
+              window.nessoUpdater && <AboutUpdate updater={window.nessoUpdater} {...updateCheck} />
             }
             onDiscover={() => {
               activePluginPanel.close()

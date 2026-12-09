@@ -1,21 +1,24 @@
-import { canvasTabShortcuts, isShortcut } from '@nesso-how/core'
+import { isShortcut } from '@nesso-how/core'
 import { locales } from '@nesso-how/i18n'
 import { z } from 'zod'
 
-export const menuShortcuts = [
-  'undo',
-  'redo',
-  'selectAll',
-  'settings',
-  ...canvasTabShortcuts,
-] as const
+export const menuShortcuts = ['undo', 'redo', 'selectAll', 'settings', 'canvasTabs'] as const
 
 export const menuState = z.strictObject({
   locale: z.enum(locales),
   shortcuts: z.partialRecord(z.enum(menuShortcuts), z.string().refine(isShortcut)),
   recording: z.boolean(),
   enabled: z.record(
-    z.enum(['undo', 'redo', 'selectAll', 'settings', 'shortcuts', 'about', 'whatsNew']),
+    z.enum([
+      'undo',
+      'redo',
+      'selectAll',
+      'settings',
+      'shortcuts',
+      'about',
+      'whatsNew',
+      'checkUpdates',
+    ]),
     z.boolean(),
   ),
 })

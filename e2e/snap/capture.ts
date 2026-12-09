@@ -366,7 +366,7 @@ async function capture() {
           await cdp.send('Input.dispatchMouseEvent', {
             type,
             ...point,
-            button: 'left',
+            button: step.button ?? 'left',
             clickCount: 1,
           })
       }

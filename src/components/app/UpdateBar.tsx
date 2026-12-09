@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { Button } from '@nesso-how/ui'
-import { CircleAlert, Download, ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react'
+import { CircleAlert, Download, ExternalLink, RefreshCw } from 'lucide-react'
 import type { UpdateBridge, UpdateState } from '../../../electron/updates'
 import { useTranslation } from '@/i18n'
 import { releasesUrl } from '../../../shared/link-policy.ts'
@@ -10,31 +10,13 @@ const presentations = {
     message: 'updateReady',
     action: 'updateAction',
     hint: 'updateReadyDescription',
-    busy: false,
     Icon: Download,
     ActionIcon: RefreshCw,
-  },
-  saving: {
-    message: 'updateReady',
-    action: 'updateSaving',
-    hint: null,
-    busy: true,
-    Icon: Download,
-    ActionIcon: LoaderCircle,
-  },
-  installing: {
-    message: 'updateReady',
-    action: 'updateRestarting',
-    hint: null,
-    busy: true,
-    Icon: Download,
-    ActionIcon: LoaderCircle,
   },
   download: {
     message: 'updateDownloadFailure',
     action: 'updateDownloadManually',
     hint: 'updateDownloadFailureDescription',
-    busy: false,
     Icon: CircleAlert,
     ActionIcon: ExternalLink,
   },
@@ -42,7 +24,6 @@ const presentations = {
     message: 'updateSaveFailure',
     action: 'updateRetry',
     hint: 'updateFailureDescription',
-    busy: false,
     Icon: CircleAlert,
     ActionIcon: RefreshCw,
   },
@@ -50,7 +31,6 @@ const presentations = {
     message: 'updateInstallFailure',
     action: 'updateRetry',
     hint: 'updateFailureDescription',
-    busy: false,
     Icon: CircleAlert,
     ActionIcon: RefreshCw,
   },
@@ -65,9 +45,11 @@ export function UpdateBar({ updater }: { updater: UpdateBridge }) {
   if (!state) return null
   const phase = state.error ?? state.status
   if (phase === 'downloading') return null
-  const { message, action, hint: hintKey, busy, Icon, ActionIcon } = presentations[phase]
+  const shown = phase === 'saving' || phase === 'installing' ? 'ready' : phase
+  const busy = shown !== phase
+  const { message, action, hint: hintKey, Icon, ActionIcon } = presentations[shown]
   const label = t(action)
-  const hint = hintKey ? t(hintKey) : ''
+  const hint = busy ? '' : t(hintKey)
 
   return (
     <div className="update-position" data-state={phase}>
@@ -78,15 +60,13 @@ export function UpdateBar({ updater }: { updater: UpdateBridge }) {
             <span>{t(message)}</span>
             {!state.error && <span className="update-version">v{state.version}</span>}
           </div>
-          <span className="sr-only">
-            {label} {hint}
-          </span>
+          <span className="sr-only">{busy ? t('updateRestarting') : `${label} ${hint}`}</span>
         </div>
         <Button
           size="sm"
           className="update-action"
           disabled={busy}
-          aria-label={phase === 'ready' ? t('updateActionLabel') : label}
+          aria-label={shown === 'ready' ? t('updateActionLabel') : label}
           aria-describedby={hint ? hintId : undefined}
           onClick={() =>
             phase === 'download'
@@ -95,10 +75,7 @@ export function UpdateBar({ updater }: { updater: UpdateBridge }) {
           }
         >
           {label}
-          <ActionIcon
-            aria-hidden="true"
-            className={busy ? 'motion-safe:animate-spin' : undefined}
-          />
+          <ActionIcon aria-hidden="true" />
         </Button>
       </div>
       {hint && (

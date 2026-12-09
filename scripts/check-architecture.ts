@@ -13,6 +13,8 @@ then sources and package manifests.
 
 --git       Also fetch origin and check the branch name, the commit subjects
             since origin/main, and that the branch includes origin/main.
+            Branches tracking a remote other than origin, such as contributor
+            forks checked out with gh pr checkout, skip the name check.
 --help, -h  Show this help.`
 
 export type Finding = { at: string; rule: string; fix: string }
@@ -136,9 +138,15 @@ export function manifestFindings(read: (file: string) => string): Finding[] {
 export function gitFindings(
   {
     branch,
+    fork = false,
     commits,
     includesMain,
-  }: { branch?: string; commits: { hash: string; subject: string }[]; includesMain: boolean },
+  }: {
+    branch?: string
+    fork?: boolean
+    commits: { hash: string; subject: string }[]
+    includesMain: boolean
+  },
   workflow: string,
 ): Finding[] {
   const convention = /pattern='([^']+)'[\s\S]*?-gt (\d+)/.exec(workflow)
@@ -155,7 +163,7 @@ export function gitFindings(
   const branchName = new RegExp(`^(?:${types[1]})/[a-z0-9]+(?:-[a-z0-9]+)*$`)
   const findings: Finding[] = []
   const at = `branch ${branch ?? '(detached HEAD)'}`
-  if (!branch || !branchName.test(branch) || branch.length > 30)
+  if (!fork && (!branch || !branchName.test(branch) || branch.length > 30))
     findings.push({
       at,
       rule: 'Name branches <type>/<name> in lowercase kebab-case, at most 30 characters, with a type from .github/workflows/pr-title.yml.',
@@ -213,6 +221,9 @@ function main() {
   if (values.git) {
     execFileSync('git', ['fetch', 'origin'], { cwd: root, stdio: 'inherit' })
     const branch = git(['symbolic-ref', '--quiet', '--short', 'HEAD'])
+    const remote = branch.ok
+      ? git(['config', '--get', `branch.${branch.output}.remote`]).output
+      : ''
     const commits = git([
       'log',
       '--no-merges',
@@ -230,6 +241,7 @@ function main() {
       ...gitFindings(
         {
           branch: branch.ok ? branch.output : undefined,
+          fork: !['', '.', 'origin'].includes(remote),
           commits,
           includesMain: git(['merge-base', '--is-ancestor', 'origin/main', 'HEAD']).ok,
         },

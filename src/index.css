@@ -440,8 +440,39 @@
   flex-direction: column;
   padding: 11px 0 0;
 }
+.about-release {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.about-version,
+.about-update,
+.about-update > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.about-version {
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.about-version:hover {
+  color: var(--foreground);
+}
+.about-update > span svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
 .about-description {
-  margin-top: 23px;
+  margin-top: 18px;
   color: var(--muted-foreground);
   font-size: 13px;
   line-height: 1.85;
@@ -494,7 +525,10 @@
   font-size: 11px;
   line-height: 1.9;
 }
-.about-footer a:hover {
+.about-footer > button {
+  cursor: pointer;
+}
+.about-footer > :is(a, button):hover {
   color: var(--foreground);
   text-decoration: underline;
 }

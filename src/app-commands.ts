@@ -17,6 +17,7 @@ export function useAppCommands({
   openSearch,
   openWhatsNew,
   openTab,
+  checkUpdates,
 }: {
   store: HostStore
   readonly: boolean
@@ -27,6 +28,7 @@ export function useAppCommands({
   openSearch: () => void
   openWhatsNew: () => void
   openTab: (index: number) => void
+  checkUpdates: () => void
 }) {
   useEffect(() => {
     const menu = window.nessoMenu
@@ -100,6 +102,8 @@ export function useAppCommands({
         }
       } else if (command === 'whatsNew') {
         if (current.canOpenSettings && !current.dialog) openWhatsNew()
+      } else if (command === 'checkUpdates') {
+        checkUpdates()
       } else if (current.canOpenSettings) {
         openSettings(command === 'settings' ? 'general' : command)
       }
@@ -131,6 +135,7 @@ export function useAppCommands({
           shortcuts: current.canOpenSettings,
           about: current.canOpenSettings,
           whatsNew: current.canOpenSettings && !current.dialog,
+          checkUpdates: !!window.nessoUpdater,
         },
       }
       const serialized = JSON.stringify(state)
@@ -171,5 +176,6 @@ export function useAppCommands({
     openSearch,
     openWhatsNew,
     openTab,
+    checkUpdates,
   ])
 }

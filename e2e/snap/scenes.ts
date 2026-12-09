@@ -40,6 +40,7 @@ export function labels(lang: Locale) {
     start: reviewMessages[lang].start,
     settings: t('settings'),
     shortcuts: t('shortcuts'),
+    about: t('about'),
   }
 }
 
@@ -76,6 +77,14 @@ cut-off = bedtime - 8 h
 export const scenes: Record<string, Scene> = {
   intro: {},
   map: { fixture: () => [seen], steps: openCoffee },
+  'plugin-tab-menu': {
+    compact: false,
+    fixture: () => [seen],
+    steps: (labels) => [
+      { kind: 'click', role: 'tab', name: labels.reviewTab, button: 'right' },
+      { kind: 'wait', role: 'menuitem', name: labels.details },
+    ],
+  },
   graph: {
     fixture: () => [seen, { kind: 'map.activate', id: null }],
     steps: (labels, compact) => (compact ? [click('button', labels.graph)] : []),
@@ -137,6 +146,12 @@ export const scenes: Record<string, Scene> = {
       { kind: 'preferences.shortcut', action: 'mapFitView', value: 'Shift+F' },
     ],
     steps: (labels) => [click('button', labels.settings), click('button', labels.shortcuts)],
+    compact: false,
+  },
+  about: {
+    platforms: ['desktop'],
+    fixture: () => [seen],
+    steps: (labels) => [click('button', labels.settings), click('button', labels.about)],
     compact: false,
   },
   'storage-error': { fixture: () => [seen], records: { 'plugin-storage': 'unreadable' } },

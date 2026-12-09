@@ -11,7 +11,7 @@ import {
   stopActionsForPlugin,
   usePluginActionsRunning,
 } from '@/plugins'
-import { isLocalPlugin, type PluginEntry } from '@/plugins/registry'
+import { canTogglePlugin, isLocalPlugin, type PluginEntry } from '@/plugins/registry'
 import type { createPluginInstaller } from '@/plugins/installer'
 import { translate } from '@/i18n'
 import { notifications } from '@/notifications'
@@ -267,7 +267,7 @@ function LifecycleControls({
   }
   return (
     <>
-      {!entry.error && (
+      {canTogglePlugin(entry) && (
         <Button
           size="sm"
           variant="outline"
@@ -297,7 +297,9 @@ function LifecycleControls({
         onOpenChange={(open) => {
           if (!open) setConfirming(undefined)
         }}
-        title={t(confirming === 'remove' ? 'pluginRemoveTitle' : 'pluginDisableTitle')}
+        title={t(confirming === 'remove' ? 'pluginRemoveTitle' : 'pluginDisableTitle', {
+          name: pluginMetadata(entry, locale).name,
+        })}
         description={t('pluginLifecycleDescription')}
         cancelLabel={t('cancel')}
         confirmLabel={t(confirming === 'remove' ? 'pluginRemove' : 'pluginDisable')}
