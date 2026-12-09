@@ -10,9 +10,9 @@ import type { FileBridge } from '../../shared/files.ts'
 
 type PickerHost = {
   readonly showOpenFilePicker?: (options: {
-    id: string
-    types: { accept: Record<string, string[]> }[]
-  }) => Promise<FileSystemFileHandle[]>
+    readonly id: string
+    readonly types: readonly { readonly accept: Record<string, string[]> }[]
+  }) => Promise<readonly Pick<FileSystemFileHandle, 'getFile'>[]>
   readonly showSaveFilePicker?: (options: { readonly suggestedName: string }) => Promise<{
     readonly createWritable: () => Promise<
       Pick<FileSystemWritableFileStream, 'write' | 'close' | 'abort'>
@@ -87,30 +87,40 @@ export function createPluginFiles(bridge: FileBridge | undefined, signal: AbortS
       document.body.append(input)
       input.click()
     })
-  const openFromLastFolder = async (options: FileOpenOptions) => {
+  const untilClosed = <T>(pending: Promise<T>): Promise<T> => {
+    let onAbort: (() => void) | undefined
+    return Promise.race([
+      pending.finally(() => {
+        if (onAbort) signal.removeEventListener('abort', onAbort)
+      }),
+      new Promise<never>((_resolve, reject) => {
+        onAbort = () => reject(closed())
+        signal.addEventListener('abort', onAbort, { once: true })
+      }),
+    ])
+  }
+  const pickerOpen = async (options: FileOpenOptions): Promise<FileOpenResult> => {
     if (signal.aborted) throw closed()
-    const host = globalThis as PickerHost
-    if (
-      host.showOpenFilePicker &&
-      options.extensions.some((ext) => ext === 'json' || ext === 'jsonld')
-    ) {
+    const picker = (globalThis as PickerHost).showOpenFilePicker
+    if (picker) {
       try {
-        const [handle] = await host.showOpenFilePicker({
-          id: 'nesso-json-import',
-          types: [
-            {
-              accept: {
-                [options.mimeTypes[0] ?? 'application/octet-stream']: options.extensions.map(
-                  (ext) => `.${ext}`,
-                ),
+        const [handle] = await untilClosed(
+          picker({
+            id: options.extensions[0],
+            types: [
+              {
+                accept: {
+                  [options.mimeTypes[0] ?? 'application/octet-stream']: options.extensions.map(
+                    (extension) => `.${extension}`,
+                  ),
+                },
               },
-            },
-          ],
-        })
-        if (signal.aborted) throw closed()
+            ],
+          }),
+        )
         return await readFile(await handle.getFile())
       } catch (error) {
-        if (signal.aborted) throw closed()
+        if (error instanceof PluginError) throw error
         if (error instanceof DOMException && error.name === 'AbortError') return null
         if (
           !(
@@ -132,16 +142,7 @@ export function createPluginFiles(bridge: FileBridge | undefined, signal: AbortS
     const picker = (globalThis as PickerHost).showSaveFilePicker
     if (picker) {
       try {
-        let onAbort: (() => void) | undefined
-        const handle = await Promise.race([
-          picker({ suggestedName: options.name }).finally(() => {
-            if (onAbort) signal.removeEventListener('abort', onAbort)
-          }),
-          new Promise<never>((_resolve, reject) => {
-            onAbort = () => reject(closed())
-            signal.addEventListener('abort', onAbort, { once: true })
-          }),
-        ])
+        const handle = await untilClosed(picker({ suggestedName: options.name }))
         if (!handle || signal.aborted) return { saved: false }
         const writable = await handle.createWritable()
         const abort = () => {
@@ -188,7 +189,7 @@ export function createPluginFiles(bridge: FileBridge | undefined, signal: AbortS
     open: (input: FileOpenOptions) => {
       const options = parseFileOptions('open', input)
       if (bridge) return direct((id) => bridge.open(id, options))
-      return openFromLastFolder(options).catch((error: unknown) => {
+      return pickerOpen(options).catch((error: unknown) => {
         throw error instanceof PluginError ? error : unavailable()
       })
     },

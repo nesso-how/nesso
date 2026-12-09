@@ -145,3 +145,51 @@ test('browser saves use the picker immediately and fall back to download without
   await Promise.resolve()
   assert.equal(handle.createWritable.mock.callCount(), 2)
 })
+
+test('browser opens remember folders per format and fall back to the file input', async (t) => {
+  const controller = new AbortController()
+  const files = createPluginFiles(undefined, controller.signal)
+  const options = { extensions: ['jsonld', 'json'], mimeTypes: ['application/ld+json'] }
+  const handle = { getFile: async () => new File(['{}'], 'map.jsonld') }
+  const picker = t.mock.fn(async (_options: unknown) => [handle])
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'showOpenFilePicker')
+  Object.defineProperty(globalThis, 'showOpenFilePicker', { configurable: true, value: picker })
+  t.after(() => {
+    if (descriptor) Object.defineProperty(globalThis, 'showOpenFilePicker', descriptor)
+    else Reflect.deleteProperty(globalThis, 'showOpenFilePicker')
+  })
+  assert.deepEqual(await files.open(options), {
+    name: 'map.jsonld',
+    mediaType: 'application/octet-stream',
+    text: '{}',
+  })
+  assert.deepEqual(picker.mock.calls[0].arguments[0], {
+    id: 'jsonld',
+    types: [{ accept: { 'application/ld+json': ['.jsonld', '.json'] } }],
+  })
+  picker.mock.mockImplementationOnce(async () => {
+    throw new DOMException('Cancelled', 'AbortError')
+  })
+  assert.equal(await files.open(options), null)
+  picker.mock.mockImplementationOnce(async () => {
+    throw new DOMException('Denied', 'SecurityError')
+  })
+  const input: { click: () => void; remove: () => void; oncancel?: () => void } = {
+    click: () => input.oncancel?.(),
+    remove: () => {},
+  }
+  const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => input, body: { append: () => {} } },
+  })
+  t.after(() => {
+    if (documentDescriptor) Object.defineProperty(globalThis, 'document', documentDescriptor)
+    else Reflect.deleteProperty(globalThis, 'document')
+  })
+  assert.equal(await files.open(options), null)
+  picker.mock.mockImplementationOnce(() => new Promise(() => {}))
+  const revoked = files.open(options)
+  controller.abort()
+  await assert.rejects(revoked, { code: 'closed' })
+})

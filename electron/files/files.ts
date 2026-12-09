@@ -10,7 +10,7 @@ function fail(message: string): never {
 }
 
 export function connectFiles(trusted: TrustedRequest) {
-  let lastJsonFolder: string | undefined
+  const lastFolders = new Map<string, string>()
   const active = new Map<number, { id: string; cancelled: boolean }>()
   ipcMain.on('files:cancel', (event, id: unknown) => {
     if (!trusted(event)) return
@@ -34,11 +34,9 @@ export function connectFiles(trusted: TrustedRequest) {
       try {
         if (kind === 'open') {
           const options = parseFileOptions('open', input)
-          const json = options.extensions.some(
-            (extension) => extension === 'json' || extension === 'jsonld',
-          )
+          const format = options.extensions[0]
           const result = await dialog.showOpenDialog(window, {
-            defaultPath: json ? lastJsonFolder : undefined,
+            defaultPath: lastFolders.get(format),
             properties: ['openFile'],
             filters: [{ name: 'Text files', extensions: options.extensions }],
           })
@@ -48,7 +46,7 @@ export function connectFiles(trusted: TrustedRequest) {
             options.mimeTypes[0] ?? 'application/octet-stream',
             current,
           )
-          if (json && current()) lastJsonFolder = dirname(result.filePaths[0])
+          if (current()) lastFolders.set(format, dirname(result.filePaths[0]))
           return file
         }
         const options = parseFileOptions('save', input)
