@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { defaultLocale } from '@nesso-how/i18n'
-import { canvasTabShortcuts, shortcutDefaults, type Shortcuts } from '@nesso-how/core'
+import { canvasTabKeys, type Shortcuts } from '@nesso-how/core'
 import {
   ActionIcon,
   IconButton,
@@ -27,9 +27,8 @@ import { MapActions } from './MapActions'
 import { ActionBadge } from './ActionBadge'
 
 const tabShortcut = (index: number, shortcuts: Shortcuts | undefined) => {
-  if (!window.nessoMenu || index > 8) return undefined
-  const action = canvasTabShortcuts[index]
-  return shortcutText(shortcuts?.[action] ?? shortcutDefaults()[action].keys[0])
+  const shortcut = window.nessoMenu && canvasTabKeys(shortcuts)[index]
+  return shortcut ? shortcutText(shortcut) : undefined
 }
 
 export function MapHeader({

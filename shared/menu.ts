@@ -1,14 +1,8 @@
-import { canvasTabShortcuts, isShortcut } from '@nesso-how/core'
+import { isShortcut } from '@nesso-how/core'
 import { locales } from '@nesso-how/i18n'
 import { z } from 'zod'
 
-export const menuShortcuts = [
-  'undo',
-  'redo',
-  'selectAll',
-  'settings',
-  ...canvasTabShortcuts,
-] as const
+export const menuShortcuts = ['undo', 'redo', 'selectAll', 'settings', 'canvasTabs'] as const
 
 export const menuState = z.strictObject({
   locale: z.enum(locales),

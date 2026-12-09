@@ -7,6 +7,7 @@ import { RotateCcw } from 'lucide-react'
 import { host, useNessoStore } from '@/store'
 import { useTranslation } from '@/i18n'
 import {
+  actionKeys,
   activeKeys,
   editorConflict,
   shortcutConflict,
@@ -32,6 +33,9 @@ const reservedShortcuts = (mac: boolean) =>
     : mac
       ? ['Meta+Q', 'Meta+W', 'Meta+H', 'Alt+Meta+H', 'Meta+M']
       : ['Control+Q', 'Control+W', 'Control+M']
+
+const modifiers = ['Control', 'Alt', 'Shift', 'Meta']
+const held = (event: KeyboardEvent) => modifiers.filter((key) => event.getModifierState(key))
 
 const setShortcut = (action: ShortcutAction, value: string | null) =>
   host.store.applyOperations([{ kind: 'preferences.shortcut', action, value }])
@@ -72,6 +76,7 @@ function ShortcutRecorder({
   const { action, label, keys, aliases = [], modifier } = row
   const restoreConflict = () =>
     [...keys, ...aliases]
+      .flatMap((key) => actionKeys(action, key))
       .map((key) => shortcutConflict(groups, shortcuts, group, action, key))
       .find(Boolean)
   const t = useTranslation()
@@ -79,10 +84,37 @@ function ShortcutRecorder({
   const button = useRef<HTMLButtonElement>(null)
   const [recording, setRecording] = useState(false)
   const [error, setError] = useState('')
+  const tabKeys = useRef<string>(undefined)
+  const tabs = action === 'canvasTabs'
   const custom = shortcuts?.[action]
   const stop = () => {
+    tabKeys.current = undefined
     setRecording(false)
     setError('')
+  }
+  const save = (value: string) => {
+    const handled = actionKeys(action, value)
+    const conflict = handled
+      .map((key) => shortcutConflict(groups, shortcuts, group, action, key))
+      .find(Boolean)
+    if (conflict) return setError(t('shortcutInUse', { name: conflict.label }))
+    const mac = isMacPlatform()
+    if (handled.some((key) => editorConflict(group, row, key, mac)))
+      return setError(t('shortcutInEditor'))
+    if (handled.some((key) => reservedShortcuts(mac).includes(key)))
+      return setError(t('shortcutReserved'))
+    const typingModifiers = mac ? ['Control', 'Meta'] : ['Control', 'Alt', 'Meta']
+    if (
+      modifier &&
+      !value
+        .split('+')
+        .slice(0, -1)
+        .some((key) => typingModifiers.includes(key))
+    )
+      return setError(t(mac ? 'shortcutNeedsCommand' : 'shortcutNeedsModifier'))
+    const restore = keys.length === 1 && keys[0] === value && !restoreConflict()
+    setShortcut(action, restore ? null : value)
+    stop()
   }
 
   return (
@@ -108,24 +140,16 @@ function ShortcutRecorder({
           event.preventDefault()
           event.stopPropagation()
           if (shortcut === 'Escape') return stop()
-          if (!shortcut || event.repeat) return
-          const conflict = shortcutConflict(groups, shortcuts, group, action, shortcut)
-          if (conflict) return setError(t('shortcutInUse', { name: conflict.label }))
-          const mac = isMacPlatform()
-          if (editorConflict(group, row, shortcut, mac)) return setError(t('shortcutInEditor'))
-          if (reservedShortcuts(mac).includes(shortcut)) return setError(t('shortcutReserved'))
-          const typingModifiers = mac ? ['Control', 'Meta'] : ['Control', 'Alt', 'Meta']
-          if (
-            modifier &&
-            !shortcut
-              .split('+')
-              .slice(0, -1)
-              .some((key) => typingModifiers.includes(key))
-          )
-            return setError(t(mac ? 'shortcutNeedsCommand' : 'shortcutNeedsModifier'))
-          const restore = keys.length === 1 && keys[0] === shortcut && !restoreConflict()
-          setShortcut(action, restore ? null : shortcut)
-          stop()
+          if (tabs) {
+            const pressed = modifiers.includes(event.key)
+            tabKeys.current = pressed ? [...held(event.nativeEvent), '1'].join('+') : undefined
+            if (!pressed && !event.repeat) setError(t('shortcutModifiersOnly'))
+            return
+          }
+          if (shortcut && !event.repeat) save(shortcut)
+        }}
+        onKeyUp={(event) => {
+          if (recording && tabKeys.current && !held(event.nativeEvent).length) save(tabKeys.current)
         }}
       >
         {recording ? (
@@ -133,7 +157,12 @@ function ShortcutRecorder({
             {t('pressShortcut')}
           </span>
         ) : (
-          <Keycaps id={`${id}-keys`} keys={activeKeys({ action, label, keys }, shortcuts)} />
+          <Keycaps
+            id={`${id}-keys`}
+            keys={activeKeys({ action, label, keys }, shortcuts).map((key) =>
+              action === 'canvasTabs' ? `${key}–9` : key,
+            )}
+          />
         )}
       </button>
       {custom && !recording && (

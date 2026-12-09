@@ -1,4 +1,4 @@
-import { isShortcut, shortcutActions, type Preferences } from '@nesso-how/core'
+import { isActionShortcut, shortcutActions, type Preferences } from '@nesso-how/core'
 import { isLocale } from '@nesso-how/i18n'
 import type { ThemeDefinition } from '@nesso-how/plugin'
 import { SchemaError } from '@nesso-how/schema'
@@ -89,7 +89,7 @@ function applyShortcut(
   { action, value }: Extract<HostOperation, { kind: 'preferences.shortcut' }>,
 ): Preferences {
   if (!shortcutActions.includes(action)) fail('preferences.shortcuts', 'Unknown shortcut action')
-  if (value !== null && !isShortcut(value))
+  if (value !== null && !isActionShortcut(action, value))
     fail(`preferences.shortcuts.${action}`, 'Invalid shortcut')
   const { [action]: previous, ...rest } = preferences.shortcuts ?? {}
   if ((previous ?? null) === value) return preferences

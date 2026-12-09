@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { eventShortcut, isShortcut, matchesShortcut, type KeyInput } from './shortcuts.ts'
+import {
+  canvasTabKeys,
+  eventShortcut,
+  isActionShortcut,
+  isShortcut,
+  matchesShortcut,
+  type KeyInput,
+} from './shortcuts.ts'
 
 const press = (key: string, code = '', modifiers: Partial<KeyInput> = {}): KeyInput => ({
   key,
@@ -69,4 +76,16 @@ test('a custom combination replaces every default of its action', () => {
     matchesShortcut(press('u', 'KeyU', { altKey: true }), { undo: 'Alt+U' }, 'undo'),
     true,
   )
+})
+
+test('canvas tabs share the modifiers of the first tab', () => {
+  assert.equal(canvasTabKeys(undefined, true)[8], 'Meta+9')
+  assert.deepEqual(canvasTabKeys({ canvasTabs: 'Control+Alt+1' }).slice(0, 2), [
+    'Control+Alt+1',
+    'Control+Alt+2',
+  ])
+  assert.equal(isActionShortcut('canvasTabs', 'Alt+1'), true)
+  for (const value of ['Alt+2', '1', 'Alt+K'])
+    assert.equal(isActionShortcut('canvasTabs', value), false, value)
+  assert.equal(isActionShortcut('undo', 'Alt+2'), true)
 })

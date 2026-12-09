@@ -10,7 +10,7 @@ import {
 import type { TrustedRequest } from '../ipc.ts'
 import { ElectronError } from '../errors.ts'
 import { logError } from '../logs.ts'
-import { canvasTabShortcuts, matchesShortcut, shortcutDefaults } from '@nesso-how/core'
+import { canvasTabKeys, eventShortcut, shortcutDefaults } from '@nesso-how/core'
 import { menuShortcuts, menuState, type MenuCommand, type MenuState } from '../../shared/menu.ts'
 import { isAllowedExternalLink } from '../../shared/link-policy.ts'
 import en from './menu-locales/en.json' with { type: 'json' }
@@ -188,17 +188,15 @@ export function connectTabShortcuts(contents: WebContents) {
   const mac = process.platform === 'darwin'
   contents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || state.recording) return
-    const key = {
+    const shortcut = eventShortcut({
       key: input.key,
       code: input.code,
       ctrlKey: input.control,
       altKey: input.alt,
       shiftKey: input.shift,
       metaKey: input.meta,
-    }
-    const index = canvasTabShortcuts.findIndex((action) =>
-      matchesShortcut(key, state.shortcuts, action, mac),
-    )
+    })
+    const index = shortcut ? canvasTabKeys(state.shortcuts, mac).indexOf(shortcut) : -1
     if (index < 0) return
     event.preventDefault()
     if (!input.isAutoRepeat) contents.send('menu:tab', index)
