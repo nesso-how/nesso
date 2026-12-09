@@ -121,6 +121,7 @@
   "pluginEnableFailedDescription": "无法启用 {{name}}。请重试。",
   "pluginDisableFailed": "无法禁用插件",
   "pluginDisableFailedDescription": "无法禁用 {{name}}。请重试。",
+  "pluginChangeBusy": "另一项插件更改正在进行中。请在完成后重试。",
   "pluginRemoveFailed": "无法移除插件",
   "pluginRemoveFailedDescription": "无法从此设备移除 {{name}}。请重试。",
   "pluginDevelopmentSource": "来源：内部开发提案。未经 Nesso 审核。",

@@ -122,6 +122,7 @@
   "pluginEnableFailedDescription": "{{name}} could not be enabled. Try again.",
   "pluginDisableFailed": "Could not disable plugin",
   "pluginDisableFailedDescription": "{{name}} could not be disabled. Try again.",
+  "pluginChangeBusy": "Another plugin change is in progress. Try again when it finishes.",
   "pluginRemoveFailed": "Could not remove plugin",
   "pluginRemoveFailedDescription": "Could not remove {{name}} from this device. Try again.",
   "pluginDevelopmentSource": "Source: internal development proposal. Not reviewed by Nesso.",

@@ -123,6 +123,7 @@
   "pluginEnableFailedDescription": "Non è stato possibile abilitare {{name}}. Riprova.",
   "pluginDisableFailed": "Impossibile disabilitare il plugin",
   "pluginDisableFailedDescription": "Non è stato possibile disabilitare {{name}}. Riprova.",
+  "pluginChangeBusy": "È in corso un’altra modifica ai plugin. Riprova quando è terminata.",
   "pluginRemoveFailed": "Impossibile rimuovere il plugin",
   "pluginRemoveFailedDescription": "Impossibile rimuovere {{name}} da questo dispositivo. Riprova.",
   "pluginDevelopmentSource": "Origine: proposta interna di sviluppo. Non verificata da Nesso.",

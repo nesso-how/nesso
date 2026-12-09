@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { defaultLocale } from '@nesso-how/i18n'
 import { canvasTabKeys, type Shortcuts } from '@nesso-how/core'
 import {
@@ -69,6 +69,8 @@ export function MapHeader({
   const panel = usePluginPanel()
   const root = useRef<HTMLDivElement>(null)
   const measure = useRef<HTMLDivElement>(null)
+  const graphTab = useRef<HTMLButtonElement>(null)
+  const disabling = useRef(false)
   const [layout, setLayout] = useState<CanvasTabLayout | null>(null)
   const activeIndex = preview ? -1 : tabs.findIndex(({ id }) => id === panel?.actionId)
   const value = activeIndex < 0 ? 'graph' : tabs[activeIndex].id
@@ -127,6 +129,7 @@ export function MapHeader({
     const key = tabShortcut(index, shortcuts)
     return (
       <Tabs.Tab
+        ref={value === 'graph' ? graphTab : undefined}
         key={value}
         value={value}
         disabled={readonly && value !== 'graph'}
@@ -136,6 +139,13 @@ export function MapHeader({
         {children}
       </Tabs.Tab>
     )
+  }
+
+  const keepKeysFromTabList = (event: KeyboardEvent) => event.stopPropagation()
+  const focusGraphTabAfterDisable = () => {
+    const target = disabling.current ? graphTab.current : true
+    disabling.current = false
+    return target
   }
 
   const enableMenu = disabledPlugins.length > 0 && (
@@ -204,7 +214,7 @@ export function MapHeader({
           return (
             <ContextMenu.Root key={item.key}>
               <ContextMenu.Trigger render={trigger} />
-              <MenuPopup>
+              <MenuPopup onKeyDown={keepKeysFromTabList}>
                 <MenuItem onClick={() => setDisableTarget(owner)}>{t('pluginDisable')}</MenuItem>
                 {enableMenu}
               </MenuPopup>
@@ -287,8 +297,10 @@ export function MapHeader({
         description={t('pluginLifecycleDescription')}
         cancelLabel={t('cancel')}
         confirmLabel={t('pluginDisable')}
+        finalFocus={focusGraphTabAfterDisable}
         onConfirm={() => {
           if (disableTarget) void setPluginEnabled(disableTarget, false)
+          disabling.current = true
           setDisableTarget(undefined)
         }}
       />

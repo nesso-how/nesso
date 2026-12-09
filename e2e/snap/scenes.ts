@@ -41,6 +41,7 @@ export function labels(lang: Locale) {
     settings: t('settings'),
     shortcuts: t('shortcuts'),
     about: t('about'),
+    disablePlugin: t('pluginDisable'),
   }
 }
 
@@ -80,7 +81,10 @@ export const scenes: Record<string, Scene> = {
   'plugin-tab-menu': {
     compact: false,
     fixture: () => [seen],
-    steps: (labels) => [{ kind: 'click', role: 'tab', name: labels.reviewTab, button: 'right' }],
+    steps: (labels) => [
+      { kind: 'click', role: 'tab', name: labels.reviewTab, button: 'right' },
+      { kind: 'wait', role: 'menuitem', name: labels.disablePlugin },
+    ],
   },
   graph: {
     fixture: () => [seen, { kind: 'map.activate', id: null }],

@@ -461,13 +461,20 @@ export async function initializeExternalPlugins(signal: AbortSignal) {
   }
 }
 
+function notifyBusy(title: 'pluginEnableFailed' | 'pluginDisableFailed' | 'pluginRemoveFailed') {
+  const t = getTranslation()
+  notifications.api.notify({ tone: 'warning', title: t(title), description: t('pluginChangeBusy') })
+  return false
+}
+
 export async function setPluginEnabled(target: PluginEntry, enabled: boolean) {
   const entry = registry
     .getSnapshot()
     .find((plugin) => plugin.id === target.id && plugin.contentId === target.contentId)
   const bridge = window.nessoPlugins
   const bundled = bundledActions.find(({ source }) => source.name === target.id)
-  if (!entry || changing.size || (entry.contentId ? !bridge : !bundled)) return
+  if (!entry || (entry.contentId ? !bridge : !bundled)) return
+  if (changing.size) return notifyBusy(enabled ? 'pluginEnableFailed' : 'pluginDisableFailed')
   changing.add(entry.id)
   stopActionsForPlugin(entry.id)
   const controller = new AbortController()
@@ -534,7 +541,8 @@ export async function setPluginEnabled(target: PluginEntry, enabled: boolean) {
 
 export async function removeExternalPlugin(contentId: string) {
   const entry = registry.getSnapshot().find((plugin) => plugin.contentId === contentId)
-  if (!entry || !window.nessoPlugins || changing.size) return
+  if (!entry || !window.nessoPlugins) return
+  if (changing.size) return notifyBusy('pluginRemoveFailed')
   changing.add(entry.id)
   stopActionsForPlugin(entry.id)
   try {
