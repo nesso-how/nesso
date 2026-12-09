@@ -11,6 +11,7 @@ import type { BackupBridge } from '../shared/backup.js'
 import type { MenuBridge, MenuCommand } from '../shared/menu.js'
 import type { WhatsNewBridge } from '../shared/whats-new.js'
 import type { LogBridge } from '../shared/logs.js'
+import type { AppearanceBridge } from '../shared/appearance.js'
 
 const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron')
 const beforeSave = (request: string, reply: string, save: () => Promise<boolean>) => {
@@ -63,6 +64,10 @@ const logs: LogBridge = {
   error: (log) => ipcRenderer.send('logs:error', log),
 }
 contextBridge.exposeInMainWorld('nessoLog', logs)
+const appearance: AppearanceBridge = {
+  set: (value) => ipcRenderer.send('appearance:set', value),
+}
+contextBridge.exposeInMainWorld('nessoAppearance', appearance)
 let storageSession: Promise<number> | undefined
 const session = () => (storageSession ??= ipcRenderer.invoke('storage:session'))
 const persistence: PersistenceBridge = {

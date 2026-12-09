@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createNessoStore } from '../store/create.ts'
-import { connectTheme } from './index.ts'
+import { connectTheme, syncAppearance } from './index.ts'
 import themeFixture from '../../packages/plugin/test/theme.json' with { type: 'json' }
 
 const createSystem = () => {
@@ -58,6 +58,8 @@ test('the host resolves the color scheme from the appearance preference or the s
   const system = createSystem()
   const applied: string[] = []
   const disconnect = connectTheme(host, system, (_definition, scheme) => applied.push(scheme))
+  const synced: string[] = []
+  const stopSync = syncAppearance(host, (appearance) => synced.push(appearance))
   const setAppearance = (value: 'system' | 'light' | 'dark') =>
     host.store.applyOperations([{ kind: 'preferences.appearance', value }])
   system.change(true)
@@ -68,7 +70,11 @@ test('the host resolves the color scheme from the appearance preference or the s
   setAppearance('system')
   host.store.setConceptLabel(host.store.getState().graph.concepts[0].id, 'Renamed')
   assert.deepEqual(applied, ['light', 'dark', 'light', 'dark'])
+  assert.deepEqual(synced, ['system', 'light', 'dark', 'system'])
   disconnect()
+  stopSync()
   system.change(false)
+  setAppearance('dark')
   assert.equal(applied.length, 4)
+  assert.equal(synced.length, 4)
 })
