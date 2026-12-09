@@ -57,13 +57,7 @@ export function WhatsNewDialog({
   const title = useRef<HTMLHeadingElement>(null)
   return (
     <Dialog.Root open={notes !== null} onOpenChange={(open) => (open ? onOpen?.() : onClose())}>
-      {onOpen && (
-        <Dialog.Trigger
-          render={<Button size="sm" variant="outline" className="font-sans text-xs" />}
-        >
-          {t('whatsNew')}
-        </Dialog.Trigger>
-      )}
+      {onOpen && <Dialog.Trigger>{t('whatsNew')}</Dialog.Trigger>}
       {notes && (
         <DialogPopup
           className="flex max-h-9/10 flex-col"

@@ -449,15 +449,19 @@ test('earlier preferences migrate losslessly and seed the tab order after preser
   }
 })
 
-test('version 5 preferences drop the retired rearrange shortcut', async () => {
+test('version 5 preferences drop rearrange and merge canvas tab shortcuts', async () => {
   const storage = savedStorage()
   const { preferences } = storage.records.get('preferences') as { preferences: Preferences }
-  storage.records.set('preferences', {
-    version: 5,
-    preferences: { ...preferences, shortcuts: { mapRearrange: 'L', search: 'Alt+K' } },
-  })
+  const shortcuts = {
+    mapRearrange: 'L',
+    search: 'Alt+K',
+    canvasTab2: 'Alt+J',
+    canvasTab3: 'Alt+Meta+3',
+    canvasTab4: 'Control+4',
+  }
+  storage.records.set('preferences', { version: 5, preferences: { ...preferences, shortcuts } })
   const loaded = await loadPersistence(storage)
-  const expected = { ...preferences, shortcuts: { search: 'Alt+K' } }
+  const expected = { ...preferences, shortcuts: { search: 'Alt+K', canvasTabs: 'Alt+Meta+1' } }
   assert.deepEqual(loaded.blocked, [])
   assert.deepEqual(loaded.preferences, expected)
   assert.deepEqual(loaded.upgrades?.preferences, { version: 6, preferences: expected })

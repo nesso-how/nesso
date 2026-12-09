@@ -8,7 +8,6 @@ import type { AppUpdater } from 'electron-updater'
 import {
   connectUpdates,
   CONFIRM_TIMEOUT_MS,
-  INSTALL_FEEDBACK_MS,
   INSTALL_TIMEOUT_MS,
   STARTUP_CHECK_FALLBACK_MS,
   type UpdateState,
@@ -68,11 +67,33 @@ test('updates check once startup completes and hourly without overlap, retrying 
   check()
   assert.equal(updater.checkForUpdates.mock.callCount(), 1)
   pending.reject(new Error('Offline'))
-  await pending.promise.catch(() => {})
+  await setImmediate()
   assert.equal(updates.getState(), null)
   updater.checkForUpdates.mock.mockImplementationOnce(async () => null)
   check()
   assert.equal(updater.checkForUpdates.mock.callCount(), 2)
+})
+
+test('manual checks join a pending check and report the resulting state or failure', async (context) => {
+  const pending = Promise.withResolvers<null>()
+  const { updater, nativeUpdater, updates, check } = fixture(context, () => pending.promise)
+  const manual = updates.check()
+  check()
+  assert.equal(updater.checkForUpdates.mock.callCount(), 1)
+  pending.reject(new Error('Offline'))
+  assert.equal(await manual, 'failed')
+  updater.checkForUpdates.mock.mockImplementationOnce(async () => null)
+  assert.equal(await updates.check(), null)
+  updater.checkForUpdates.mock.mockImplementationOnce(async () => {
+    updater.emit('update-available', { version })
+    return null
+  })
+  assert.deepEqual(await updates.check(), { status: 'downloading', version })
+  assert.deepEqual(await updates.check(), { status: 'downloading', version })
+  updater.emit('update-downloaded')
+  nativeUpdater.emit('update-downloaded')
+  assert.deepEqual(await updates.check(), { status: 'ready', version })
+  assert.equal(updater.checkForUpdates.mock.callCount(), 3)
 })
 
 test('updates still check after the fallback when startup never completes', (context) => {
@@ -111,8 +132,6 @@ test('updates download automatically but restart only after confirmation, valida
   assert.equal(updater.quitAndInstall.mock.callCount(), 0)
   updates.install(true)
   assert.deepEqual(updates.getState(), { status: 'installing', version })
-  assert.equal(updater.quitAndInstall.mock.callCount(), 0)
-  context.mock.timers.tick(INSTALL_FEEDBACK_MS)
   assert.equal(updater.quitAndInstall.mock.callCount(), 1)
   updates.install(true)
   assert.equal(updater.quitAndInstall.mock.callCount(), 1)
@@ -273,7 +292,6 @@ test('Windows and Linux updates become ready without the macOS native updater', 
   assert.deepEqual(updates.getState(), { status: 'ready', version, error: 'save' })
   updates.restart()
   updates.install(true)
-  context.mock.timers.tick(INSTALL_FEEDBACK_MS)
   assert.equal(updater.quitAndInstall.mock.callCount(), 1)
 })
 
@@ -300,7 +318,6 @@ test('failed or missing save acknowledgements prevent restarting and allow retry
   assert.equal(updater.quitAndInstall.mock.callCount(), 0)
   updates.restart()
   updates.install(true)
-  context.mock.timers.tick(INSTALL_FEEDBACK_MS)
   assert.equal(updater.quitAndInstall.mock.callCount(), 1)
   assert.equal(updater.downloadUpdate.mock.callCount(), 1)
 })
@@ -315,13 +332,10 @@ test('installation failures preserve the downloaded version and allow retrying',
     throw new Error('Install failed')
   })
   updates.install(true)
-  assert.equal(updater.quitAndInstall.mock.callCount(), 0)
-  context.mock.timers.tick(INSTALL_FEEDBACK_MS)
   assert.deepEqual(updates.getState(), { status: 'ready', version, error: 'install' })
   updates.restart()
   updates.install(true)
   assert.deepEqual(updates.getState(), { status: 'installing', version })
-  context.mock.timers.tick(INSTALL_FEEDBACK_MS)
   assert.equal(updater.quitAndInstall.mock.callCount(), 2)
   assert.equal(updater.downloadUpdate.mock.callCount(), 1)
 })
@@ -342,12 +356,10 @@ test('stalled confirmations and restarts recover, and updates install on quit on
   assert.equal(updater.quitAndInstall.mock.callCount(), 0)
   updates.restart()
   updates.install(true)
-  context.mock.timers.tick(INSTALL_FEEDBACK_MS)
   assert.equal(updater.quitAndInstall.mock.callCount(), 1)
   context.mock.timers.tick(INSTALL_TIMEOUT_MS)
   assert.deepEqual(updates.getState(), { status: 'ready', version, error: 'install' })
   updates.restart()
   updates.install(true)
-  context.mock.timers.tick(INSTALL_FEEDBACK_MS)
   assert.equal(updater.quitAndInstall.mock.callCount(), 2)
 })

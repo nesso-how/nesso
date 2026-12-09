@@ -5,8 +5,8 @@ See [README.md](README.md) for the product overview and [docs/architecture.md](d
 ## Code
 
 - Leave changes uncommitted and unpushed unless the user explicitly requests a commit or push.
-- Before opening a PR, run `pnpm check:architecture --git` and the full `pnpm test:e2e`, and resolve or report blockers before proceeding. Squash merges turn PR titles into the `CHANGELOG.md` entries.
-- Complete applicable sections of `.github/pull_request_template.md` for PRs and the matching `.github/ISSUE_TEMPLATE/` template for issues, when available.
+- Before opening a PR, run `pnpm check:architecture --git`, plus the full `pnpm test:e2e` when the branch changes code outside `scripts/`, `.github/`, and documentation. Resolve or report blockers before proceeding. Squash merges turn PR titles into the `CHANGELOG.md` entries.
+- Complete applicable sections of `.github/pull_request_template.md` for PRs and the matching `.github/ISSUE_TEMPLATE/` template for issues, created with `pnpm issue`.
 - Before implementing an issue, resolve its open decisions with the user and record them in the issue body. During implementation, stop and ask before choices that are costly to reverse or outside the agreed scope, such as persisted formats, compatibility, plugin API, dependencies, security, or user-visible behavior the issue leaves open, and record the answers; settle other choices with the simplest option consistent with the issue.
 - Enable auto-merge only on explicit request; watch the PR until merged or blocked, and report blockers.
 - Run the `review` subagent only through `/review` or on explicit request; otherwise ask the user first.
@@ -14,7 +14,7 @@ See [README.md](README.md) for the product overview and [docs/architecture.md](d
 - After a PR merges during the session, delete its local branch and remove the session's worktree once the merged PR head matches the local branch, or `git diff` shows the same changes against each base, and the worktree is clean; use the harness's worktree tool when available, leaving the worktree first if the session runs in it. Leave other branches and worktrees untouched.
 - Centralize migration ladders in a dedicated `migrations.ts` file within the owning module, separate from current-format parsers. Create migration files only when a migration exists; avoid generic migration frameworks or scattered compatibility branches. Follow and maintain the [compatibility guide and data format index](docs/compatibility.md).
 - Keep `docs/compatibility.md` to durable policy and the format index; describe version-specific changes, such as plugin API bumps, in the commit's `BREAKING CHANGE:` footer, which feeds `CHANGELOG.md`.
-- Prefer the smallest clear implementation. Reuse existing code; avoid unnecessary abstractions, duplication, and redundant tests without sacrificing readability, correctness, or essential coverage.
+- Prefer the smallest clear implementation, measured by the diff: before reporting, remove or merge any lines the same behavior does not need. Reuse existing code; avoid unnecessary abstractions, duplication, and redundant tests without sacrificing readability, correctness, or essential coverage.
 - Keep tests proportional to the change: extend existing tests and fixtures first, and cover each behavior at the lowest reliable level. Reserve E2E for UI or platform integration that lower levels cannot exercise.
 - Keep AGENTS.md files minimal: durable development rules and architectural boundaries only. Do not duplicate inherited instructions, implementation details, functional specifications, or progress reports; keep supported behavior in types, validators, and tests. Enforce rules that types, Fallow, oxlint, or `scripts/check-architecture.ts` can check exactly instead of stating them here.
 - Use English for code, tests, and scripts. Keep data and documentation in native formats.

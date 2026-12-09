@@ -83,11 +83,13 @@ export function SettingsDialog({
   onPageChange: setPage,
   onDiscover,
   whatsNew,
+  update,
 }: {
   page: string
   onPageChange: (page: string) => void
   onDiscover: () => void
   whatsNew: ReactNode
+  update: ReactNode
 }) {
   const preferences = useNessoStore((state) => state.preferences)
   const locale = preferences.locale ?? defaultLocale
@@ -198,7 +200,12 @@ export function SettingsDialog({
           <PluginSettings page={page} onPageChange={setPage} titleRef={pageTitle} />
           {page === 'shortcuts' && <ShortcutSettings titleRef={pageTitle} />}
           {page === 'about' && (
-            <About titleRef={pageTitle} onDiscover={onDiscover} whatsNew={whatsNew} />
+            <About
+              titleRef={pageTitle}
+              onDiscover={onDiscover}
+              whatsNew={whatsNew}
+              update={update}
+            />
           )}
           {page === 'ai' && window.nessoAi && <AiPage ai={window.nessoAi} mcp={window.nessoMcp} />}
           {page === 'general' && (

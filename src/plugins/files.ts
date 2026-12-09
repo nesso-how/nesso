@@ -8,7 +8,13 @@ import {
 } from '@nesso-how/plugin/runtime'
 import type { FileBridge } from '../../shared/files.ts'
 
+const pickerSuffixLimit = 16
+
 type PickerHost = {
+  readonly showOpenFilePicker?: (options: {
+    readonly id: string
+    readonly types: readonly { readonly accept: Record<string, string[]> }[]
+  }) => Promise<readonly Pick<FileSystemFileHandle, 'getFile'>[]>
   readonly showSaveFilePicker?: (options: { readonly suggestedName: string }) => Promise<{
     readonly createWritable: () => Promise<
       Pick<FileSystemWritableFileStream, 'write' | 'close' | 'abort'>
@@ -31,6 +37,20 @@ export function createPluginFiles(bridge: FileBridge | undefined, signal: AbortS
         throw error instanceof PluginError ? error : unavailable()
       })
       .finally(() => signal.removeEventListener('abort', onAbort))
+  }
+  const readFile = async (file: File): Promise<FileOpenResult> => {
+    const tooLarge = () =>
+      new PluginError('invalid-input', [{ path: 'files', message: 'File limit exceeded' }])
+    if (signal.aborted) throw closed()
+    if (file.size > fileTextLimit) throw tooLarge()
+    const bytes = await file.arrayBuffer()
+    if (signal.aborted) throw closed()
+    if (bytes.byteLength > fileTextLimit) throw tooLarge()
+    return {
+      name: file.name,
+      mediaType: file.type || 'application/octet-stream',
+      text: new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+    }
   }
   const browserOpen = (options: FileOpenOptions): Promise<FileOpenResult> =>
     new Promise((resolve, reject) => {
@@ -64,32 +84,55 @@ export function createPluginFiles(bridge: FileBridge | undefined, signal: AbortS
           resolve(null)
           return
         }
-        if (file.size > fileTextLimit) {
-          reject(
-            new PluginError('invalid-input', [{ path: 'files', message: 'File limit exceeded' }]),
-          )
-          return
-        }
-        void file
-          .arrayBuffer()
-          .then((bytes) => {
-            if (signal.aborted) throw closed()
-            if (bytes.byteLength > fileTextLimit)
-              throw new PluginError('invalid-input', [
-                { path: 'files', message: 'File limit exceeded' },
-              ])
-            return {
-              name: file.name,
-              mediaType: file.type || 'application/octet-stream',
-              text: new TextDecoder('utf-8', { fatal: true }).decode(bytes),
-            }
-          })
-          .then(resolve, reject)
+        void readFile(file).then(resolve, reject)
       }
       signal.addEventListener('abort', abort, { once: true })
       document.body.append(input)
       input.click()
     })
+  const untilClosed = <T>(pending: Promise<T>): Promise<T> => {
+    let onAbort: (() => void) | undefined
+    return Promise.race([
+      pending.finally(() => {
+        if (onAbort) signal.removeEventListener('abort', onAbort)
+      }),
+      new Promise<never>((_resolve, reject) => {
+        onAbort = () => reject(closed())
+        signal.addEventListener('abort', onAbort, { once: true })
+      }),
+    ])
+  }
+  const pickerOpen = async (options: FileOpenOptions): Promise<FileOpenResult> => {
+    if (signal.aborted) throw closed()
+    const picker = (globalThis as PickerHost).showOpenFilePicker
+    const suffixes = options.extensions.map((extension) => `.${extension}`)
+    if (!picker || suffixes.some((suffix) => suffix.length > pickerSuffixLimit))
+      return browserOpen(options)
+    const [mimeType = 'application/octet-stream', ...mimeTypes] = options.mimeTypes
+    let handle: Pick<FileSystemFileHandle, 'getFile'>
+    try {
+      ;[handle] = await untilClosed(
+        picker({
+          id: options.extensions[0],
+          types: [
+            {
+              accept: {
+                ...Object.fromEntries(mimeTypes.map((type) => [type, []])),
+                [mimeType]: suffixes,
+              },
+            },
+          ],
+        }),
+      )
+    } catch (error) {
+      if (!(error instanceof DOMException)) throw error
+      if (error.name === 'AbortError') return null
+      if (error.name !== 'SecurityError' && error.name !== 'NotAllowedError') throw error
+      return browserOpen(options)
+    }
+    if (signal.aborted) throw closed()
+    return readFile(await untilClosed(handle.getFile()))
+  }
   const browserSave = async (options: FileSaveOptions): Promise<{ saved: boolean }> => {
     if (signal.aborted) return Promise.reject(closed())
     const content =
@@ -99,16 +142,7 @@ export function createPluginFiles(bridge: FileBridge | undefined, signal: AbortS
     const picker = (globalThis as PickerHost).showSaveFilePicker
     if (picker) {
       try {
-        let onAbort: (() => void) | undefined
-        const handle = await Promise.race([
-          picker({ suggestedName: options.name }).finally(() => {
-            if (onAbort) signal.removeEventListener('abort', onAbort)
-          }),
-          new Promise<never>((_resolve, reject) => {
-            onAbort = () => reject(closed())
-            signal.addEventListener('abort', onAbort, { once: true })
-          }),
-        ])
+        const handle = await untilClosed(picker({ suggestedName: options.name }))
         if (!handle || signal.aborted) return { saved: false }
         const writable = await handle.createWritable()
         const abort = () => {
@@ -155,7 +189,7 @@ export function createPluginFiles(bridge: FileBridge | undefined, signal: AbortS
     open: (input: FileOpenOptions) => {
       const options = parseFileOptions('open', input)
       if (bridge) return direct((id) => bridge.open(id, options))
-      return browserOpen(options).catch((error: unknown) => {
+      return pickerOpen(options).catch((error: unknown) => {
         throw error instanceof PluginError ? error : unavailable()
       })
     },

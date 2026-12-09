@@ -67,6 +67,20 @@ export async function verifyShortcuts({ window, url }: CheckContext) {
     (accelerator) => accelerator === 'Control+Alt+U',
   )
 
+  const tabs = 'Switch to a canvas tab'
+  await record(tabs, 'K', ['control', 'alt'])
+  await alert('Press only modifier keys, then release them.')
+  press('Escape')
+  await record(tabs, 'Control', ['control'])
+  window.webContents.sendInputEvent({
+    type: 'keyDown',
+    keyCode: 'Alt',
+    modifiers: ['control', 'alt'],
+  })
+  window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Alt', modifiers: ['control'] })
+  window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Control', modifiers: [] })
+  await stored('canvasTabs', 'Control+Alt+1')
+
   await evaluate(`${settings}.querySelector('[aria-label="Close"]').click()`)
   await ready(`!${settings}`)
   await evaluate(`document.querySelector('#canvas .react-flow').focus()`)
