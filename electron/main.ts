@@ -39,6 +39,7 @@ import { createFileStorage } from './persistence/file-storage.ts'
 import { releasesUrl } from '../shared/link-policy.ts'
 
 const dev = !app.isPackaged && process.argv.includes('--dev')
+if (dev) nativeTheme.themeSource = 'light'
 if (!app.isPackaged)
   app.setPath(
     'userData',
@@ -87,14 +88,17 @@ const report = (error: unknown): void => {
   )
 }
 
-const createWindow = async (connectPersistence: (window: BrowserWindow) => void): Promise<void> => {
+const createWindow = async (
+  connectPersistence: (window: BrowserWindow) => void,
+  dark: () => boolean,
+): Promise<void> => {
   const state = createWindowState(app.getPath('userData'), screen)
   const window = new BrowserWindow({
     ...state.bounds,
     minWidth: 720,
     minHeight: 480,
     show: false,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1d20' : '#ffffff',
+    backgroundColor: dark() ? '#1c1d20' : '#ffffff',
     icon: path.join(root, 'icon-512.png'),
     webPreferences: {
       preload: path.join(import.meta.dirname, 'preload.cjs'),
@@ -121,7 +125,7 @@ app
   .then(async () => {
     const trusted = createTrustedRequest(rendererUrl)
     connectLogs(app, ipcMain, trusted)
-    connectAppearance(ipcMain, trusted, nativeTheme, app.getPath('userData'), dev)
+    const dark = connectAppearance(ipcMain, trusted, nativeTheme, app.getPath('userData'))
     connectMenu(trusted, !app.isPackaged)
     connectNotesLinks(ipcMain, trusted, (url) => shell.openExternal(url))
     connectFiles(trusted)
@@ -210,11 +214,11 @@ app
         updates.install(saved === true)
       })
     }
-    await createWindow(connectPersistence)
+    await createWindow(connectPersistence, dark)
     app.on('activate', () => {
       if (location.state().moving || dataLocation.locked()) return
       if (BrowserWindow.getAllWindows().length === 0)
-        void createWindow(connectPersistence).catch(report)
+        void createWindow(connectPersistence, dark).catch(report)
     })
   })
   .catch(report)
