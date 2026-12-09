@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -47,7 +47,7 @@ jobs:
         platform: [desktop, static-web]
     steps:
       - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -63,7 +63,7 @@ jobs:
           pnpm snap --no-build --platform ${{ matrix.platform }}
           pnpm snap --no-build --platform ${{ matrix.platform }} --compact
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-failures-${{ matrix.platform }}
           path: /tmp/nesso-*/failure.*
