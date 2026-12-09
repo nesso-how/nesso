@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.39 — 2026-12-09
+
+### Fixes
+
+- **theme:** Keep native ui on the system appearance (#483)
+
 ## 1.0.0-beta.38 — 2026-12-09
 
 ### Breaking Changes
