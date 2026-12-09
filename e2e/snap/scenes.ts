@@ -41,6 +41,7 @@ export function labels(lang: Locale) {
     settings: t('settings'),
     shortcuts: t('shortcuts'),
     about: t('about'),
+    disablePlugin: t('pluginDisable'),
   }
 }
 
@@ -77,6 +78,14 @@ cut-off = bedtime - 8 h
 export const scenes: Record<string, Scene> = {
   intro: {},
   map: { fixture: () => [seen], steps: openCoffee },
+  'plugin-tab-menu': {
+    compact: false,
+    fixture: () => [seen],
+    steps: (labels) => [
+      { kind: 'click', role: 'tab', name: labels.reviewTab, button: 'right' },
+      { kind: 'wait', role: 'menuitem', name: labels.disablePlugin },
+    ],
+  },
   graph: {
     fixture: () => [seen, { kind: 'map.activate', id: null }],
     steps: (labels, compact) => (compact ? [click('button', labels.graph)] : []),

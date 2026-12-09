@@ -32,6 +32,7 @@ const introTabs = [
   {
     id: 'review',
     key: 'intro-review',
+    pluginId: reviewPackage.name,
     label: reviewPackage.i18n.metadata.name,
     icon: 'repeat',
     badge: true,

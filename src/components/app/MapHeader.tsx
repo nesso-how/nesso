@@ -1,8 +1,11 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { defaultLocale } from '@nesso-how/i18n'
 import { canvasTabKeys, type Shortcuts } from '@nesso-how/core'
 import {
   ActionIcon,
+  ConfirmDialog,
+  ContextMenu,
+  MenuSubmenuTrigger,
   IconButton,
   Menu,
   MenuItem,
@@ -11,10 +14,19 @@ import {
   shortcutText,
   Tabs,
 } from '@nesso-how/ui'
-import { ChevronDown, MoreHorizontal } from 'lucide-react'
+import { ChevronDown, ChevronRight, MoreHorizontal } from 'lucide-react'
 import { CanvasIcon } from './CanvasIcon'
 import { useTranslation } from '@/i18n'
-import { openCanvasTab, useCanvasTabs, usePluginPanel, useMapActions } from '@/plugins'
+import { canTogglePlugin, type PluginEntry } from '@/plugins/registry'
+import {
+  pluginMetadata,
+  setPluginEnabled,
+  usePlugins,
+  openCanvasTab,
+  useCanvasTabs,
+  usePluginPanel,
+  useMapActions,
+} from '@/plugins'
 import {
   sameTabLayout,
   visibleTabs,
@@ -49,11 +61,16 @@ export function MapHeader({
   const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale, store)
   const shortcuts = useNessoStore((state) => state.preferences.shortcuts, store)
   const availableTabs = useCanvasTabs()
+  const plugins = usePlugins()
+  const [disableTarget, setDisableTarget] = useState<PluginEntry>()
+  const disabledPlugins = plugins.filter((entry) => entry.disabled && canTogglePlugin(entry))
   const tabs = preview?.tabs ?? availableTabs
   const commands = useMapActions().length > 0
   const panel = usePluginPanel()
   const root = useRef<HTMLDivElement>(null)
   const measure = useRef<HTMLDivElement>(null)
+  const graphTab = useRef<HTMLButtonElement>(null)
+  const disabling = useRef(false)
   const [layout, setLayout] = useState<CanvasTabLayout | null>(null)
   const activeIndex = preview ? -1 : tabs.findIndex(({ id }) => id === panel?.actionId)
   const value = activeIndex < 0 ? 'graph' : tabs[activeIndex].id
@@ -112,6 +129,7 @@ export function MapHeader({
     const key = tabShortcut(index, shortcuts)
     return (
       <Tabs.Tab
+        ref={value === 'graph' ? graphTab : undefined}
         key={value}
         value={value}
         disabled={readonly && value !== 'graph'}
@@ -122,6 +140,29 @@ export function MapHeader({
       </Tabs.Tab>
     )
   }
+
+  const keepKeysFromTabList = (event: KeyboardEvent) => event.stopPropagation()
+  const focusGraphTabAfterDisable = () => {
+    const target = disabling.current ? graphTab.current : true
+    disabling.current = false
+    return target
+  }
+
+  const enableMenu = disabledPlugins.length > 0 && (
+    <Menu.SubmenuRoot>
+      <MenuSubmenuTrigger>
+        {t('pluginEnable')}
+        <ChevronRight className="ml-auto" />
+      </MenuSubmenuTrigger>
+      <MenuPopup side="right">
+        {disabledPlugins.map((entry) => (
+          <MenuItem key={entry.id} onClick={() => void setPluginEnabled(entry, true)}>
+            {pluginMetadata(entry, locale).name}
+          </MenuItem>
+        ))}
+      </MenuPopup>
+    </Menu.SubmenuRoot>
+  )
 
   const navigation = (
     <Tabs.Root
@@ -166,7 +207,20 @@ export function MapHeader({
           t(canvasLabel),
         )}
         {tabs.length > 0 && <span aria-hidden="true" className="h-4 w-px bg-border" />}
-        {shown.map((item) => tab(item.id, tabs.indexOf(item) + 1, content(item), label(item)))}
+        {shown.map((item) => {
+          const trigger = tab(item.id, tabs.indexOf(item) + 1, content(item), label(item))
+          const owner = plugins.find((entry) => entry.id === item.pluginId)
+          if (readonly || preview || !owner) return trigger
+          return (
+            <ContextMenu.Root key={item.key}>
+              <ContextMenu.Trigger render={trigger} />
+              <MenuPopup onKeyDown={keepKeysFromTabList}>
+                <MenuItem onClick={() => setDisableTarget(owner)}>{t('pluginDisable')}</MenuItem>
+                {enableMenu}
+              </MenuPopup>
+            </ContextMenu.Root>
+          )
+        })}
       </Tabs.List>
       {hidden.length > 0 && (
         <Menu.Root>
@@ -195,6 +249,12 @@ export function MapHeader({
             })}
           </MenuPopup>
         </Menu.Root>
+      )}
+      {!readonly && !preview && enableMenu && (
+        <ContextMenu.Root>
+          <ContextMenu.Trigger className="min-w-0 flex-1 self-stretch" />
+          <MenuPopup>{enableMenu}</MenuPopup>
+        </ContextMenu.Root>
       )}
     </Tabs.Root>
   )
@@ -226,6 +286,24 @@ export function MapHeader({
       }
     >
       {navigation}
+      <ConfirmDialog
+        open={!!disableTarget}
+        onOpenChange={(open) => {
+          if (!open) setDisableTarget(undefined)
+        }}
+        title={t('pluginDisableTitle', {
+          name: disableTarget ? pluginMetadata(disableTarget, locale).name : '',
+        })}
+        description={t('pluginLifecycleDescription')}
+        cancelLabel={t('cancel')}
+        confirmLabel={t('pluginDisable')}
+        finalFocus={focusGraphTabAfterDisable}
+        onConfirm={() => {
+          if (disableTarget) void setPluginEnabled(disableTarget, false)
+          disabling.current = true
+          setDisableTarget(undefined)
+        }}
+      />
     </PanelHeader>
   )
 }
