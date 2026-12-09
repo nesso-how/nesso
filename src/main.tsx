@@ -11,7 +11,7 @@ import {
 } from '@/plugins'
 import { notifications } from '@/notifications'
 import { host, startAutosave } from '@/store'
-import { connectTheme, resolveColorScheme } from '@/theme'
+import { connectTheme, resolveColorScheme, syncAppearance } from '@/theme'
 import { translate } from '@/i18n'
 import { aiPlugins, chat, documentation } from '@/ai'
 import { connectMcpHost, mcpIssueText } from '@/ai/mcp'
@@ -23,6 +23,8 @@ import { ErrorBoundary } from '@/components/app/ErrorBoundary'
 
 const systemDark = matchMedia(import.meta.env.DEV ? 'not all' : '(prefers-color-scheme: dark)')
 document.documentElement.style.colorScheme = resolveColorScheme(host, systemDark)
+const appearance = window.nessoAppearance
+const stopAppearance = appearance ? syncAppearance(host, appearance.set) : () => {}
 const root = createRoot(document.getElementById('root')!)
 const animate =
   (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)
@@ -100,6 +102,7 @@ window.addEventListener('pagehide', stopPluginActions)
 window.addEventListener('pagehide', stopExternalPlugins)
 import.meta.hot?.dispose(() => {
   stopTheme()
+  stopAppearance()
   persistence.dispose()
   chat?.dispose()
   stopMcp()

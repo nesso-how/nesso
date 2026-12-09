@@ -1,3 +1,4 @@
+import type { Preferences } from '@nesso-how/core'
 import type { createNessoStore } from '../store/create.ts'
 import type { ColorScheme, ThemeDefinition } from '@nesso-how/plugin'
 
@@ -7,6 +8,19 @@ export const resolveColorScheme = (
 ): ColorScheme => {
   const { appearance = 'system' } = host.store.getState().preferences
   return appearance === 'system' ? (systemDark.matches ? 'dark' : 'light') : appearance
+}
+
+export const syncAppearance = (
+  host: ReturnType<typeof createNessoStore>,
+  sync: (appearance: NonNullable<Preferences['appearance']>) => void,
+): (() => void) => {
+  let synced: Preferences['appearance']
+  const apply = (): void => {
+    const { appearance = 'system' } = host.store.getState().preferences
+    if (appearance !== synced) sync((synced = appearance))
+  }
+  apply()
+  return host.store.subscribe(apply)
 }
 
 export const connectTheme = (

@@ -30,6 +30,7 @@ import { connectPluginTermination } from './plugins/termination.ts'
 import { connectStartupCheck } from './startup-check.ts'
 import { createWindowState } from './shell/window-state.ts'
 import { connectWindowZoom } from './shell/zoom.ts'
+import { connectAppearance } from './shell/appearance.ts'
 import { createRecordReplacement } from './persistence/record-replacement.ts'
 import { connectMenu, connectTabShortcuts } from './shell/menu.ts'
 import { connectReleaseLaunch } from './shell/release-launch.ts'
@@ -38,7 +39,6 @@ import { createFileStorage } from './persistence/file-storage.ts'
 import { releasesUrl } from '../shared/link-policy.ts'
 
 const dev = !app.isPackaged && process.argv.includes('--dev')
-if (dev) nativeTheme.themeSource = 'light'
 if (!app.isPackaged)
   app.setPath(
     'userData',
@@ -121,6 +121,7 @@ app
   .then(async () => {
     const trusted = createTrustedRequest(rendererUrl)
     connectLogs(app, ipcMain, trusted)
+    connectAppearance(ipcMain, trusted, nativeTheme, app.getPath('userData'), dev)
     connectMenu(trusted, !app.isPackaged)
     connectNotesLinks(ipcMain, trusted, (url) => shell.openExternal(url))
     connectFiles(trusted)

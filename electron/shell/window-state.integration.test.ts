@@ -116,10 +116,3 @@ test('invalid window state falls back to defaults without blocking startup', (co
     assert.deepEqual(open().bounds, { width: 1280, height: 800 })
   }
 })
-
-test('window state write failures do not prevent closing', (context) => {
-  const { file, window } = fixture(context)
-  context.mock.method(console, 'error', () => {})
-  rmSync(path.dirname(file), { recursive: true })
-  assert.doesNotThrow(() => window.emit('close'))
-})

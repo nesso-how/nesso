@@ -1,9 +1,6 @@
 import type { BrowserWindow, Display, Rectangle } from 'electron'
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
-import path from 'node:path'
 import { z } from 'zod'
-import { ElectronError } from '../errors.ts'
-import { logError } from '../logs.ts'
+import { openLocalFile } from './local-file.ts'
 
 const rectangle = z.strictObject({
   x: z.int(),
@@ -16,13 +13,6 @@ const schema = z.strictObject({
   display: z.strictObject({ id: z.int(), workArea: rectangle }),
   maximized: z.boolean(),
 })
-const report = (error: unknown) => {
-  logError(
-    new ElectronError([
-      { path: 'windowState', message: error instanceof Error ? error.message : String(error) },
-    ]),
-  )
-}
 
 type WindowDisplay = Pick<Display, 'id' | 'workArea'>
 
@@ -33,13 +23,8 @@ export function createWindowState(
     getDisplayMatching: (bounds: Rectangle) => WindowDisplay
   },
 ) {
-  const file = path.join(directory, 'window-state.json')
-  let state: z.infer<typeof schema> | undefined
-  try {
-    state = schema.parse(JSON.parse(readFileSync(file, 'utf8')))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') report(error)
-  }
+  const stored = openLocalFile(directory, 'window-state.json', schema)
+  const state = stored.value
   let bounds: Partial<Rectangle> = { width: 1280, height: 800 }
   if (state) {
     const display = screen.getAllDisplays().find((display) => display.id === state.display.id)
@@ -67,15 +52,9 @@ export function createWindowState(
       window.on('unmaximize', updateMaximized)
       window.on('resize', updateMaximized)
       window.on('close', () => {
-        try {
-          updateMaximized()
-          const { id, workArea } = screen.getDisplayMatching(window.getBounds())
-          const value = { bounds: window.getNormalBounds(), display: { id, workArea }, maximized }
-          writeFileSync(`${file}.tmp`, JSON.stringify(value), { mode: 0o600 })
-          renameSync(`${file}.tmp`, file)
-        } catch (error) {
-          report(error)
-        }
+        updateMaximized()
+        const { id, workArea } = screen.getDisplayMatching(window.getBounds())
+        stored.write({ bounds: window.getNormalBounds(), display: { id, workArea }, maximized })
       })
     },
   }

@@ -10,6 +10,7 @@ import type { BackupBridge } from '../shared/backup'
 import type { MenuBridge } from '../shared/menu'
 import type { WhatsNewBridge } from '../shared/whats-new'
 import type { LogBridge } from '../shared/logs'
+import type { AppearanceBridge } from '../shared/appearance'
 
 declare global {
   interface Window {
@@ -25,5 +26,6 @@ declare global {
     nessoMenu?: MenuBridge
     nessoWhatsNew?: WhatsNewBridge
     nessoLog?: LogBridge
+    nessoAppearance?: AppearanceBridge
   }
 }
