@@ -1,0 +1,17 @@
+{
+  "en": [
+    "You can now look for a new version whenever you want: choose **Check for updates** from the app menu or in **Settings → About**.",
+    "Right-click a plugin tab to disable its plugin, enable another one or open its **Details**. Right-click an empty part of the tab bar to bring back a disabled plugin.",
+    "The **Rearrange** command has been removed from maps because it didn’t really improve how concepts were laid out."
+  ],
+  "it": [
+    "Ora puoi cercare una nuova versione quando vuoi: scegli **Controlla aggiornamenti** dal menu dell’app o in **Impostazioni → Informazioni**.",
+    "Fai clic destro su una scheda di un plugin per disabilitarlo, abilitarne un altro o aprirne i **Dettagli**. Fai clic destro su uno spazio vuoto della barra delle schede per riattivare un plugin disabilitato.",
+    "Il comando **Riordina** è stato rimosso dalle mappe perché non migliorava davvero la disposizione dei concetti."
+  ],
+  "zh-CN": [
+    "现在可以随时检查新版本：在应用菜单或**设置 → 关于**中选择**检查更新**。",
+    "右键点击插件标签页，即可禁用该插件、启用其他插件或打开其**详情**。右键点击标签栏的空白处，可以重新启用已禁用的插件。",
+    "导图中的**重新排列**命令已移除，因为它并不能真正改善概念的布局。"
+  ]
+}

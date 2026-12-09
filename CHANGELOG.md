@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.0.0-beta.38 — 2026-12-09
+
+### Breaking Changes
+
+- **concept-map:** Remove rearrange command (#465)
+  the rearrange button, L shortcut and context menu item
+  are removed. Preferences move to format v6, which drops any saved
+  `mapRearrange` shortcut.
+- **shortcuts:** Merge canvas tab shortcuts into one row (#474)
+  preferences store one `canvasTabs` shortcut instead of
+  `canvasTab1`–`canvasTab9`; format v6 migrates saved values.
+
+### Documentation
+
+- **release:** Note npm registry delay when verifying (#464)
+
+### Features
+
+- **updates:** Add check for updates and redesign about (#473)
+- **scripts:** Add --help to pnpm issue (#479)
+- Manage plugins from the workspace tab bar (#472)
+- **plugins:** Open plugin details from workspace tabs (#480)
+
+### Fixes
+
+- **files:** Remember the last open folder per format (#468)
+- **scripts:** Skip branch name check for fork branches (#477)
+- **ui:** Keep notes selection valid after external changes (#481)
+- **theme:** Open the desktop window in the saved appearance (#482)
+
 ## 1.0.0-beta.37 — 2026-12-04
 
 ### Documentation
