@@ -9,6 +9,7 @@ import { PersistenceBanner } from '@/components/app/PersistenceBanner'
 import { AppSidebar } from '@/components/app/Sidebar'
 import { McpStatusButton } from '@/components/app/McpStatusButton'
 import { SettingsDialog } from '@/components/app/SettingsDialog'
+import { pluginDetailsPage } from '@/components/app/PluginSettings'
 import { Dialog, SidePanel, useMediaQuery } from '@nesso-how/ui'
 import { SidebarInset, SidebarProvider } from '@/components/app/SidebarLayout'
 import { usePanelRoom } from '@/components/app/panel-room'
@@ -203,7 +204,11 @@ export default function App({
                     />
                   </Suspense>
                 ) : (
-                  <MapHeader actionsOpen={actionsOpen} onActionsOpenChange={setActionsOpen} />
+                  <MapHeader
+                    actionsOpen={actionsOpen}
+                    onActionsOpenChange={setActionsOpen}
+                    onPluginDetails={(id) => openSettingsPage(pluginDetailsPage(id))}
+                  />
                 )}
                 <WhatsNewBanner
                   visible={whatsNew.newNotes.length > 0 && !(compact && exploring)}

@@ -34,6 +34,8 @@ const idleSnapshot = () => idle
 const idleSubscribe = () => () => {}
 const currentLocale = () => host.store.getState().preferences.locale ?? defaultLocale
 
+export const pluginDetailsPage = (pluginId: string) => `plugin:${pluginId}`
+
 function createInstallerNotify(setSelected: Dispatch<SetStateAction<NpmPlugin | undefined>>) {
   return ({
     target,
@@ -242,7 +244,7 @@ export function PluginSettings({
   const open = (name: string, from: string, target?: NpmPlugin) => {
     setSelected(target)
     setBack(from)
-    onPageChange(`plugin:${name}`)
+    onPageChange(pluginDetailsPage(name))
   }
   const name = page.startsWith('plugin:') ? page.slice(7) : undefined
   const installed = plugins.find((entry) => entry.id === name)

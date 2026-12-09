@@ -14,7 +14,7 @@ import {
   shortcutText,
   Tabs,
 } from '@nesso-how/ui'
-import { ChevronDown, ChevronRight, MoreHorizontal } from 'lucide-react'
+import { ChevronDown, ChevronRight, Info, MoreHorizontal, Power, PowerOff } from 'lucide-react'
 import { CanvasIcon } from './CanvasIcon'
 import { useTranslation } from '@/i18n'
 import { canTogglePlugin, type PluginEntry } from '@/plugins/registry'
@@ -49,12 +49,14 @@ export function MapHeader({
   preview,
   actionsOpen,
   onActionsOpenChange,
+  onPluginDetails,
 }: {
   readonly?: boolean
   store?: HostStore
   preview?: { readonly tabs: readonly CanvasTab[]; readonly badgeCount: number }
   actionsOpen?: boolean
   onActionsOpenChange?: (open: boolean) => void
+  onPluginDetails?: (pluginId: string) => void
 }) {
   const t = useTranslation(store)
   const workspace = useNessoStore((state) => state.workspace, store)
@@ -151,6 +153,7 @@ export function MapHeader({
   const enableMenu = disabledPlugins.length > 0 && (
     <Menu.SubmenuRoot>
       <MenuSubmenuTrigger>
+        <Power />
         {t('pluginEnable')}
         <ChevronRight className="ml-auto" />
       </MenuSubmenuTrigger>
@@ -215,8 +218,17 @@ export function MapHeader({
             <ContextMenu.Root key={item.key}>
               <ContextMenu.Trigger render={trigger} />
               <MenuPopup onKeyDown={keepKeysFromTabList}>
-                <MenuItem onClick={() => setDisableTarget(owner)}>{t('pluginDisable')}</MenuItem>
+                <MenuItem onClick={() => setDisableTarget(owner)}>
+                  <PowerOff />
+                  {t('pluginDisable')}
+                </MenuItem>
                 {enableMenu}
+                {onPluginDetails && (
+                  <MenuItem onClick={() => onPluginDetails(owner.id)}>
+                    <Info />
+                    {t('details')}
+                  </MenuItem>
+                )}
               </MenuPopup>
             </ContextMenu.Root>
           )
