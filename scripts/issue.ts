@@ -16,12 +16,12 @@ const graphql = <T>(query: string, variables: Record<string, unknown>): T => {
   return JSON.parse(output).data as T
 }
 
+const names = (items: Named[]) => items.map(({ name }) => name).join(', ')
+
 const find = (items: Named[], name: string, path: string) => {
   const item = items.find((entry) => entry.name === name)
-  if (!item) {
-    const names = items.map((entry) => entry.name).join(', ')
-    throw new NessoError([{ path, message: `unknown ${name}, expected one of: ${names}` }])
-  }
+  if (!item)
+    throw new NessoError([{ path, message: `unknown ${name}, expected one of: ${names(items)}` }])
   return item.id
 }
 
@@ -33,13 +33,9 @@ try {
       type: { type: 'string' },
       priority: { type: 'string' },
       label: { type: 'string', multiple: true },
+      help: { type: 'boolean', short: 'h' },
     },
   })
-  const { title, type, priority, label: labels } = values
-  const bodyFile = values['body-file']
-  if (!title || !bodyFile || !type || !priority || !labels?.length)
-    throw new NessoError([{ path: '', message: usage }])
-
   const { repository, organization } = graphql<{
     repository: { id: string; labels: { nodes: Named[] } }
     organization: {
@@ -85,6 +81,21 @@ try {
   const field = organization.issueFields.nodes.find(({ name }) => name === 'Priority')
   if (!field?.options)
     throw new NessoError([{ path: 'priority', message: 'missing Priority issue field' }])
+  if (values.help) {
+    console.log(`${usage}
+
+Create a nesso-how/nesso issue. Allowed values, fetched from GitHub:
+
+--type      ${names(organization.issueTypes.nodes)}
+--priority  ${names(field.options)}
+--label     ${names(repository.labels.nodes)}
+--help, -h  Show this help.`)
+    process.exit()
+  }
+  const { title, type, priority, label: labels } = values
+  const bodyFile = values['body-file']
+  if (!title || !bodyFile || !type || !priority || !labels?.length)
+    throw new NessoError([{ path: '', message: usage }])
 
   const { createIssue } = graphql<{ createIssue: { issue: { url: string } } }>(
     `
