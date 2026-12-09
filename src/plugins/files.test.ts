@@ -149,8 +149,11 @@ test('browser saves use the picker immediately and fall back to download without
 test('browser opens remember folders per format and fall back to the file input', async (t) => {
   const controller = new AbortController()
   const files = createPluginFiles(undefined, controller.signal)
-  const options = { extensions: ['jsonld', 'json'], mimeTypes: ['application/ld+json'] }
-  const handle = { getFile: async () => new File(['{}'], 'map.jsonld') }
+  const options = {
+    extensions: ['jsonld', 'json'],
+    mimeTypes: ['application/ld+json', 'application/json'],
+  }
+  const handle = { getFile: t.mock.fn(async () => new File(['{}'], 'map.jsonld')) }
   const picker = t.mock.fn(async (_options: unknown) => [handle])
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'showOpenFilePicker')
   Object.defineProperty(globalThis, 'showOpenFilePicker', { configurable: true, value: picker })
@@ -165,17 +168,20 @@ test('browser opens remember folders per format and fall back to the file input'
   })
   assert.deepEqual(picker.mock.calls[0].arguments[0], {
     id: 'jsonld',
-    types: [{ accept: { 'application/ld+json': ['.jsonld', '.json'] } }],
+    types: [{ accept: { 'application/ld+json': ['.jsonld', '.json'], 'application/json': [] } }],
+  })
+  await files.open({ extensions: ['csv'], mimeTypes: [] })
+  assert.deepEqual(picker.mock.calls[1].arguments[0], {
+    id: 'csv',
+    types: [{ accept: { 'application/octet-stream': ['.csv'] } }],
   })
   picker.mock.mockImplementationOnce(async () => {
     throw new DOMException('Cancelled', 'AbortError')
   })
   assert.equal(await files.open(options), null)
-  picker.mock.mockImplementationOnce(async () => {
-    throw new DOMException('Denied', 'SecurityError')
-  })
+  const click = t.mock.fn(() => input.oncancel?.())
   const input: { click: () => void; remove: () => void; oncancel?: () => void } = {
-    click: () => input.oncancel?.(),
+    click,
     remove: () => {},
   }
   const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
@@ -187,9 +193,41 @@ test('browser opens remember folders per format and fall back to the file input'
     if (documentDescriptor) Object.defineProperty(globalThis, 'document', documentDescriptor)
     else Reflect.deleteProperty(globalThis, 'document')
   })
+  handle.getFile.mock.mockImplementationOnce(async () => {
+    throw new DOMException('Denied', 'NotAllowedError')
+  })
+  await assert.rejects(files.open(options), { code: 'unavailable' })
+  assert.equal(click.mock.callCount(), 0)
+  picker.mock.mockImplementationOnce(async () => {
+    throw new DOMException('Denied', 'SecurityError')
+  })
   assert.equal(await files.open(options), null)
+  assert.equal(click.mock.callCount(), 1)
+  const calls = picker.mock.callCount()
+  assert.equal(await files.open({ extensions: ['a'.repeat(16)], mimeTypes: [] }), null)
+  assert.equal(picker.mock.callCount(), calls)
+  assert.equal(click.mock.callCount(), 2)
   picker.mock.mockImplementationOnce(() => new Promise(() => {}))
   const revoked = files.open(options)
   controller.abort()
   await assert.rejects(revoked, { code: 'closed' })
+  const reading = new AbortController()
+  let select: (file: File) => void = () => {}
+  const requested = new Promise<void>((resolve) => {
+    handle.getFile.mock.mockImplementationOnce(() => {
+      resolve()
+      return new Promise((selected) => {
+        select = selected
+      })
+    })
+  })
+  const pending = createPluginFiles(undefined, reading.signal).open(options)
+  await requested
+  reading.abort()
+  await assert.rejects(pending, { code: 'closed' })
+  const file = new File(['{}'], 'map.jsonld')
+  const read = t.mock.method(file, 'arrayBuffer')
+  select(file)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(read.mock.callCount(), 0)
 })
