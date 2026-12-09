@@ -26,7 +26,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -110,7 +110,7 @@ jobs:
               test -s "release/${CHANNEL}-linux.yml"
               ;;
           esac
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nesso-${{ matrix.platform }}
           if-no-files-found: error
@@ -132,7 +132,7 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -148,7 +148,7 @@ jobs:
       - name: Install example build dependencies
         run: npm install --no-save --package-lock=false "$RUNNER_TEMP/nesso-ui.tgz" "$RUNNER_TEMP/plugin-sdk.tgz"
         working-directory: ${{ runner.temp }}/plugin-example
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: nesso-*
           merge-multiple: true
