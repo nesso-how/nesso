@@ -41,7 +41,6 @@ export function labels(lang: Locale) {
     settings: t('settings'),
     shortcuts: t('shortcuts'),
     about: t('about'),
-    disablePlugin: t('pluginDisable'),
   }
 }
 
@@ -83,7 +82,7 @@ export const scenes: Record<string, Scene> = {
     fixture: () => [seen],
     steps: (labels) => [
       { kind: 'click', role: 'tab', name: labels.reviewTab, button: 'right' },
-      { kind: 'wait', role: 'menuitem', name: labels.disablePlugin },
+      { kind: 'wait', role: 'menuitem', name: labels.details },
     ],
   },
   graph: {
