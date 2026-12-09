@@ -8,6 +8,7 @@ import {
   markdownDecorations,
   markdownHtml,
   markdownTasks,
+  replaceMarkdown,
   toggleMarkdownFormat,
   toggleMarkdownList,
   toggleMarkdownTask,
@@ -99,6 +100,15 @@ test('task toggles flip the item marker and respect read-only and disabled field
     extensions: [markdownTasks.of(true), EditorState.readOnly.of(true)],
   })
   assert.equal(toggleMarkdownTask(readonly, 0), null)
+})
+
+test('external replacements keep a selection inside the new value that paste can replace', () => {
+  const state = EditorState.create({ doc: '- Draft', selection: { anchor: 3, head: 6 } })
+  const replaced = state.update(replaceMarkdown(state, 'Draft')).state
+  const { anchor, head } = replaced.selection.main
+  assert.deepEqual([anchor, head], [3, 5])
+  const pasted = replaced.update(replaced.replaceSelection('_italic_')).state
+  assert.equal(pasted.doc.toString(), 'Dra_italic_')
 })
 
 test('Enter continues task lists with unchecked items and exits empty ones', () => {

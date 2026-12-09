@@ -425,6 +425,14 @@ export function toggleMarkdownTask(state: EditorState, position: number) {
   }
 }
 
+export function replaceMarkdown(state: EditorState, value: string) {
+  const { anchor, head } = state.selection.main
+  return {
+    changes: { from: 0, to: state.doc.length, insert: value },
+    selection: { anchor: Math.min(anchor, value.length), head: Math.min(head, value.length) },
+  }
+}
+
 function inlineFormatDelimiters(
   { from, to }: MarkdownRange,
   doc: Text,
