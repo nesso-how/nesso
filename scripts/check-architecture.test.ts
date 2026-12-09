@@ -69,14 +69,18 @@ test('gitFindings follows the PR title convention', () => {
     new URL('../.github/workflows/pr-title.yml', import.meta.url),
     'utf8',
   )
-  const check = (branch: string, subject: string, includesMain: boolean) =>
-    gitFindings({ branch, commits: [{ hash: 'abc', subject }], includesMain }, workflow).map(
+  const check = (branch: string, subject: string, includesMain: boolean, fork = false) =>
+    gitFindings({ branch, fork, commits: [{ hash: 'abc', subject }], includesMain }, workflow).map(
       ({ rule }) => rule.split(' ')[0],
     )
   assert.deepEqual(check('ci/architecture-checks', 'feat(maps)!: add map groups', true), [])
   assert.deepEqual(check('ci/architecture-checks', `feat: ${'a'.repeat(65)}🔍`, true), [])
   assert.deepEqual(check('feature/Map_groups', 'Added map groups.', false), [
     'Name',
+    'Write',
+    'Include',
+  ])
+  assert.deepEqual(check('feature/Map_groups', 'Added map groups.', false, true), [
     'Write',
     'Include',
   ])
