@@ -8,10 +8,12 @@ export function About({
   titleRef,
   onDiscover,
   whatsNew,
+  update,
 }: {
   titleRef: Ref<HTMLHeadingElement>
   onDiscover: () => void
   whatsNew: ReactNode
+  update: ReactNode
 }) {
   const t = useTranslation()
   return (
@@ -19,6 +21,12 @@ export function About({
       <h2 ref={titleRef} tabIndex={-1} className="outline-none">
         <img src="/logo.svg" width="85" height="20" alt="Nesso" />
       </h2>
+      <div className="about-release">
+        <a className="about-version" href={releasesUrl} target="_blank" rel="noopener noreferrer">
+          v{appPackage.version} <ExternalLink size={12} aria-hidden="true" />
+        </a>
+        {update}
+      </div>
       <p className="about-description">{t('aboutDescription')}</p>
       <div className="about-links">
         <a href="https://nesso.how" target="_blank" rel="noopener noreferrer">
@@ -70,17 +78,7 @@ export function About({
         >
           {t('aboutLicense')}
         </a>
-        <div className="flex items-center gap-3">
-          {whatsNew}
-          <a
-            href={releasesUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-mono text-[10px]"
-          >
-            v{appPackage.version}
-          </a>
-        </div>
+        {whatsNew}
       </div>
     </div>
   )

@@ -15,7 +15,16 @@ export const menuState = z.strictObject({
   shortcuts: z.partialRecord(z.enum(menuShortcuts), z.string().refine(isShortcut)),
   recording: z.boolean(),
   enabled: z.record(
-    z.enum(['undo', 'redo', 'selectAll', 'settings', 'shortcuts', 'about', 'whatsNew']),
+    z.enum([
+      'undo',
+      'redo',
+      'selectAll',
+      'settings',
+      'shortcuts',
+      'about',
+      'whatsNew',
+      'checkUpdates',
+    ]),
     z.boolean(),
   ),
 })

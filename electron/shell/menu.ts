@@ -42,6 +42,7 @@ const empty: MenuState = {
     shortcuts: false,
     about: false,
     whatsNew: false,
+    checkUpdates: false,
   },
 }
 let state = empty
@@ -74,6 +75,7 @@ function createMenuTemplate(dev: boolean): MenuItemConstructorOptions[] {
   }
   const settings = command('settings')
   const about = command('about')
+  const checkUpdates = command('checkUpdates')
   return [
     ...(mac
       ? [
@@ -81,6 +83,7 @@ function createMenuTemplate(dev: boolean): MenuItemConstructorOptions[] {
             label: 'Nesso',
             submenu: [
               about,
+              checkUpdates,
               { type: 'separator' },
               settings,
               { type: 'separator' },
@@ -175,7 +178,7 @@ function createMenuTemplate(dev: boolean): MenuItemConstructorOptions[] {
                 logError(new ElectronError([{ path: 'menu.logs', message: 'Could not open logs' }]))
             }),
         },
-        ...(!mac ? [{ type: 'separator' } as const, about] : []),
+        ...(!mac ? [{ type: 'separator' } as const, checkUpdates, about] : []),
       ],
     },
   ]
