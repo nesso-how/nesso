@@ -1,20 +1,8 @@
-export const canvasTabShortcuts = [
-  'canvasTab1',
-  'canvasTab2',
-  'canvasTab3',
-  'canvasTab4',
-  'canvasTab5',
-  'canvasTab6',
-  'canvasTab7',
-  'canvasTab8',
-  'canvasTab9',
-] as const
-
 export const shortcutActions = [
   'search',
   'openShortcuts',
   'settings',
-  ...canvasTabShortcuts,
+  'canvasTabs',
   'addConcept',
   'undo',
   'redo',
@@ -57,9 +45,7 @@ function platformDefaults(mac: boolean): Record<ShortcutAction, ShortcutDefault>
     search: command('K'),
     openShortcuts: only('?'),
     settings: only(`${mod}+,`),
-    ...(Object.fromEntries(
-      canvasTabShortcuts.map((action, index) => [action, only(`${mod}+${index + 1}`)]),
-    ) as Record<(typeof canvasTabShortcuts)[number], ShortcutDefault>),
+    canvasTabs: only(`${mod}+1`),
     addConcept: command('Enter'),
     undo: command('Z'),
     redo: mac
@@ -152,6 +138,14 @@ export function isShortcut(value: string): boolean {
     used.every((modifier, index) => parts[index] === modifier) &&
     !(parts.includes('Shift') && (symbol.test(key) || key === 'Plus'))
   )
+}
+
+export const isActionShortcut = (action: ShortcutAction, value: string) =>
+  isShortcut(value) && (action !== 'canvasTabs' || value.endsWith('+1'))
+
+export function canvasTabKeys(shortcuts: Shortcuts | undefined, mac = isMacPlatform()): string[] {
+  const first = shortcuts?.canvasTabs ?? shortcutDefaults(mac).canvasTabs.keys[0]
+  return Array.from({ length: 9 }, (_, index) => `${first.slice(0, -1)}${index + 1}`)
 }
 
 export function matchesShortcut(

@@ -47,6 +47,7 @@ const updater: UpdateBridge = {
       ipcRenderer.removeListener('update:state', receive)
     }
   },
+  check: () => ipcRenderer.invoke('update:check'),
   restart: () => ipcRenderer.send('update:restart'),
   startupComplete: () => ipcRenderer.send('update:startup-complete'),
   beforeInstall: (save, confirm) =>

@@ -40,6 +40,7 @@ export function labels(lang: Locale) {
     start: reviewMessages[lang].start,
     settings: t('settings'),
     shortcuts: t('shortcuts'),
+    about: t('about'),
   }
 }
 
@@ -127,6 +128,12 @@ export const scenes: Record<string, Scene> = {
       { kind: 'preferences.shortcut', action: 'mapFitView', value: 'Shift+F' },
     ],
     steps: (labels) => [click('button', labels.settings), click('button', labels.shortcuts)],
+    compact: false,
+  },
+  about: {
+    platforms: ['desktop'],
+    fixture: () => [seen],
+    steps: (labels) => [click('button', labels.settings), click('button', labels.about)],
     compact: false,
   },
   'storage-error': { fixture: () => [seen], records: { 'plugin-storage': 'unreadable' } },

@@ -13,7 +13,7 @@ pnpm install
 pnpm desktop
 ```
 
-For live reload, run `pnpm dev --host 127.0.0.1 --strictPort` in one terminal and `pnpm desktop:dev` in another. To use a port other than 5173, pass `--port <port>` to `pnpm dev` and set `NESSO_DEV_PORT=<port>` for `pnpm desktop:dev`. Both desktop commands use `.nesso-dev/` in the checkout, separate from the installed app. For the web demo alone, run `pnpm dev`.
+For live reload, run `pnpm dev --strictPort` in one terminal and `pnpm desktop:dev` in another. To use a port other than 5173, pass `--port <port>` to `pnpm dev` and set `NESSO_DEV_PORT=<port>` for `pnpm desktop:dev`. Both desktop commands use `.nesso-dev/` in the checkout, separate from the installed app. For the web demo alone, run `pnpm dev`.
 
 ## Send a change
 

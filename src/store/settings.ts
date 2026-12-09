@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import {
-  isShortcut,
+  isActionShortcut,
   shortcutActions,
   type PanelSizes,
   type Preferences,
+  type ShortcutAction,
   type WorkspaceState,
 } from '@nesso-how/core'
 import { isLocale } from '@nesso-how/i18n'
@@ -141,7 +142,12 @@ export const preferencesSchema = z.strictObject({
     .refine((ids) => new Set(ids).size === ids.length, 'Duplicate section id')
     .optional(),
   shortcuts: z
-    .partialRecord(z.enum(shortcutActions), z.string().refine(isShortcut, 'Invalid shortcut'))
+    .partialRecord(z.enum(shortcutActions), z.string())
+    .superRefine((shortcuts, context) => {
+      for (const [action, value] of Object.entries(shortcuts) as [ShortcutAction, string][])
+        if (!isActionShortcut(action, value))
+          context.addIssue({ code: 'custom', path: [action], message: 'Invalid shortcut' })
+    })
     .optional(),
 }) satisfies z.ZodType<Preferences>
 
