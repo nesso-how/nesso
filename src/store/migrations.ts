@@ -93,6 +93,20 @@ const preferencesV6 = z.strictObject({
   preferences: preferencesSchema,
 })
 
+const legacyCanvasTab = /^canvasTab[1-9]$/
+
+function migrateCanvasTabShortcuts(shortcuts: Readonly<Record<string, string>>) {
+  const canvasTabs = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    .map((digit) => shortcuts[`canvasTab${digit}`])
+    .find((value, index) => value?.endsWith(`+${index + 1}`))
+  return {
+    ...Object.fromEntries(
+      Object.entries(shortcuts).filter(([action]) => !legacyCanvasTab.test(action)),
+    ),
+    ...(canvasTabs && { canvasTabs: `${canvasTabs.slice(0, -1)}1` }),
+  }
+}
+
 export function migratePreferences(value: unknown): z.infer<typeof preferencesV6> {
   const { version } = parseSettings(versionSchema, value)
   switch (version) {
@@ -138,7 +152,9 @@ export function migratePreferences(value: unknown): z.infer<typeof preferencesV6
       const { mapRearrange: _mapRearrange, ...shortcuts } = preferences.shortcuts ?? {}
       return migratePreferences({
         version: 6,
-        preferences: preferences.shortcuts ? { ...preferences, shortcuts } : preferences,
+        preferences: preferences.shortcuts
+          ? { ...preferences, shortcuts: migrateCanvasTabShortcuts(shortcuts) }
+          : preferences,
       })
     }
     case preferencesVersion:

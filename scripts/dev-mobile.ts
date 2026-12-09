@@ -32,7 +32,7 @@ const openWindow = async (url: string) => {
 
 const serve = async () => {
   const { createServer } = await import('vite')
-  const server = await createServer({ server: { host: '127.0.0.1' } })
+  const server = await createServer()
   await server.listen()
   const url = server.resolvedUrls!.local[0]
   server.printUrls()

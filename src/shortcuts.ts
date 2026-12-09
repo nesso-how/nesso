@@ -1,5 +1,5 @@
 import {
-  canvasTabShortcuts,
+  canvasTabKeys,
   shortcutDefaults,
   type ShortcutAction,
   type Shortcuts,
@@ -44,9 +44,7 @@ export function shortcutGroups(
         ...(desktop
           ? [
               row('settings', t('settings'), true),
-              ...canvasTabShortcuts.map((action, index) =>
-                row(action, t('shortcutCanvasTabNumber', { number: index + 1 }), true),
-              ),
+              row('canvasTabs', t('shortcutCanvasTabs'), true),
               { label: t('shortcutFullscreen'), keys: [mac ? 'Control+Meta+F' : 'F11'] },
               { label: t('shortcutZoomIn'), keys: [`${mod}+Plus`, `${mod}+=`] },
               { label: t('shortcutZoomOut'), keys: [`${mod}+-`] },
@@ -101,10 +99,14 @@ export const activeKeys = (row: ShortcutRow, shortcuts: Shortcuts | undefined) =
   return custom ? [custom] : row.keys
 }
 
+export const actionKeys = (action: ShortcutAction | undefined, shortcut: string) =>
+  action === 'canvasTabs' ? canvasTabKeys({ canvasTabs: shortcut }) : [shortcut]
+
 const handledKeys = (row: ShortcutRow, shortcuts: Shortcuts | undefined) =>
-  row.action && shortcuts?.[row.action]
+  (row.action && shortcuts?.[row.action]
     ? activeKeys(row, shortcuts)
     : [...row.keys, ...(row.aliases ?? [])]
+  ).flatMap((shortcut) => actionKeys(row.action, shortcut))
 
 const overlaps = (a: string, b: string) =>
   !((a === 'notes' && b === 'concept-map') || (a === 'concept-map' && b === 'notes'))
