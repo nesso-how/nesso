@@ -297,7 +297,9 @@ function LifecycleControls({
         onOpenChange={(open) => {
           if (!open) setConfirming(undefined)
         }}
-        title={t(confirming === 'remove' ? 'pluginRemoveTitle' : 'pluginDisableTitle')}
+        title={t(confirming === 'remove' ? 'pluginRemoveTitle' : 'pluginDisableTitle', {
+          name: pluginMetadata(entry, locale).name,
+        })}
         description={t('pluginLifecycleDescription')}
         cancelLabel={t('cancel')}
         confirmLabel={t(confirming === 'remove' ? 'pluginRemove' : 'pluginDisable')}

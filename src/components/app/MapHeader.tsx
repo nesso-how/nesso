@@ -281,7 +281,9 @@ export function MapHeader({
         onOpenChange={(open) => {
           if (!open) setDisableTarget(undefined)
         }}
-        title={t('pluginDisableTitle')}
+        title={t('pluginDisableTitle', {
+          name: disableTarget ? pluginMetadata(disableTarget, locale).name : '',
+        })}
         description={t('pluginLifecycleDescription')}
         cancelLabel={t('cancel')}
         confirmLabel={t('pluginDisable')}
