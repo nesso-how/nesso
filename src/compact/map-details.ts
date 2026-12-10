@@ -7,26 +7,28 @@ export function useMapDetailsSheet(surface: RefObject<HTMLElement | null>) {
     (state) => !!state.workspace.maps.find(({ id }) => id === state.workspace.activeMapId)?.notes,
   )
   const selecting = useNessoStore((state) => state.selected.length > 0)
-  const [mapId, setMapId] = useState<string | null>(null)
-  if (mapId !== null && (selecting || mapId !== activeMapId)) setMapId(null)
-  const open = hasNotes && mapId === activeMapId
+  const [mapId, setMapId] = useState<string | null | undefined>(undefined)
+  if (mapId !== undefined && (selecting || mapId !== activeMapId)) setMapId(undefined)
+  const groupId = useNessoStore((s) => s.groupGraphId)
+  const available = hasNotes || !!groupId
+  const open = available && mapId === activeMapId
   useEffect(() => {
     const element = surface.current
     if (!open || !element) return
     const close = ({ target }: MouseEvent) => {
-      if (!(target instanceof Element && target.closest('button'))) setMapId(null)
+      if (!(target instanceof Element && target.closest('button'))) setMapId(undefined)
     }
     element.addEventListener('click', close, true)
     return () => element.removeEventListener('click', close, true)
   }, [open, surface])
   return {
-    show: hasNotes
+    show: available
       ? () => {
           host.store.setSelection([])
           setMapId(activeMapId)
         }
       : undefined,
     open,
-    close: () => setMapId(null),
+    close: () => setMapId(undefined),
   }
 }

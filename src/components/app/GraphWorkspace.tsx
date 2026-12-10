@@ -51,6 +51,7 @@ export function GraphWorkspace({
     store.subscribe,
     () => store.getState().workspace.activeMapId,
   )
+  const groupId = useSyncExternalStore(store.subscribe, () => store.getState().groupGraphId)
   const inGraph = activeMapId === null
   const localFocus = useRef<HTMLDivElement>(null)
   const target = focusRef ?? localFocus
@@ -130,7 +131,9 @@ export function GraphWorkspace({
         <KnowledgeGraph
           ref={graph}
           store={store}
-          layout={store.knowledgeGraphLayout}
+          key={groupId ?? 'main'}
+          groupId={groupId}
+          layout={groupId ? store.getGroupLayout(groupId) : store.knowledgeGraphLayout}
           readOnly={readOnly}
           floatingControls={floatingControls}
           bottomInset={bottomInset}

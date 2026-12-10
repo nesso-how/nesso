@@ -100,6 +100,7 @@ export const createNessoStore = (graph: Graph | null, restored: RestoredState = 
     }
     const state = store.getState()
     const { next, delta, reset } = previewOperations(state, operations, options)
+    if (reset) groupLayouts.clear()
     history.record(delta, options?.historyGroup, reset)
     const flags = history.flags()
     const historyState =
@@ -148,11 +149,20 @@ export const createNessoStore = (graph: Graph | null, restored: RestoredState = 
 
   const listThemes = (): readonly ThemeDefinition[] => [...themes.values()]
 
+  const groupLayouts = new Map<string, HostStore['knowledgeGraphLayout']>()
   let conceptMapPresentation: ConceptMapPresentation | undefined
   const nessoStore: HostStore = {
     getConceptMapPresentation: () => conceptMapPresentation,
     setConceptMapPresentation: (value) => {
       conceptMapPresentation = value
+    },
+    getGroupLayout: (id) => {
+      let layout = groupLayouts.get(id)
+      if (!layout) {
+        layout = { positions: new Map(), alpha: 0 }
+        groupLayouts.set(id, layout)
+      }
+      return layout
     },
     knowledgeGraphLayout: { positions: new Map(), alpha: 0 },
     getState: store.getState,

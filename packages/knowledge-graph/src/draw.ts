@@ -20,6 +20,12 @@ export type Transform = { readonly x: number; readonly y: number; readonly k: nu
 export type Highlight = {
   readonly concepts: ReadonlySet<string>
   readonly relations: ReadonlySet<string>
+  readonly highlighted?: ReadonlySet<Bubble>
+  readonly paths?: readonly {
+    path: Path2D
+    name: string
+    titlePosition: { x: number; y: number }
+  }[]
   readonly hovered: string | null
 }
 
@@ -79,7 +85,7 @@ export function draw(
   },
   theme: Theme,
   { x: tx, y: ty, k }: Transform,
-  { concepts, relations, hovered }: Highlight,
+  { concepts, relations, hovered, highlighted, paths }: Highlight,
 ) {
   const labelScale = Math.min(k, 1)
   const border = `color-mix(in srgb, ${theme['node-border']} 80%, ${theme['muted-foreground']})`
@@ -98,6 +104,20 @@ export function draw(
   )
   context.fillStyle = theme.canvas
   context.fillRect(0, 0, context.canvas.width, context.canvas.height)
+  if (paths?.length) {
+    context.save()
+    context.translate(tx, ty)
+    context.scale(k, k)
+    context.fillStyle = context.strokeStyle = theme.primary
+    context.lineWidth = 1 / k
+    for (const { path } of paths) {
+      context.globalAlpha = 0.07
+      context.fill(path)
+      context.globalAlpha = 0.4
+      context.stroke(path)
+    }
+    context.restore()
+  }
   context.lineCap = 'round'
   for (const line of lines) {
     const from = point(line.source)
@@ -109,7 +129,12 @@ export function draw(
       y: to.y - Math.sin(angle) * clearance,
     }
     const active = shown.includes(line)
-    context.globalAlpha = lit(line.id) ? 1 : dim(line.source.id, line.target.id)
+    context.globalAlpha =
+      highlighted && !(highlighted.has(line.source) && highlighted.has(line.target))
+        ? faded
+        : lit(line.id)
+          ? 1
+          : dim(line.source.id, line.target.id)
     context.strokeStyle = context.fillStyle = active ? theme.foreground : theme.edge
     context.lineWidth = active ? 1.25 : 0.75
     context.beginPath()
@@ -126,6 +151,24 @@ export function draw(
       )
     context.fill()
   }
+  const shared = hovered ?? (concepts.size === 1 ? [...concepts][0] : null)
+  const copies = shared ? bubbles.filter((b) => b.mapId && b.id === shared) : []
+  if (copies.length > 1) {
+    context.save()
+    context.globalAlpha = 0.75
+    context.strokeStyle = theme.primary
+    context.lineWidth = 1
+    context.setLineDash([3, 4])
+    context.beginPath()
+    const first = point(copies[0])
+    for (const copy of copies.slice(1)) {
+      const next = point(copy)
+      context.moveTo(first.x, first.y)
+      context.lineTo(next.x, next.y)
+    }
+    context.stroke()
+    context.restore()
+  }
   context.textAlign = 'center'
   context.textBaseline = 'top'
   for (const bubble of bubbles) {
@@ -137,7 +180,13 @@ export function draw(
     context.beginPath()
     context.arc(x, y, radius + 0.75, 0, 2 * Math.PI)
     context.fill()
-    context.globalAlpha = near.has(bubble.id) || concepts.size === 0 ? 1 : faded
+    context.globalAlpha = highlighted
+      ? highlighted.has(bubble)
+        ? 1
+        : faded
+      : near.has(bubble.id) || concepts.size === 0
+        ? 1
+        : faded
     if (selected) {
       context.fillStyle = theme['selection-halo']
       context.beginPath()
@@ -176,6 +225,24 @@ export function draw(
     context.globalAlpha = lit(line.id) ? 1 : 0.9
     context.fillStyle = lit(line.id) ? theme.foreground : theme['muted-foreground']
     context.fillText(label, middle.x, middle.y)
+  }
+  if (paths?.length) {
+    context.save()
+    context.globalAlpha = 1
+    context.textAlign = 'center'
+    context.textBaseline = 'middle'
+    context.font = `600 ${Math.max(10, 12 * labelScale)}px ${theme['font-sans']}`
+    context.lineJoin = 'round'
+    context.lineWidth = 4
+    context.strokeStyle = theme.canvas
+    context.fillStyle = theme.foreground
+    for (const { name, titlePosition } of paths) {
+      const x = tx + k * titlePosition.x
+      const y = ty + k * titlePosition.y
+      context.strokeText(name, x, y)
+      context.fillText(name, x, y)
+    }
+    context.restore()
   }
   context.globalAlpha = 1
 }

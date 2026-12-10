@@ -193,11 +193,16 @@ const restore = (
   if (workspace !== state.workspace)
     checkWorkspaceChanges(graph, workspace, state.workspace, changes)
   const visibility = pruneMapVisibility(state, workspace)
-  const mapGraph = materialize(graph, workspace, state, visibility, changes)
+  const groupGraphId =
+    workspace.activeMapId === null && workspace.mapGroups?.some((g) => g.id === state.groupGraphId)
+      ? state.groupGraphId
+      : undefined
+  const mapGraph = materialize(graph, workspace, state, visibility, changes, groupGraphId ?? null)
   return {
     ...state,
     graph,
     workspace,
+    groupGraphId,
     selected: reconcileSelection(mapGraph, state.selected),
     ...visibility,
     mapGraph,

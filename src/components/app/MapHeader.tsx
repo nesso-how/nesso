@@ -79,8 +79,12 @@ export function MapHeader({
   const shown = preview ? tabs : visibleTabs(tabs, activeIndex, layout)
   const hidden = tabs.filter((tab) => !shown.includes(tab))
   const map = workspace.maps.find((map) => map.id === workspace.activeMapId)
-  const name = map?.name ?? t('completeGraph')
-  const canvasLabel = map ? 'canvasMap' : 'canvasGraph'
+  const groupName = useNessoStore(
+    (s) => s.workspace.mapGroups?.find((g) => g.id === s.groupGraphId)?.name,
+    store,
+  )
+  const name = map?.name ?? groupName ?? t('completeGraph')
+  const canvasLabel = groupName ?? t(map ? 'canvasMap' : 'canvasGraph')
   const label = (tab: CanvasTab) => tab.label[locale] ?? tab.label.en
   const content = (tab: CanvasTab) => (
     <>
@@ -184,7 +188,7 @@ export function MapHeader({
       >
         <span className="canvas-tab">
           <CanvasIcon map={!!map} />
-          {t(canvasLabel)}
+          {canvasLabel}
         </span>
         <span className="h-4 w-px" />
         {tabs.map((tab) => (
@@ -205,9 +209,9 @@ export function MapHeader({
           0,
           <>
             <CanvasIcon map={!!map} />
-            {t(canvasLabel)}
+            {canvasLabel}
           </>,
-          t(canvasLabel),
+          canvasLabel,
         )}
         {tabs.length > 0 && <span aria-hidden="true" className="h-4 w-px bg-border" />}
         {shown.map((item) => {

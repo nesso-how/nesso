@@ -71,17 +71,19 @@ function MapPreview({ map }: { map: WorkspaceMap }) {
 
 function Section({
   label,
+  onOpen,
   count,
   children,
 }: {
   label: string
+  onOpen?: () => void
   count?: number
   children: ReactNode
 }) {
   return (
     <section className="flex flex-col gap-2.5">
       <h2 className="explore-heading">
-        {label}
+        {onOpen ? <button onClick={onOpen}>{label}</button> : label}
         {count !== undefined && <span>{count}</span>}
       </h2>
       <div className="explore-group">{children}</div>
@@ -157,7 +159,7 @@ export function Explore({
       name: t(groups.length ? 'ungroupedMaps' : 'maps'),
       maps: ungrouped.filter(({ id }) => !pinnedIds.has(id)),
     },
-  ].filter((section) => section.maps.length > 0)
+  ].filter((section) => section.id !== 'ungrouped' || section.maps.length > 0)
 
   return (
     <div className="explore">
@@ -217,7 +219,20 @@ export function Explore({
           </Section>
         )}
         {sections.map((section) => (
-          <Section key={section.id} label={section.name} count={section.maps.length}>
+          <Section
+            key={section.id}
+            label={section.name}
+            onOpen={
+              section.id === 'ungrouped'
+                ? undefined
+                : () => {
+                    host.store.applyOperations([{ kind: 'group.open', id: section.id }])
+                    openCanvasTab(null)
+                    onOpen()
+                  }
+            }
+            count={section.maps.length}
+          >
             {section.maps.map(mapRow)}
           </Section>
         ))}

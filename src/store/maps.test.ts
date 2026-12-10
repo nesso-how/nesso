@@ -185,3 +185,20 @@ test('hidden maps and unmapped concepts filter the graph view', () => {
   store.applyOperations([{ kind: 'document.reset', id: 'urn:document' }])
   assert.deepEqual(store.getState().hiddenMapIds, [])
 })
+test('opening a group scopes concepts and relations until Graph is opened again', () => {
+  const { store } = createNessoStore(fixture())
+  const map = store.createMap('A', ['urn:one', 'urn:two'])
+  store.applyOperations([
+    { kind: 'map-group.create', id: 'urn:group', name: 'Study' },
+    { kind: 'map.group', id: map, groupId: 'urn:group' },
+    { kind: 'group.open', id: 'urn:group' },
+  ])
+  assert.deepEqual(
+    store.getState().mapGraph.concepts.map((c) => c.id),
+    ['urn:one', 'urn:two'],
+  )
+  assert.equal(store.getState().mapGraph.relations.length, 1)
+  store.setMap(null)
+  assert.equal(store.getState().groupGraphId, undefined)
+  assert.equal(store.getState().mapGraph.concepts.length, 3)
+})

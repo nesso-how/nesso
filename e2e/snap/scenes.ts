@@ -89,6 +89,16 @@ export const scenes: Record<string, Scene> = {
     fixture: () => [seen, { kind: 'map.activate', id: null }],
     steps: (labels, compact) => (compact ? [click('button', labels.graph)] : []),
   },
+  'group-graph': {
+    compact: false,
+    fixture: () => [
+      seen,
+      { kind: 'map-group.create', id: 'urn:group:test', name: 'Study' },
+      { kind: 'map.group', id: 'coffee', groupId: 'urn:group:test' },
+      { kind: 'map.group', id: 'energy', groupId: 'urn:group:test' },
+    ],
+    steps: () => [click('button', 'Study')],
+  },
   'map-groups': {
     fixture: () => [
       seen,

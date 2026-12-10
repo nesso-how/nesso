@@ -30,7 +30,8 @@ export async function verifyMapGroups(context: CheckContext) {
     window.webContents.sendInputEvent({ type: 'keyDown', keyCode })
     window.webContents.sendInputEvent({ type: 'keyUp', keyCode })
   }
-  const section = (name: string) => element('button[aria-controls][aria-expanded]', name)
+  const section = (name: string) =>
+    `[...document.querySelectorAll('button[aria-controls][aria-expanded]')].find(button => (button.title || button.textContent.trim()) === ${JSON.stringify(name)})`
   const rows = (sectionName: string) =>
     `document.getElementById((${section(sectionName)})?.getAttribute('aria-controls'))`
   const actions = (sectionName: string) =>
@@ -63,7 +64,7 @@ export async function verifyMapGroups(context: CheckContext) {
   const energyDetail = (sectionName: string) =>
     `(${mapButton(sectionName, 'Energy')}).children[1]?.textContent ?? null`
   const block = (sectionName: string) => `(${section(sectionName)}).closest('[data-map-section]')`
-  const groupOrder = `[...document.querySelectorAll('[data-map-section="group"] button[aria-controls]')].map(button => button.textContent.trim()).join()`
+  const groupOrder = `[...document.querySelectorAll('[data-map-section="group"] button[aria-controls]')].map(button => button.title).join()`
   type Point = { x: number; y: number }
   const point = (expression: string, fraction = 0.5) =>
     evaluate<Point>(
@@ -118,7 +119,7 @@ export async function verifyMapGroups(context: CheckContext) {
 
   await click(actions(ungrouped))
   await assignGroup()
-  await evaluate(`(${actions(group)}).closest('.group').querySelector('button').focus()`)
+  await evaluate(`(${element('[data-map-section="group"] button', group)}).focus()`)
   key('Tab')
   await ready(
     `document.activeElement===(${actions(group)}) && document.activeElement.matches(':focus-visible')`,
@@ -266,7 +267,7 @@ export async function verifyMapGroups(context: CheckContext) {
 
   await createGroup('Work')
   release = await drag(
-    section('Work'),
+    element('[data-map-section="group"] button', 'Work'),
     block(group),
     0.25,
     `(${block(group)}).dataset.drop==='before'`,

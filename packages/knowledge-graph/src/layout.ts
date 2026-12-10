@@ -11,8 +11,17 @@ import {
 } from 'd3-force'
 import { relationKey, type Position } from '@nesso-how/schema'
 
-export type KnowledgeGraphLayout = { readonly positions: Map<string, Position>; alpha: number }
-export type Bubble = SimulationNodeDatum & { id: string; label: string; radius: number }
+export type KnowledgeGraphLayout = {
+  readonly positions: Map<string, Position>
+  movedConcepts?: Map<string, Position>
+  alpha: number
+}
+export type Bubble = SimulationNodeDatum & {
+  id: string
+  mapId?: string
+  label: string
+  radius: number
+}
 export type Line = SimulationLinkDatum<Bubble> & {
   readonly id: string
   readonly predicate: string
