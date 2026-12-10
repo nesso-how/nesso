@@ -24,4 +24,4 @@ For live reload, run `pnpm dev --strictPort` in one terminal and `pnpm desktop:d
 
 To try an existing pull request locally, `pnpm pr:checkout <number>` checks it out and installs its dependencies.
 
-Maintainers develop Nesso with coding agents through an [OpenCode workflow](docs/development.md) for issues, reviews, and releases. You don't need it to contribute. Any editor or agent works, and agents that read [`AGENTS.md`](AGENTS.md) follow the project's rules. See [profiling](docs/profiling.md) for performance work, [visual checks](docs/visual-checks.md) for inspecting UI changes, and [releases](docs/releases.md) for publishing.
+Maintainers develop Nesso with coding agents through an [OpenCode workflow](docs/development.md) for issues, reviews, and releases. You don't need it to contribute. Any editor or agent works, and agents that read [`AGENTS.md`](AGENTS.md) follow the project's rules. See [testing](docs/testing.md) for test levels and property tests, [profiling](docs/profiling.md) for performance work, [visual checks](docs/visual-checks.md) for inspecting UI changes, and [releases](docs/releases.md) for publishing.

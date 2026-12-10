@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
+import fc from 'fast-check'
 import type { NessoOperation, WorkspaceState } from '@nesso-how/core'
 import { relationKey, SchemaError, type Graph } from '@nesso-how/schema'
 import { createNessoStore } from './create.ts'
@@ -7,7 +9,11 @@ import { indexOf } from './delta.ts'
 import { historyLimit } from './history.ts'
 import { NessoError } from '@nesso-how/errors'
 import { applyStateOperations } from './operations.ts'
-import type { HostOperation } from './types.ts'
+import type { HostOperation, HostState } from './types.ts'
+import { graphArbitrary } from '../../packages/schema/test/arbitraries.ts'
+import { operationArbitrary, resolveOperation, vocab, workspaceArbitrary } from './arbitraries.ts'
+import { parseWorkspace } from './settings.ts'
+import { checkGraph, checkWorkspace } from './validation.ts'
 import { reuseConceptOperations } from '../../packages/concept-map/src/creation.ts'
 
 const fixture = (): Graph => ({
@@ -396,38 +402,6 @@ test('batched moves undo exactly and same-slot moves are no-ops', () => {
   assert.deepEqual(store.getState().workspace, after)
 })
 
-test('map metadata, membership reordering and removal round-trip without changing the graph', () => {
-  const host = createNessoStore(fixture(), {
-    workspace: {
-      activeMapId: 'urn:v',
-      pinnedMapIds: [],
-      mapGroups: [],
-      viewports: {},
-      maps: [{ id: 'urn:v', name: 'Map', members: members(0, 1, 2, 3) }],
-    },
-  })
-  const before = host.store.getState()
-  host.store.applyOperations([
-    { kind: 'map.membership', mapId: 'urn:v', conceptId: 'urn:n0', included: false },
-    { kind: 'map.membership', mapId: 'urn:v', conceptId: 'urn:n0', included: true },
-    { kind: 'map.rename', id: 'urn:v', name: 'Changed' },
-    { kind: 'map.pin', id: 'urn:v', pinned: true },
-  ])
-  const changed = host.store.getState()
-  host.store.deleteMap('urn:v')
-  assert.deepEqual(host.store.getState().workspace.pinnedMapIds, [])
-  host.store.undo()
-  assert.deepEqual(host.store.getState().workspace.maps, changed.workspace.maps)
-  assert.deepEqual(host.store.getState().workspace.pinnedMapIds, ['urn:v'])
-  host.store.undo()
-  assert.equal(host.store.getState().graph, before.graph)
-  assert.deepEqual(host.store.getState().workspace.maps, before.workspace.maps)
-  host.store.redo()
-  assert.deepEqual(host.store.getState().workspace.maps, changed.workspace.maps)
-  host.store.redo()
-  assert.deepEqual(host.store.getState().workspace.maps, [])
-})
-
 test('history commands restore global edits through helpers and operations without recording new edits', () => {
   const host = createNessoStore(fixture())
   const store = host.store
@@ -737,4 +711,134 @@ test('history is bounded and instance-local', () => {
   assert.equal(a.store.getState().graph.concepts[0].label, '2')
   assert.equal(a.store.getState().history.canUndo, false)
   assert.deepEqual(b.store.getState().history, { canUndo: false, canRedo: false })
+})
+
+test('deleting a pinned map removes its pin and undo restores both', () => {
+  const workspace = { ...viewed(), pinnedMapIds: ['urn:v'] }
+  const { store } = createNessoStore(fixture(), { workspace })
+  store.deleteMap('urn:v')
+  assert.deepEqual(store.getState().workspace.maps, [])
+  assert.deepEqual(store.getState().workspace.pinnedMapIds, [])
+  store.undo()
+  assert.deepEqual(store.getState().workspace.maps, workspace.maps)
+  assert.deepEqual(store.getState().workspace.pinnedMapIds, workspace.pinnedMapIds)
+})
+
+const documentOf = ({ graph, workspace: { maps, pinnedMapIds, mapGroups } }: HostState) => ({
+  graph,
+  maps,
+  pinnedMapIds,
+  mapGroups,
+})
+
+const historyStep = fc.oneof(
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      kind: fc.constant('batch' as const),
+      operations: fc.array(operationArbitrary, { minLength: 1, maxLength: 3 }),
+      group: fc.option(fc.constant('edit'), { nil: undefined }),
+      useSelection: fc.boolean(),
+    }),
+  },
+  { weight: 2, arbitrary: fc.record({ kind: fc.constantFrom('undo' as const, 'redo' as const) }) },
+  { weight: 1, arbitrary: fc.constant({ kind: 'invalid' } as const) },
+)
+
+test('generated edits keep the document valid and undo and redo restore it exactly', () => {
+  fc.assert(
+    fc.property(
+      graphArbitrary.chain((graph) =>
+        fc.record({
+          graph: fc.constant(graph),
+          workspace: workspaceArbitrary(graph),
+          steps: fc.array(historyStep, { maxLength: 30, size: 'max' }),
+        }),
+      ),
+      ({ graph, workspace, steps }) => {
+        const host = createNessoStore(graph, { workspace })
+        host.registerVocab(vocab)
+        const { store } = host
+        const initial = documentOf(store.getState())
+        let lastStep: { kind: string; before: unknown; alone: boolean } | undefined
+        let group: string | undefined
+        for (const step of steps) {
+          const state = store.getState()
+          if (step.kind === 'batch' || step.kind === 'invalid') {
+            const snapshot = structuredClone(state)
+            const assertUnchanged = () => {
+              assert.equal(store.getState(), state)
+              assert.deepEqual(store.getState(), snapshot)
+            }
+            if (step.kind === 'invalid') {
+              assert.throws(
+                () =>
+                  store.applyOperations(
+                    [
+                      { kind: 'concept.add', id: 'urn:rollback' },
+                      { kind: 'map.remove', id: 'urn:absent-map' },
+                    ],
+                    { useSelectionForNewConcepts: false },
+                  ),
+                NessoError,
+              )
+              assertUnchanged()
+              continue
+            }
+            try {
+              store.applyOperations(
+                step.operations.map((operation) => resolveOperation(state, operation)),
+                { historyGroup: step.group, useSelectionForNewConcepts: step.useSelection },
+              )
+            } catch (error) {
+              if (!(error instanceof NessoError)) throw error
+              assertUnchanged()
+              continue
+            }
+          } else {
+            if (!state.history[step.kind === 'undo' ? 'canUndo' : 'canRedo']) continue
+            store.applyOperations([{ kind: `history.${step.kind}` }])
+          }
+          const next = store.getState()
+          checkGraph(next.graph)
+          checkWorkspace(next.graph, parseWorkspace(next.workspace))
+          const before = documentOf(state)
+          for (const key of Object.keys(before) as (keyof typeof before)[])
+            if (isDeepStrictEqual(documentOf(next)[key], before[key]))
+              assert.equal(documentOf(next)[key], before[key], `${key} keeps its reference`)
+          if (step.kind === 'batch') {
+            if (isDeepStrictEqual(next, state)) assert.equal(next, state, 'a no-op keeps the state')
+            if (isDeepStrictEqual(documentOf(next), before))
+              assert.deepEqual(next.history, state.history, 'a no-op keeps history')
+            else {
+              lastStep = { kind: 'batch', before, alone: !step.group || step.group !== group }
+              group = step.group
+            }
+            continue
+          }
+          assert.notDeepEqual(documentOf(next), before, `${step.kind} changes the document`)
+          if (lastStep?.alone && lastStep.kind !== step.kind)
+            assert.deepEqual(
+              documentOf(next),
+              lastStep.before,
+              `${step.kind} reverts the last step`,
+            )
+          lastStep = { kind: step.kind, before, alone: true }
+          group = undefined
+        }
+        const replay = (kind: 'undo' | 'redo') => {
+          const available = () => store.getState().history[kind === 'undo' ? 'canUndo' : 'canRedo']
+          for (const _ of steps) if (available()) store[kind]()
+          assert.equal(available(), false, `${kind} runs out within one call per step`)
+        }
+        replay('redo')
+        const latest = documentOf(store.getState())
+        replay('undo')
+        assert.deepEqual(documentOf(store.getState()), initial)
+        replay('redo')
+        assert.deepEqual(documentOf(store.getState()), latest)
+      },
+    ),
+    { numRuns: 300 },
+  )
 })
