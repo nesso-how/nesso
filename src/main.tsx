@@ -22,7 +22,8 @@ import { Splash } from '@/components/app/Splash'
 import { ErrorBoundary } from '@/components/app/ErrorBoundary'
 
 const systemDark = matchMedia(import.meta.env.DEV ? 'not all' : '(prefers-color-scheme: dark)')
-document.documentElement.style.colorScheme = resolveColorScheme(host, systemDark)
+document.documentElement.style.colorScheme = document.documentElement.dataset.colorScheme =
+  resolveColorScheme(host, systemDark)
 const appearance = window.nessoAppearance
 const stopAppearance = appearance ? syncAppearance(host, appearance.set) : () => {}
 const root = createRoot(document.getElementById('root')!)
@@ -71,7 +72,7 @@ const stopTheme = connectTheme(host, systemDark, (definition, scheme) => {
   const theme = getThemePresentation(definition.id)!
   for (const [key, value] of Object.entries(theme.tokens[scheme]))
     document.documentElement.style.setProperty(`--${key}`, value)
-  document.documentElement.style.colorScheme = scheme
+  document.documentElement.style.colorScheme = document.documentElement.dataset.colorScheme = scheme
   document.documentElement.setAttribute('data-theme', definition.id)
 })
 const externalStartup = new AbortController()
