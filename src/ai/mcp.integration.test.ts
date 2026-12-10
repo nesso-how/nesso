@@ -23,7 +23,12 @@ const fixture = (enabled = false, failure?: 'result' | 'reject') => {
   const attempts: boolean[] = []
   const errors: string[] = []
   let disconnected = false
-  const state = { url: 'http://127.0.0.1:3210/mcp', token: '0'.repeat(64), changing: false }
+  const state = {
+    url: 'http://127.0.0.1:3210/mcp',
+    token: '0'.repeat(64),
+    changing: false,
+    configFiles: {},
+  }
   const bridge: McpBridge = {
     getState: async () => ({
       value: { ...state, running: false },
@@ -39,6 +44,7 @@ const fixture = (enabled = false, failure?: 'result' | 'reject') => {
     regenerateAccess: async () => ({
       value: { ...state, running: false },
     }),
+    connect: async () => ({ value: true }),
     subscribeState: () => () => {},
     subscribeTools: (next) => {
       listener = next
@@ -503,7 +509,12 @@ test('MCP edit results keep changes that exactly fill the size budget and count 
 })
 
 test('MCP status prefers live updates over the initial snapshot and stops after unwatching', async () => {
-  const state = { url: 'http://127.0.0.1:3210/mcp', token: '0'.repeat(64), changing: false }
+  const state = {
+    url: 'http://127.0.0.1:3210/mcp',
+    token: '0'.repeat(64),
+    changing: false,
+    configFiles: {},
+  }
   const watch = (snapshot: () => Promise<AiResult<McpState>>) => {
     let listener: (state: McpState) => void = () => {}
     let subscribed = false

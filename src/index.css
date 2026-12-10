@@ -1189,9 +1189,6 @@
 .plugin-row:has(+ .plugin-row) {
   border-bottom: 1px solid var(--border);
 }
-.plugin-row button {
-  padding: 14px 12px;
-}
 .plugin-kind-icon {
   display: inline-flex;
   width: 36px;
@@ -1433,7 +1430,6 @@
 .mcp-credentials {
   display: grid;
   gap: 12px;
-  margin-top: 16px;
 }
 .mcp-field.nesso-field {
   grid-template-columns: 76px minmax(0, 1fr);

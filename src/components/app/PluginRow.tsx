@@ -37,7 +37,7 @@ export function PluginRow({
 }) {
   return (
     <ListRow className="plugin-row">
-      <ListRowButton className="flex items-center gap-3" onClick={onClick}>
+      <ListRowButton className="flex items-center gap-3 px-3 py-3.5" onClick={onClick}>
         <PluginKindIcon kind={entry.kind} />
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
           <span className="min-w-0 grow basis-40">

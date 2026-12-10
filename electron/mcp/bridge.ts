@@ -5,7 +5,9 @@ export type McpState = {
   readonly token: string
   readonly running: boolean
   readonly changing: boolean
+  readonly configFiles: Partial<Record<McpClient, string>>
 }
+export type McpClient = 'claude' | 'codex'
 export type McpEvent =
   | {
       readonly type: 'tool'
@@ -21,6 +23,7 @@ export type McpBridge = {
   readonly copyUrl: () => Promise<AiResult<true>>
   readonly copyToken: () => Promise<AiResult<true>>
   readonly regenerateAccess: () => Promise<AiResult<McpState>>
+  readonly connect: (client: McpClient) => Promise<AiResult<true>>
   readonly subscribeState: (listener: (state: McpState) => void) => () => void
   readonly subscribeTools: (listener: (event: McpEvent) => void) => () => void
   readonly disconnect: () => void
