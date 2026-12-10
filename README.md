@@ -33,9 +33,9 @@ Nesso is still in beta, so we'd love to hear what worked for you and what got in
 
 - **Connect ideas.** Give each concept a label and Markdown notes, then draw directed relations to other concepts and name them _causes_, _depends on_, or a type of your own. A vocabulary gives you a set of relation types to reuse.
 - **Work on a map.** Open a map from the Explorer, arrange ideas on the canvas, and edit whatever you select in the Inspector. You can group related maps, pin the ones you come back to, and open **Graph** whenever you want the whole picture.
-- **Write and review.** Each map has its own Markdown notes with task lists in the Inspector, and the bundled **Review** action quizzes you on the map's concepts with spaced repetition. Progress on a concept carries over to every map that contains it.
-- **Share your work.** The bundled **Export** action saves a map or the whole graph as JSON-LD or PNG, and **Import** merges the concepts and maps from a Nesso JSON-LD file into your graph.
-- **Extend Nesso.** Plugins add actions, themes, and vocabularies. On desktop you can install published ones from **Settings → Plugins**, or [build your own](packages/plugin/README.md#create-a-plugin).
+- **Write and review.** Each map has its own Markdown notes with task lists in the Inspector, and the bundled **Review** panel quizzes you on the map's concepts with spaced repetition. Progress on a concept carries over to every map that contains it.
+- **Share your work.** The bundled **Export** commands save a map or the whole graph as JSON-LD or PNG, and **Import** merges the concepts and maps from a Nesso JSON-LD file into your graph.
+- **Extend Nesso.** Plugins add commands, panels, themes, and vocabularies. On desktop you can install published ones from **Settings → Plugins**, or [build your own](packages/plugin/README.md#create-a-plugin).
 - **Ask for help with your graph.** On desktop you can chat about your graph in the Inspector using your own API key, a local model, or your ChatGPT sign-in, and external assistants can connect through the local MCP server. You can undo their edits just like your own.
 
 ## FAQ
@@ -84,7 +84,7 @@ To report a bug, open a [bug report](https://github.com/nesso-how/nesso/issues/n
 
 - [Canvas controls and map actions](docs/guide.md): a reference for after the introduction, also available to AI chat and MCP clients as the `guide` topic of `read_docs`.
 - [Architecture and glossary](docs/architecture.md): how an edit reaches the graph, how it is saved, and where the code lives.
-- [Plugin SDK](packages/plugin/README.md) and [standalone example](packages/plugin/example/README.md): build an action, theme, or vocabulary.
+- [Plugin SDK](packages/plugin/README.md) and [standalone example](packages/plugin/example/README.md): build an extension, theme, or vocabulary.
 - [Contributing](CONTRIBUTING.md): run the app, propose a change, and open a pull request.
 - [Compatibility and backups](docs/compatibility.md) · [Release notes](CHANGELOG.md)
 

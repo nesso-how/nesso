@@ -49,7 +49,7 @@
         "en": "Learn how to build Nesso plugins with the SDK and plugin APIs."
       },
       "documentation": {
-        "en": "A reference plugin for developers, with practical examples of using Nesso's SDK and plugin APIs to define actions, interact with graph data, and build custom interfaces."
+        "en": "A reference plugin for developers, with practical examples of using Nesso's SDK and plugin APIs to define commands, interact with graph data, and build panels."
       }
     }
   },

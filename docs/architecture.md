@@ -7,10 +7,10 @@ flowchart TB
   subgraph Renderer["App UI (Electron renderer on desktop)"]
     Canvas["Trusted renderers: Graph and map canvases"]
     Host["Host: store, workspace, history, AI tools"]
-    Actions["Isolated actions: workers and panels"]
+    Extensions["Isolated extensions: commands and panels"]
     Definitions["Themes and vocabularies: JSON"]
     Canvas <-->|Injected store and commands| Host
-    Actions <-->|Permission-checked messages| Host
+    Extensions <-->|Permission-checked messages| Host
     Definitions -->|Validated definitions| Host
   end
   Host <-->|Restricted IPC| Desktop["Electron main: files, persistence, plugins, AI, MCP"]
@@ -25,7 +25,7 @@ flowchart TB
 | Graph            | The document's concepts, relation types, and directed relations. **Graph** in the Explorer opens the overview canvas.                                                        |
 | Map              | A named set of concepts from the graph. Positions, label styles, and curve bends belong to the map, while concept text and relations are shared.                             |
 | Workspace        | The maps and their organization, plus navigation state such as the active map and saved viewports.                                                                           |
-| `mapGraph`       | The graph the host prepares for a canvas or action. On a map it includes the member concepts, their presentation, and relations between them. It is derived, never saved.    |
+| `mapGraph`       | The graph the host prepares for a canvas or extension. On a map it includes the member concepts, their presentation, and relations between them. It is derived, never saved. |
 | Vocabulary       | A plugin definition that supplies named relation types and the default type for new connections.                                                                             |
 | Host             | The application code that owns the store, interprets editing commands, and manages persistence and plugin access.                                                            |
 | Trusted renderer | A built-in canvas component that receives a store and commands from the host. Not the same as Electron's _renderer process_, which runs the whole app UI, canvases included. |
@@ -43,8 +43,8 @@ The content and its editor can belong in different places: a note that should tr
 
 Suppose a plugin uppercases the labels on a map:
 
-1. The host invokes the action in its worker with a snapshot for that map. The action reads the labels and sends one batch of `concept.label` operations through its SDK client.
-2. The [action channel](../src/plugins/action-channel.ts) checks that the invocation is still active, that each write was declared, and that the snapshot revision is current, so an edit calculated before the graph changed is rejected. Interactive panels go through the same checks. Themes and vocabularies never take this path, because the host reads them as plain data.
+1. The host invokes the command in its worker with a snapshot for that map. The command reads the labels and sends one batch of `concept.label` operations through its SDK client.
+2. The [extension channel](../src/plugins/extension-channel.ts) checks that the invocation is still active, that each write was declared, and that the snapshot revision is current, so an edit calculated before the graph changed is rejected. Interactive panels go through the same checks. Themes and vocabularies never take this path, because the host reads them as plain data.
 3. The host calls [`applyOperations`](../src/store/create.ts). It evaluates the ordered batch against the current state, validates the result, and publishes one Zustand update. If any edit fails, none of the labels change and no history entry is created. The map canvas and Inspector subscribe to the same store instance and see the same result.
 4. [Document history](../src/store/history.ts) records the changed values, so undo restores all the previous labels and redo restores the new ones without rerunning the plugin. History lasts for the app session and covers graph and map edits. Changing the selection, navigating, setting a preference, or saving a plugin's private data doesn't add a step to it.
 
@@ -79,7 +79,7 @@ By default the data folder is the Electron user profile. If you move it, the pro
 | Editing, history, persistence | [`src/store/`](../src/store/) implements the store, [`core`](../packages/core/) defines its shared contracts, and [`schema`](../packages/schema/) owns the graph model and JSON-LD.                                                                                                                                                                        |
 | App UI and gestures           | [`src/components/app/`](../src/components/app/) and [`src/graph/`](../src/graph/) own the workspace. [`src/compact/`](../src/compact/) holds the read-only phone layout, loaded only on small touch screens. [`concept-map`](../packages/concept-map/) draws editable maps and [`knowledge-graph`](../packages/knowledge-graph/) draws the graph overview. |
 | Plugins                       | [`src/plugins/`](../src/plugins/) hosts the runtime. The [plugin SDK](../packages/plugin/) and [standalone example](../packages/plugin/example/) are the starting point for authors.                                                                                                                                                                       |
-| Bundled actions               | [Review](../plugins/review/), [Import](../plugins/import/), and [Export](../plugins/export/) use the same contracts as external plugins.                                                                                                                                                                                                                   |
+| Bundled extensions            | [Review](../plugins/review/), [Import](../plugins/import/), and [Export](../plugins/export/) use the same contracts as external plugins.                                                                                                                                                                                                                   |
 | Bundled definitions           | The [base vocabulary](../plugins/base-vocab/) and the [Kernel](../plugins/kernel-theme/), [Paper](../plugins/paper-theme/), and [Mist](../plugins/mist-theme/) themes.                                                                                                                                                                                     |
 | Shared building blocks        | [`ui`](../packages/ui/) for React controls, [`i18n`](../packages/i18n/) for translations, [`errors`](../packages/errors/) for structured failures.                                                                                                                                                                                                         |
 | AI and desktop services       | [`ai`](../packages/ai/) defines chat and MCP contracts, and [`src/ai/`](../src/ai/) runs the tools against the host. [`electron/`](../electron/) owns provider connections, the MCP server, native files, plugin installation, desktop persistence, and the app shell.                                                                                     |

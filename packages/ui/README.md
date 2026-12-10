@@ -22,7 +22,7 @@ export function PluginUI() {
 }
 ```
 
-Keep React and React DOM external in your plugin bundle. You can import your own layout CSS as usual, but Nesso does not compile arbitrary Tailwind classes from plugin source. Start with the [standalone plugin example](https://github.com/nesso-how/nesso/tree/main/packages/plugin/example), and see the [SDK UI contract](https://github.com/nesso-how/nesso/blob/main/packages/plugin/README.md#action-ui) for setup and permissions.
+Keep React and React DOM external in your plugin bundle. You can import your own layout CSS as usual, but Nesso does not compile arbitrary Tailwind classes from plugin source. Start with the [standalone plugin example](https://github.com/nesso-how/nesso/tree/main/packages/plugin/example), and see the [SDK UI contract](https://github.com/nesso-how/nesso/blob/main/packages/plugin/README.md#panels) for setup and permissions.
 
 ## Use outside Nesso
 
