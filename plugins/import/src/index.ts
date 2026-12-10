@@ -1,5 +1,10 @@
-import { PluginError, type ExtensionContributions, type NessoOperation } from '@nesso-how/plugin'
-import { newIri, parseGraph, relationKey, type Concept, type Position } from '@nesso-how/schema'
+import {
+  createId,
+  PluginError,
+  type ExtensionContributions,
+  type PluginOperation,
+} from '@nesso-how/plugin'
+import { parseGraph, type Concept, type Position } from '@nesso-how/schema'
 import source from '../package.json' with { type: 'json' }
 
 const { i18n } = source
@@ -17,13 +22,13 @@ export function buildImportOperations(
   { graph, maps }: ReturnType<typeof parseGraph>,
   activeMapId: string | null,
   mapName: string,
-): NessoOperation[] {
+): PluginOperation[] {
   if (graph.concepts.length === 0) return []
-  const ids = new Map(graph.concepts.map((concept) => [concept.id, newIri()]))
+  const ids = new Map(graph.concepts.map((concept) => [concept.id, createId()]))
   const concepts = new Map(graph.concepts.map((concept) => [concept.id, concept]))
   const listed = new Set(maps.flatMap(({ members }) => members.map(({ id }) => id)))
   const added = new Set<string>()
-  const operations: NessoOperation[] = []
+  const operations: PluginOperation[] = []
   const add = (concept: Concept, position?: Position) => {
     const id = ids.get(concept.id)!
     added.add(concept.id)
@@ -63,7 +68,7 @@ export function buildImportOperations(
       })
   }
   for (const map of maps) {
-    const mapId = newIri()
+    const mapId = createId()
     operations.push({
       kind: 'map.create',
       id: mapId,
@@ -89,16 +94,17 @@ export function buildImportOperations(
         operations.push({ kind: 'concept.strikethrough', id, value: member.strikethrough })
     }
     connect()
-    for (const relation of map.relationBends ?? [])
-      operations.push({
-        kind: 'relation.bend',
-        id: relationKey({
+    for (const relation of map.relationBends ?? []) {
+      const type = types.get(relation.predicate)
+      if (type)
+        operations.push({
+          kind: 'relation.connect',
           source: ids.get(relation.source)!,
-          predicate: relation.predicate,
           target: ids.get(relation.target)!,
-        }),
-        value: relation.bend,
-      })
+          type,
+          bend: relation.bend,
+        })
+    }
   }
   connect()
   operations.push({ kind: 'selection.set', value: [] })
@@ -125,7 +131,7 @@ export const create = (): ExtensionContributions => ({
         })
         if (!file) return
         const state = await document.refresh()
-        let operations: NessoOperation[]
+        let operations: PluginOperation[]
         try {
           operations = buildImportOperations(
             parseGraph(JSON.parse(file.text)),

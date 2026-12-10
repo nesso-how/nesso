@@ -1,4 +1,4 @@
-import type { Command, ExtensionContributions, NessoOperation, Panel } from '@nesso-how/plugin'
+import type { Command, ExtensionContributions, PluginOperation, Panel } from '@nesso-how/plugin'
 import { Quiz } from './Quiz.js'
 
 export const create = (): ExtensionContributions => {
@@ -8,7 +8,7 @@ export const create = (): ExtensionContributions => {
     run: async ({ document }) => {
       const state = document.getState()
 
-      const operations: readonly NessoOperation[] = state.mapGraph.concepts.map(
+      const operations: readonly PluginOperation[] = state.mapGraph.concepts.map(
         ({ id, label }) => ({
           kind: 'concept.label',
           id,

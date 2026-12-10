@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  createPluginWrites,
   themeTokens,
   type ExtensionContext,
   type ExtensionState,
   type FileSaveOptions,
 } from '@nesso-how/plugin/runtime'
-import { createWriteCommands } from '@nesso-how/core'
 import { parseGraph } from '@nesso-how/schema'
 import { create } from './index.ts'
 
@@ -21,7 +21,13 @@ test('export uses only the supplied target graph and notifies after accepted sav
         { id: 'urn:other', label: 'Two', position: { x: 160, y: 0 } },
       ],
       relations: [
-        { source: 'urn:concept', predicate: 'urn:links', target: 'urn:other', bend: 0.25 },
+        {
+          id: 'urn:relation',
+          source: 'urn:concept',
+          predicate: 'urn:links',
+          target: 'urn:other',
+          bend: 0.25,
+        },
       ],
       relationTypes: [{ id: 'urn:links', label: 'links' }],
     },
@@ -46,13 +52,7 @@ test('export uses only the supplied target graph and notifies after accepted sav
   const noStorage = async () => assert.fail('Export must not access plugin storage')
   const api: ExtensionContext = {
     document: {
-      ...createWriteCommands(
-        async () => assert.fail('Export must not write'),
-        async (id, committed) => {
-          await committed
-          return id
-        },
-      ),
+      ...createPluginWrites(async () => assert.fail('Export must not write')),
       getState: () => state,
       refresh: async () => state,
       subscribe: () => () => {},
@@ -84,7 +84,15 @@ test('export uses only the supplied target graph and notifies after accepted sav
   assert.deepEqual(exported.graph.relations, [
     { source: 'urn:concept', predicate: 'urn:links', target: 'urn:other' },
   ])
-  assert.deepEqual(exported.maps[0].relationBends, state.mapGraph.relations)
+  assert.deepEqual(
+    exported.maps[0].relationBends,
+    state.mapGraph.relations.map(({ source, predicate, target, bend }) => ({
+      source,
+      predicate,
+      target,
+      bend,
+    })),
+  )
   assert.deepEqual(notify.mock.calls[0].arguments[0].title, {
     en: 'Map exported',
     it: 'Mappa esportata',

@@ -2,7 +2,7 @@ import type { MouseEvent, RefObject } from 'react'
 import { Button, Kbd, PluginContent } from '@nesso-how/ui'
 import type { ExtensionState } from '@nesso-how/plugin'
 import type { Review } from '../scheduler.ts'
-import { messages } from '../i18n.ts'
+import { messagesFor, type messages } from '../i18n.ts'
 import { ConceptDot } from './concept-dot.tsx'
 import { formatInterval } from './format.ts'
 
@@ -49,7 +49,7 @@ export function Overview({
   onUndo?: () => void
 }) {
   const { progress, outcome, busy, failed } = snapshot
-  const t = messages[state.locale]
+  const t = messagesFor(state.locale)
   const ready = new Set(
     review.due(
       state.mapGraph.concepts.map(({ id }) => id),

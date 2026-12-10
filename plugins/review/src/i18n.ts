@@ -125,3 +125,6 @@ export const messages = {
     recorded: '复习已记录。是否已保存，请以应用中的保存状态为准。',
   },
 } as const
+
+export const messagesFor = (locale: string) =>
+  Object.hasOwn(messages, locale) ? messages[locale as keyof typeof messages] : messages.en

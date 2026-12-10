@@ -12,7 +12,7 @@ import {
 } from '@nesso-how/plugin/runtime'
 import { createNessoStore } from '../store/create.ts'
 import { connectExtensionChannel } from './extension-channel.ts'
-import type { NessoOperation } from '@nesso-how/core'
+import { createId, type PluginOperation } from '@nesso-how/plugin'
 import { relationKey } from '@nesso-how/schema'
 
 const example = { id: 'example', label: { en: 'Example' } }
@@ -35,7 +35,7 @@ const graph = {
 function fixture(
   discovery = false,
   open: () => Promise<FileOpenResult> = async () => null,
-  writes: readonly NessoOperation['kind'][] = ['concept.label', 'concept.color'],
+  writes: readonly PluginOperation['kind'][] = ['concept.label', 'concept.color'],
   capabilities: readonly string[] = ['files'],
   host = createNessoStore(graph),
   pluginId = 'nesso-plugin-example',
@@ -168,7 +168,7 @@ test('image rendering requires its own capability, is scoped to the invoked map 
   await rejected
 })
 
-test('action projections stay bound to the invoked map, filter off-map selection and synchronize atomic writes', async (t) => {
+test('extension projections stay bound to the invoked map, filter off-map selection and synchronize atomic writes', async (t) => {
   const instance = fixture()
   t.after(instance.close)
   instance.host.store.setConceptLabel('urn:a', 'Before invocation')
@@ -511,7 +511,7 @@ test('typed plugin writes are asynchronous, synchronize snapshots and preserve v
   })
   const committed = instance.host.store.getState()
   await assert.rejects(document.addConcept(), { code: 'denied' })
-  assert.equal('createMap' in document, false)
+  await assert.rejects(document.createMap('Denied', []), { code: 'denied' })
   assert.equal('setMap' in document, false)
   assert.equal('undo' in document, false)
   assert.equal(instance.host.store.getState(), committed)
@@ -586,7 +586,13 @@ test('relation bends cross isolated snapshots with declarations and active-map g
       relationTypes: [{ id: 'urn:p', label: 'links' }],
       relations: [relation],
     })
-    const instance = fixture(false, undefined, allowed ? ['relation.bend'] : [], [], host)
+    const instance = fixture(
+      false,
+      undefined,
+      allowed ? ['relation.bend', 'relation.connect'] : [],
+      [],
+      host,
+    )
     t.after(instance.close)
     host.store.setMapMembership(instance.target, 'urn:b', true)
     host.store.setMap(instance.target)
@@ -598,16 +604,94 @@ test('relation bends cross isolated snapshots with declarations and active-map g
       })
       continue
     }
+    const [snapshot] = document.getState().mapGraph.relations
+    assert.equal(snapshot.id, relationKey(relation))
     const semantic = host.store.getState().graph
-    await document.setRelationBend(relationKey(relation), 0.25)
+    await document.setRelationBend(snapshot.id, 0.25)
     assert.equal(document.getState().mapGraph.relations[0].bend, 0.25)
     assert.equal(host.store.getState().graph, semantic)
     host.store.setMap(null)
     await document.refresh()
-    await assert.rejects(document.setRelationBend(relationKey(relation), 0.5), {
+    await assert.rejects(document.setRelationBend(snapshot.id, 0.5), {
       code: 'stale-context',
     })
+    await assert.rejects(
+      document.applyOperations([
+        { kind: 'relation.connect', source: relation.source, target: relation.target, bend: 0.5 },
+      ]),
+      { code: 'stale-context' },
+    )
   }
+})
+
+test('relations keep long IDs usable and reject self-relation bends in either write form', async (t) => {
+  const long = (letter: string) => `urn:${letter.repeat(900)}`
+  const relation = { source: long('a'), predicate: long('p'), target: long('b') }
+  const loop = { source: 'urn:a', predicate: 'urn:p', target: 'urn:a' }
+  const host = createNessoStore({
+    concepts: [
+      ...graph.concepts,
+      { id: relation.source, label: 'C' },
+      { id: relation.target, label: 'D' },
+    ],
+    relationTypes: [
+      { id: relation.predicate, label: 'long' },
+      { id: loop.predicate, label: 'loop' },
+    ],
+    relations: [relation, loop],
+  })
+  const instance = fixture(
+    false,
+    undefined,
+    ['relation.bend', 'relation.connect', 'concept.label'],
+    [],
+    host,
+  )
+  t.after(instance.close)
+  for (const id of [relation.source, relation.target])
+    host.store.setMapMembership(instance.target, id, true)
+  host.store.setMap(instance.target)
+  await instance.start()
+  const { document } = instance.client.context
+  const id = relationKey(relation)
+  assert.ok(id.length > 2048)
+  await document.setRelationBend(id, 0.25)
+  assert.equal(document.getState().mapGraph.relations.find((item) => item.id === id)?.bend, 0.25)
+  const before = host.store.getState()
+  const selfBend = {
+    code: 'invalid-input',
+    issues: [
+      { path: 'workspace.maps[0].relationBends[1]', message: 'Self-relations cannot be bent' },
+    ],
+  }
+  await assert.rejects(document.setRelationBend(relationKey(loop), 0.25), selfBend)
+  const connect = {
+    kind: 'relation.connect',
+    source: loop.source,
+    target: loop.target,
+    type: { id: loop.predicate, label: 'loop' },
+  } as const
+  await assert.rejects(
+    document.applyOperations([
+      { kind: 'concept.label', id: 'urn:a', value: 'Must roll back' },
+      { ...connect, bend: 0.25 },
+    ]),
+    selfBend,
+  )
+  assert.equal(host.store.getState(), before)
+  await document.applyOperations([connect])
+  assert.equal(host.store.getState(), before)
+  host.store.setMap(null)
+  const graphView = host.store.getState()
+  assert.throws(
+    () =>
+      host.store.applyOperations([
+        { kind: 'concept.label', id: 'urn:a', value: 'Must roll back' },
+        { ...connect, bend: 0 },
+      ]),
+    { issues: [{ path: 'workspace.activeMapId', message: 'No active map' }] },
+  )
+  assert.equal(host.store.getState(), graphView)
 })
 
 test('declared writes reject relative graph identifiers atomically without changing snapshots or history', async (t) => {
@@ -625,7 +709,7 @@ test('declared writes reject relative graph identifiers atomically without chang
       target: 'urn:b',
       type: { id: 'relative-type', label: 'Invalid' },
     },
-  ] satisfies NessoOperation[]) {
+  ] satisfies PluginOperation[]) {
     await assert.rejects(
       document.applyOperations([
         { kind: 'concept.label', id: 'urn:a', value: 'Must roll back' },
@@ -639,14 +723,13 @@ test('declared writes reject relative graph identifiers atomically without chang
 })
 
 test('plugin creation helpers resolve stable IDs after commit and reject failed or closed requests without publishing IDs', async (t) => {
-  const instance = fixture(false, undefined, ['concept.add', 'concept.label'])
+  const instance = fixture(false, undefined, ['concept.add', 'concept.label', 'map.create'])
   t.after(instance.close)
   await instance.start()
   instance.host.store.setMap(instance.target)
   instance.host.store.setSelection([])
   const { document } = instance.client.context
   await document.refresh()
-  assert.equal('createMap' in document, false)
   const concept = await document.addConcept({ x: 40, y: 50 })
   const state = document.getState()
   assert.ok(state.mapGraph.concepts.some(({ id }) => id === concept))
@@ -656,6 +739,8 @@ test('plugin creation helpers resolve stable IDs after commit and reject failed 
   await document.setConceptLabel(concept, 'Created', 'edit')
   const created = document.getState()
   assert.equal(created.mapGraph.concepts.find(({ id }) => id === concept)?.label, 'Created')
+  const map = await document.createMap('Created', [concept])
+  assert.ok(document.getState().workspace.maps.some(({ id }) => id === map))
   const committed = instance.host.store.getState()
   assert.equal(committed.graph.concepts.find(({ id }) => id === concept)?.label, 'Created')
   await assert.rejects(document.addConcept({ x: NaN, y: 0 }), { code: 'invalid-input' })
@@ -667,6 +752,31 @@ test('plugin creation helpers resolve stable IDs after commit and reject failed 
   await assert.rejects(document.addConcept(), { code: 'closed' })
   await assert.rejects(document.setConceptLabel(concept, 'Closed'), { code: 'closed' })
   assert.equal(instance.host.store.getState(), committed)
+})
+
+test('a panel write that switches maps and closes the channel still reports its commit', async (t) => {
+  const host = createNessoStore(graph)
+  let watched: { target: string; close: () => void } | undefined
+  const unsubscribe = host.store.subscribe(() => {
+    if (watched && host.store.getState().workspace.activeMapId !== watched.target) watched.close()
+  })
+  t.after(unsubscribe)
+  const instance = fixture(false, undefined, ['map.create'], ['panels'], host, undefined, true)
+  t.after(instance.close)
+  await instance.start()
+  host.store.setMap(instance.target)
+  watched = { target: instance.target, close: instance.runtime.close }
+  const { document } = instance.client.context
+  await document.refresh()
+  const id = createId()
+  const result = await document.applyOperations([
+    { kind: 'map.create', id, name: 'Created', conceptIds: [] },
+  ])
+  assert.equal(result.changed, true)
+  assert.equal(host.store.getState().workspace.activeMapId, id)
+  assert.equal(instance.runtime.signal.aborted, true)
+  await assert.rejects(document.createMap('Late', []), { code: 'closed' })
+  assert.equal(host.store.getState().workspace.maps.length, 2)
 })
 
 test('pending file work survives navigation but target deletion revokes it and prevents late effects', async (t) => {

@@ -157,6 +157,8 @@ test('package translations require localized metadata and admit only bounded pla
   assert.deepEqual(parsePluginI18n(catalog), catalog)
   assert.equal(resolvePluginText(catalog.action, 'it'), 'Esegui esempio')
   assert.equal(resolvePluginText(catalog.action, 'zh-CN'), 'Run example')
+  assert.equal(resolvePluginText(catalog.action, 'fr'), 'Run example')
+  assert.equal(resolvePluginText(catalog.action, 'toString'), 'Run example')
   assert.equal(resolvePluginText(metadata.description, 'it'), 'Description')
   for (const value of [
     undefined,

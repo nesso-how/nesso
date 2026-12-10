@@ -47,6 +47,7 @@ export type NessoOperation =
       readonly source: string
       readonly target: string
       readonly type?: Readonly<RelationType>
+      readonly bend?: number
     }
   | {
       readonly kind: 'relation.reconnect'

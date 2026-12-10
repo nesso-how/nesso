@@ -52,6 +52,37 @@ test('bends are map-local, keep the semantic graph and unchanged objects, and un
   assert.equal(store.getState().mapGraph.relations[0].bend, 0.4)
 })
 
+test('connect bends new and existing relations in the active map atomically', () => {
+  const { store, first, second } = fixture()
+  const type = { id: 'urn:p', label: 'links' }
+  const created = relationKey({ source: 'urn:b', predicate: 'urn:p', target: 'urn:a' })
+  store.applyOperations([
+    { kind: 'relation.connect', source: 'urn:b', target: 'urn:a', type, bend: 0.3 },
+    { kind: 'relation.connect', source: 'urn:a', target: 'urn:b', type, bend: -0.2 },
+  ])
+  const bends = (id: string) =>
+    store.getState().workspace.maps.find((map) => map.id === id)?.relationBends ?? []
+  assert.deepEqual(
+    bends(first).map((item) => [relationKey(item), item.bend]),
+    [
+      [created, 0.3],
+      [key, -0.2],
+    ],
+  )
+  assert.deepEqual(bends(second), [])
+  const before = store.getState()
+  assert.throws(
+    () =>
+      store.applyOperations([
+        { kind: 'relation.connect', source: 'urn:c', target: 'urn:d', type },
+        { kind: 'map.activate', id: second },
+        { kind: 'relation.connect', source: 'urn:c', target: 'urn:d', type, bend: 0.1 },
+      ]),
+    NessoError,
+  )
+  assert.equal(store.getState(), before)
+})
+
 test('retyping preserves bends in every map while reconnection and removals clean them undoably', () => {
   for (const edit of ['type', 'reconnect', 'relation', 'concept', 'membership'] as const) {
     const { store, first, second } = fixture()

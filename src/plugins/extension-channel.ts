@@ -13,7 +13,7 @@ import {
   type RenderedImage,
 } from '@nesso-how/plugin/runtime'
 import { relationKey } from '@nesso-how/schema'
-import type { NessoOperation } from '@nesso-how/core'
+import type { PluginOperation } from '@nesso-how/plugin'
 import type { HostStore } from '../store/types.ts'
 import { NessoError } from '@nesso-how/errors'
 import { materialize } from '../store/operations.ts'
@@ -23,7 +23,7 @@ import { listenPluginPort, type PluginMessage } from './messages.ts'
 type Grant = {
   readonly pluginId: string
   readonly local: boolean
-  readonly writes: readonly NessoOperation['kind'][]
+  readonly writes: readonly PluginOperation['kind'][]
   readonly capabilities: readonly string[]
   readonly mode?: 'panel'
   readonly invocation?: {
@@ -33,7 +33,7 @@ type Grant = {
   }
 }
 
-const presentationKinds = new Set<NessoOperation['kind']>([
+const presentationKinds = new Set<PluginOperation['kind']>([
   'concept.position',
   'concept.positions',
   'concept.color',
@@ -86,6 +86,8 @@ export function connectExtensionChannel(
   let started = 0
   let waiting = 0
   let commandTimer: ReturnType<typeof setTimeout> | undefined
+  let committing = false
+  let release: (() => void) | undefined
   let heartbeat: ReturnType<typeof setInterval> | undefined
   let ping = 0
   let pong = 0
@@ -98,7 +100,11 @@ export function connectExtensionChannel(
     const state = store.getState()
     const mapGraph = materialize(state.graph, { ...state.workspace, activeMapId: target })
     const concepts = new Set(mapGraph.concepts.map(({ id }) => id))
-    const relations = new Set(mapGraph.relations.map(relationKey))
+    const relations = mapGraph.relations.map((relation) => ({
+      ...relation,
+      id: relationKey(relation),
+    }))
+    const relationIds = new Set(relations.map(({ id }) => id))
     return {
       theme: base.theme,
       colorScheme: base.colorScheme,
@@ -114,9 +120,9 @@ export function connectExtensionChannel(
         })),
       },
       targetMapId: target,
-      mapGraph,
+      mapGraph: { ...mapGraph, relations },
       selected: state.selected.filter(({ kind, id }) =>
-        (kind === 'concept' ? concepts : relations).has(id),
+        (kind === 'concept' ? concepts : relationIds).has(id),
       ),
       activeVocab: state.vocabs.find(({ id }) => id === state.preferences.activeVocabId) ?? null,
     }
@@ -126,6 +132,22 @@ export function connectExtensionChannel(
     const state = snapshot()
     checkMessageSize(state, runtimeLimits.snapshot)
     if (!controller.signal.aborted) port.postMessage({ type: 'state', revision, state })
+  }
+  const fields = (value: ReturnType<typeof store.getState>) => [
+    value.graph,
+    value.selected,
+    value.workspace.activeMapId,
+    value.workspace.maps,
+    value.preferences.locale,
+    value.preferences.activeVocabId,
+    value.vocabs,
+  ]
+  const track = (state: ReturnType<typeof store.getState>) => {
+    const before = fields(previous)
+    const changed = fields(state).some((value, index) => value !== before[index])
+    previous = state
+    if (changed) revision++
+    return changed
   }
   const unsubscribe = store.subscribe(() => {
     const state = store.getState()
@@ -145,20 +167,7 @@ export function connectExtensionChannel(
       )
       return
     }
-    const fields = (value: typeof state) => [
-      value.graph,
-      value.selected,
-      value.workspace.activeMapId,
-      value.workspace.maps,
-      value.preferences.locale,
-      value.preferences.activeVocabId,
-      value.vocabs,
-    ]
-    const before = fields(previous)
-    const changed = fields(state).some((value, index) => value !== before[index])
-    previous = state
-    if (changed && !controller.signal.aborted) {
-      revision++
+    if (track(state) && !controller.signal.aborted) {
       try {
         if (running) sendState()
       } catch {
@@ -181,8 +190,21 @@ export function connectExtensionChannel(
     for (const timer of pending) clearTimeout(timer)
     pending.clear()
     for (const { id, tone } of notifications) if (!completed || tone !== 'info') effects.dismiss(id)
-    port.postMessage({ type: 'close', reason: 'Extension instance closed' })
-    port.close()
+    const end = () => {
+      port.postMessage({ type: 'close', reason: 'Extension instance closed' })
+      port.close()
+    }
+    if (committing) release = end
+    else end()
+  }
+  const commit = (...args: Parameters<typeof store.applyOperations>) => {
+    committing = true
+    try {
+      store.applyOperations(...args)
+      track(store.getState())
+    } finally {
+      committing = false
+    }
   }
   const failed = (error: PluginError) => {
     if (!controller.signal.aborted) {
@@ -231,11 +253,15 @@ export function connectExtensionChannel(
       if (expectedRevision !== revision) fail('stale-state', 'Snapshot changed before commit')
       if (
         store.getState().workspace.activeMapId !== target &&
-        operations.some(({ kind }) => presentationKinds.has(kind))
+        operations.some(
+          (operation) =>
+            presentationKinds.has(operation.kind) ||
+            (operation.kind === 'relation.connect' && operation.bend !== undefined),
+        )
       )
         fail('stale-context', 'The active map changed')
       const before = revision
-      store.applyOperations(operations, {
+      commit(operations, {
         historyGroup: options?.historyGroup ? `${instanceId}:${options.historyGroup}` : undefined,
       })
       if (before === revision) sendState()
@@ -256,14 +282,10 @@ export function connectExtensionChannel(
       const before = snapshot().revision
       if (message.method === 'storage.set') {
         const { revision, ...record } = message.params
-        store.applyOperations([
-          { kind: 'plugin-storage.set', pluginId, local, documentId, revision, record },
-        ])
+        commit([{ kind: 'plugin-storage.set', pluginId, local, documentId, revision, record }])
       } else {
         const { revision, ...key } = message.params
-        store.applyOperations([
-          { kind: 'plugin-storage.delete', pluginId, local, documentId, revision, key },
-        ])
+        commit([{ kind: 'plugin-storage.delete', pluginId, local, documentId, revision, key }])
       }
       const revision = snapshot().revision
       return { revision, changed: revision !== before }
@@ -441,10 +463,14 @@ export function connectExtensionChannel(
         : runtimeLimits.deadline,
     )
     pending.add(timer)
+    let closing: (() => void) | undefined
     try {
-      const value = await execute(message)
+      const result = execute(message)
+      closing = release
+      release = undefined
+      const value = await result
       checkMessageSize(value, runtimeLimits.snapshot)
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted || closing)
         port.postMessage({ type: 'response', id: message.id, ok: true, value })
     } catch (error) {
       const safe =
@@ -455,7 +481,7 @@ export function connectExtensionChannel(
             : new PluginError('failed', [
                 { path: 'extension', message: 'Extension request failed' },
               ])
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted || closing)
         port.postMessage({
           type: 'response',
           id: message.id,
@@ -465,6 +491,7 @@ export function connectExtensionChannel(
     } finally {
       clearTimeout(timer)
       pending.delete(timer)
+      closing?.()
     }
   }
   listenPluginPort(port, () => controller.signal.aborted, handle, failed)

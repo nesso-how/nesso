@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { Button, Kbd, PluginContent, PluginPage } from '@nesso-how/ui'
 import type { ExtensionState } from '@nesso-how/plugin'
 import type { Review } from '../scheduler.ts'
-import { messages } from '../i18n.ts'
+import { messagesFor } from '../i18n.ts'
 import { formatInterval } from './format.ts'
 import { Overview, UndoButton } from './overview.tsx'
 import { StudyCard } from './study-card.tsx'
@@ -17,7 +17,7 @@ export function Practice({
   reload: () => void
 }) {
   const snapshot = useSyncExternalStore(review.subscribe, review.getSnapshot)
-  const t = messages[state.locale]
+  const t = messagesFor(state.locale)
   const [time, setTime] = useState(() => new Date())
   const heading = useRef<HTMLHeadingElement>(null)
   const reading = useRef<HTMLDivElement>(null)

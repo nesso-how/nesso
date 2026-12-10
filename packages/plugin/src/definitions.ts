@@ -1,7 +1,9 @@
 import { z } from 'zod'
 import { colorPresets, validateGraph } from '@nesso-how/schema'
 import { parseOrThrow } from './errors.ts'
-import type { DeepReadonly, VocabDefinition } from '@nesso-how/core'
+import { resolveRelationTypeLabel as resolveLabel, type DeepReadonly } from '@nesso-how/core'
+import type { Locale } from '@nesso-how/i18n'
+import type { PluginLocale, RelationTypeSnapshot } from './document.ts'
 
 const presetColors = colorPresets.map((preset) => `preset-${preset}` as const)
 export const themeColors = [
@@ -126,6 +128,13 @@ const vocabDefinition = z
   })
 
 export type ThemeDefinition = DeepReadonly<z.infer<typeof themeDefinition>>
+export type VocabDefinition = DeepReadonly<z.infer<typeof vocabDefinition>>
+
+export const resolveRelationTypeLabel = (
+  type: RelationTypeSnapshot,
+  vocabs: readonly VocabDefinition[],
+  locale: PluginLocale,
+): string => resolveLabel(type, vocabs, locale as Locale)
 export type Definition = ThemeDefinition | VocabDefinition
 
 export function parseDefinition(kind: 'theme', value: unknown): ThemeDefinition

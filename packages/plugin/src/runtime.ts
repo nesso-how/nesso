@@ -6,17 +6,8 @@ import {
   type RenderedImage,
 } from './images.ts'
 export type { ImageRenderOptions, RenderedImage } from './images.ts'
-import { positionSchema, mapGraphSchema } from '@nesso-how/schema'
 import type { ComponentType } from 'react'
-import type {
-  DeepReadonly,
-  NessoOperation,
-  Selection,
-  WorkspaceMap,
-  MapGraphSnapshot,
-  VocabDefinition,
-} from '@nesso-how/core'
-import type { Locale } from '@nesso-how/i18n'
+import type { DeepReadonly } from '@nesso-how/core'
 import { parseOrThrow, PluginError, pluginErrorCodes } from './errors.ts'
 import {
   colorSchemes,
@@ -25,6 +16,7 @@ import {
   vocabRelationType,
   type ColorScheme,
   type Definition,
+  type VocabDefinition,
 } from './definitions.ts'
 import {
   fileOpenOptions,
@@ -34,7 +26,20 @@ import {
   type FileOpenResult,
   type FileSaveOptions,
 } from './files.ts'
-import { createWriteCommands } from '@nesso-how/core'
+import {
+  createPluginWrites,
+  entityId,
+  mapGraphSnapshot,
+  pluginOperation,
+  pluginWriteKinds,
+  selectionSchema,
+  type MapGraphSnapshot,
+  type MapSnapshot,
+  type PluginLocale,
+  type PluginOperation,
+  type PluginWrites,
+  type Selection,
+} from './document.ts'
 import { localizedText, text, type LocalizedText } from './i18n.ts'
 import { checkMessageSize } from './data.ts'
 import {
@@ -46,6 +51,7 @@ import {
   type PluginStorageRecord,
 } from './storage.ts'
 export { checkMessageSize } from './data.ts'
+export { createPluginWrites } from './document.ts'
 export {
   parsePluginStorageKey,
   parsePluginStorageRecord,
@@ -84,65 +90,7 @@ export const themeTokens = [
 ] as const
 
 const id = z.string().min(1).max(2048)
-const position = positionSchema
-const selection = z.array(z.strictObject({ kind: z.enum(['concept', 'relation']), id }))
-const relationType = z.strictObject({ id, label: z.string() })
 const locale = z.enum(['en', 'it', 'zh-CN'])
-const operation = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('concept.label'), id, value: z.string() }),
-  z.strictObject({ kind: z.literal('concept.notes'), id, value: z.string() }),
-  z.strictObject({ kind: z.literal('concept.color'), id, value: z.string() }),
-  z.strictObject({ kind: z.literal('concept.bold'), id, value: z.boolean() }),
-  z.strictObject({ kind: z.literal('concept.italic'), id, value: z.boolean() }),
-  z.strictObject({ kind: z.literal('concept.strikethrough'), id, value: z.boolean() }),
-  z.strictObject({ kind: z.literal('concept.position'), id, value: position }),
-  z.strictObject({
-    kind: z.literal('concept.positions'),
-    updates: z.array(z.strictObject({ id, position })),
-  }),
-  z.strictObject({ kind: z.literal('concept.add'), id, position: position.optional() }),
-  z.strictObject({ kind: z.literal('concept.remove'), id }),
-  z.strictObject({
-    kind: z.literal('relation.connect'),
-    source: id,
-    target: id,
-    type: relationType.optional(),
-  }),
-  z.strictObject({ kind: z.literal('relation.reconnect'), id, source: id, target: id }),
-  z.strictObject({ kind: z.literal('relation.type'), id, typeId: id }),
-  z.strictObject({ kind: z.literal('relation.type.create'), id, typeId: id, label: z.string() }),
-  z.strictObject({ kind: z.literal('relation.remove'), id }),
-  z.strictObject({ kind: z.literal('relation.bend'), id, value: z.number() }),
-  z.strictObject({ kind: z.literal('document.reset'), id }),
-  z.strictObject({ kind: z.literal('history.undo') }),
-  z.strictObject({ kind: z.literal('history.redo') }),
-  z.strictObject({ kind: z.literal('selection.set'), value: selection }),
-  z.strictObject({ kind: z.literal('map.activate'), id: id.nullable() }),
-  z.strictObject({ kind: z.literal('map.create'), id, name: z.string(), conceptIds: z.array(id) }),
-  z.strictObject({ kind: z.literal('map.rename'), id, name: z.string() }),
-  z.strictObject({ kind: z.literal('map.notes'), id, value: z.string() }),
-  z.strictObject({ kind: z.literal('map.pin'), id, pinned: z.boolean() }),
-  z.strictObject({
-    kind: z.literal('map.membership'),
-    mapId: id,
-    conceptId: id,
-    included: z.boolean(),
-  }),
-  z.strictObject({ kind: z.literal('map.remove'), id }),
-  ...(['vocab', 'theme'] as const).map((kind) =>
-    z.strictObject({ kind: z.literal(`preferences.${kind}`), id }),
-  ),
-  z.strictObject({ kind: z.literal('preferences.locale'), value: locale }),
-  z.strictObject({
-    kind: z.literal('preferences.panels'),
-    value: z.strictObject({ explorerWidth: z.number(), inspectorWidth: z.number() }),
-  }),
-  z.strictObject({
-    kind: z.literal('preferences.section'),
-    id: z.enum(['sidebar', 'sidebar.pinned-maps', 'sidebar.maps', 'inspector']),
-    open: z.boolean(),
-  }),
-])
 
 const options = z.strictObject({ historyGroup: id.optional() })
 const metadata = z.strictObject({
@@ -199,28 +147,6 @@ const jsonEntry = z
   .string()
   .max(240)
   .regex(/^(?:[\w-]+\/)*[\w-]+\.json$/)
-const pluginWriteKinds = [
-  'concept.label',
-  'concept.notes',
-  'concept.color',
-  'concept.bold',
-  'concept.italic',
-  'concept.strikethrough',
-  'concept.position',
-  'concept.positions',
-  'concept.add',
-  'concept.remove',
-  'relation.connect',
-  'relation.reconnect',
-  'relation.type',
-  'relation.type.create',
-  'relation.remove',
-  'relation.bend',
-  'selection.set',
-  'map.create',
-  'map.notes',
-  'map.membership',
-] as const
 const operationDeclarations = z.array(z.enum(pluginWriteKinds))
 const manifest = z
   .discriminatedUnion('kind', [
@@ -260,7 +186,7 @@ const request = z.discriminatedUnion('method', [
     ...envelope,
     method: z.literal('document.applyOperations'),
     params: z.strictObject({
-      operations: z.array(operation).max(50_000),
+      operations: z.array(pluginOperation).max(50_000),
       revision: z.number().int().nonnegative(),
       options: options.optional(),
     }),
@@ -397,44 +323,27 @@ export function parseContribution(
 }
 
 export type ExtensionState = {
-  readonly locale: Locale
+  readonly locale: PluginLocale
   readonly theme: Readonly<Record<string, string>>
   readonly colorScheme: ColorScheme
   readonly mapGraph: MapGraphSnapshot
   readonly selected: Selection
   readonly workspace: {
     readonly activeMapId: string | null
-    readonly maps: readonly (Pick<WorkspaceMap, 'id' | 'name' | 'notes'> & {
-      readonly pinned: boolean
-    })[]
+    readonly maps: readonly MapSnapshot[]
   }
   readonly targetMapId: string | null
   readonly activeVocab: VocabDefinition | null
 }
 
 type WriteOptions = { readonly historyGroup?: string }
-type PluginWrites = Omit<
-  ReturnType<typeof createWriteCommands<Promise<void>, Promise<string>>>,
-  | 'undo'
-  | 'redo'
-  | 'setMap'
-  | 'setActiveVocab'
-  | 'setActiveTheme'
-  | 'setLocale'
-  | 'setPanelSizes'
-  | 'setSectionOpen'
-  | 'createMap'
-  | 'renameMap'
-  | 'setMapPinned'
-  | 'deleteMap'
->
 export type ExtensionContext = {
   readonly document: PluginWrites & {
     readonly getState: () => ExtensionState
     readonly subscribe: (listener: () => void) => () => void
     readonly refresh: () => Promise<ExtensionState>
     readonly applyOperations: (
-      operations: readonly NessoOperation[],
+      operations: readonly PluginOperation[],
       options?: WriteOptions,
     ) => Promise<{ readonly revision: number; readonly changed: boolean }>
   }
@@ -470,16 +379,21 @@ const extensionStateSchema = z.strictObject({
     ),
   ),
   colorScheme: z.enum(colorSchemes),
-  mapGraph: mapGraphSchema,
-  selected: selection,
-  targetMapId: id.nullable(),
+  mapGraph: mapGraphSnapshot,
+  selected: selectionSchema,
+  targetMapId: entityId.nullable(),
   activeVocab: z
     .strictObject({ id, relationTypes: z.array(vocabRelationType), defaultTypeId: id })
     .nullable(),
   workspace: z.strictObject({
-    activeMapId: id.nullable(),
+    activeMapId: entityId.nullable(),
     maps: z.array(
-      z.strictObject({ id, name: z.string(), notes: z.string().optional(), pinned: z.boolean() }),
+      z.strictObject({
+        id: entityId,
+        name: z.string(),
+        notes: z.string().optional(),
+        pinned: z.boolean(),
+      }),
     ),
   }),
 })
@@ -660,29 +574,7 @@ export function createPluginClient(port: MessagePort, invocation: unknown) {
     readRevision = Math.max(readRevision, result.revision)
     return result
   }
-  const {
-    undo: _undo,
-    redo: _redo,
-    setMap: _map,
-    setActiveVocab: _vocab,
-    setActiveTheme: _theme,
-    setLocale: _locale,
-    setPanelSizes: _panels,
-    setSectionOpen: _section,
-    createMap: _createMap,
-    renameMap: _renameMap,
-    setMapPinned: _pin,
-    deleteMap: _deleteMap,
-    ...writes
-  } = createWriteCommands(
-    async (operations, options) => {
-      await applyOperations(operations, options)
-    },
-    async (id, committed) => {
-      await committed
-      return id
-    },
-  )
+  const writes = createPluginWrites(applyOperations)
   const listStorage: PluginStorage['list'] = async () => {
     const snapshot = await call<z.infer<typeof pluginStorageSnapshot>>('storage.list', {})
     storageRevision = Math.max(storageRevision ?? 0, snapshot.revision)

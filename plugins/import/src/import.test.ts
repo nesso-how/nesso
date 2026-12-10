@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { NessoOperation } from '@nesso-how/plugin'
+import type { PluginOperation } from '@nesso-how/plugin'
 import type { ConceptMap, Graph } from '@nesso-how/schema'
-import { relationKey } from '@nesso-how/schema'
 import { buildImportOperations, deriveMapName } from './index.ts'
 
 const graph: Graph = {
@@ -51,7 +50,7 @@ const maps: ConceptMap[] = [
   },
 ]
 
-const conceptIds = (operations: readonly NessoOperation[]) =>
+const conceptIds = (operations: readonly PluginOperation[]) =>
   operations.flatMap((operation) => (operation.kind === 'concept.add' ? [operation.id] : []))
 
 test('import recreates file maps with presentation and remaps concept ids with original types', () => {
@@ -109,22 +108,24 @@ test('import recreates file maps with presentation and remaps concept ids with o
     )
   const connects = operations.filter((operation) => operation.kind === 'relation.connect')
   assert.deepEqual(
-    connects.map((operation) => operation.type?.id),
-    ['urn:knows', 'urn:likes', 'urn:likes'],
-  )
-  assert.deepEqual(
-    operations.filter((operation) => operation.kind === 'relation.bend'),
+    connects.map((operation) => [operation.type?.id, operation.bend]),
     [
-      {
-        kind: 'relation.bend',
-        id: relationKey({ source: alpha, predicate: 'urn:knows', target: beta }),
-        value: 0.25,
-      },
+      ['urn:knows', undefined],
+      ['urn:likes', undefined],
+      ['urn:likes', undefined],
+      ['urn:knows', 0.25],
     ],
   )
-  const bend = operations.findIndex(({ kind }) => kind === 'relation.bend')
-  assert.ok(bend > operations.findIndex(({ kind }) => kind === 'relation.connect'))
-  assert.ok(bend < operations.indexOf(created[1]))
+  const bend = connects.find((operation) => operation.bend !== undefined)!
+  assert.deepEqual(bend, {
+    kind: 'relation.connect',
+    source: alpha,
+    target: beta,
+    type: graph.relationTypes[0],
+    bend: 0.25,
+  })
+  assert.ok(operations.indexOf(bend) > operations.indexOf(connects[0]))
+  assert.ok(operations.indexOf(bend) < operations.indexOf(created[1]))
   assert.deepEqual(operations.at(-1), { kind: 'selection.set', value: [] })
 })
 

@@ -561,9 +561,6 @@ importers:
         specifier: workspace:*
         version: link:../../packages/schema
     devDependencies:
-      '@nesso-how/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       '@nesso-how/plugin':
         specifier: workspace:*
         version: link:../../packages/plugin

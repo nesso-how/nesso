@@ -10,9 +10,9 @@ test('cues group concepts by relation type and direction', () => {
     concepts: [],
     relationTypes: [{ id: id('causes'), label: 'causes' }],
     relations: [
-      { source: id('a'), predicate: id('causes'), target: id('b') },
-      { source: id('c'), predicate: id('causes'), target: id('a') },
-      { source: id('a'), predicate: id('causes'), target: id('c') },
+      { id: 'r1', source: id('a'), predicate: id('causes'), target: id('b') },
+      { id: 'r2', source: id('c'), predicate: id('causes'), target: id('a') },
+      { id: 'r3', source: id('a'), predicate: id('causes'), target: id('c') },
     ],
   }
   assert.deepEqual(
@@ -38,7 +38,7 @@ test('review uses Italian relation labels without changing stored labels', () =>
     mapGraph: {
       concepts: [],
       relationTypes: [type],
-      relations: [{ source: id('a'), predicate: type.id, target: id('b') }],
+      relations: [{ id: 'r4', source: id('a'), predicate: type.id, target: id('b') }],
     },
   }
   assert.equal(cues(id('a'), state)[0].label, 'causa')

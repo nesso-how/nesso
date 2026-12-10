@@ -1,13 +1,18 @@
 export type {
-  GraphSnapshot,
-  NessoOperation,
-  WorkspaceMap,
-  Selection,
+  ConceptSnapshot,
   MapGraphSnapshot,
-  VocabDefinition,
-} from '@nesso-how/core'
-export { resolveRelationTypeLabel } from '@nesso-how/core'
-export type { ColorScheme, ThemeDefinition } from './definitions.ts'
+  MapSnapshot,
+  PluginLocale,
+  PluginOperation,
+  PluginWrites,
+  Position,
+  RelationSnapshot,
+  RelationTypeSnapshot,
+  Selection,
+} from './document.ts'
+export { createId } from './document.ts'
+export { resolveRelationTypeLabel } from './definitions.ts'
+export type { ColorScheme, ThemeDefinition, VocabDefinition } from './definitions.ts'
 export { PluginError } from './errors.ts'
 export type {
   Command,

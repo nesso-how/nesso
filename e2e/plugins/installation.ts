@@ -311,7 +311,6 @@ async function verifyBundledDetails(driver: Driver, state: InstallState, window:
                 'Style concepts',
                 'Move concepts',
                 'Connect relations',
-                'Adjust relation curves',
                 'Create maps',
                 'Edit map notes',
                 'Update map membership',

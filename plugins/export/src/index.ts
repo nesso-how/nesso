@@ -1,5 +1,4 @@
-import type { MapGraphSnapshot } from '@nesso-how/plugin'
-import type { ExtensionContributions } from '@nesso-how/plugin'
+import type { ExtensionContributions, MapGraphSnapshot } from '@nesso-how/plugin'
 import { newIri, serializeGraph, type RelationBend } from '@nesso-how/schema'
 import source from '../package.json' with { type: 'json' }
 
@@ -9,8 +8,9 @@ function serializeMap(graph: MapGraphSnapshot, map?: { name: string; notes?: str
   const members = graph.concepts.flatMap(({ id, position, color, bold, italic, strikethrough }) =>
     position ? [{ id, position: { ...position }, color, bold, italic, strikethrough }] : [],
   )
-  const relationBends = graph.relations.flatMap(({ bend, ...relation }): RelationBend[] =>
-    bend ? [{ ...relation, bend }] : [],
+  const relationBends = graph.relations.flatMap(
+    ({ source, predicate, target, bend }): RelationBend[] =>
+      bend ? [{ source, predicate, target, bend }] : [],
   )
   return serializeGraph(
     {

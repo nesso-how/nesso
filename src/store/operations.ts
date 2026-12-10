@@ -592,6 +592,24 @@ export const applyStateOperations = (
     if (maps.items !== workspace.maps) workspace = { ...workspace, maps: maps.items }
   }
 
+  const bendRelation = (key: string, value: number): void => {
+    const relation = relations.get(key) ?? fail('relation.id', 'Unknown relation')
+    const mapId = workspace.activeMapId ?? fail('workspace.activeMapId', 'No active map')
+    updateMap(mapId, (map) => {
+      if (
+        !map.members.some(({ id }) => id === relation.source) ||
+        !map.members.some(({ id }) => id === relation.target)
+      )
+        fail('relation.bend', 'Relation is not in the map')
+      const bend = { ...relation, bend: value }
+      const bends = map.relationBends ?? []
+      const relationBends = bends.some((item) => relationKey(item) === key)
+        ? bends.map((item) => (relationKey(item) === key ? bend : item))
+        : [...bends, bend]
+      return { ...map, relationBends: relationBends.filter((item) => item.bend !== 0) }
+    })
+  }
+
   const placeMap = (id: string, groupId: string | null, beforeId: string | null): void => {
     const section = maps.items.filter((map) => (map.groupId ?? null) === groupId)
     const index = section.findIndex((map) => map.id === id)
@@ -790,7 +808,9 @@ export const applyStateOperations = (
       }
       case 'relation.connect': {
         let type = 'typeId' in operation ? knownType(operation.typeId) : operation.type
-        if (!operation.source || !operation.target || operation.source === operation.target) break
+        const bend = 'bend' in operation ? operation.bend : undefined
+        const self = operation.source === operation.target
+        if (!operation.source || !operation.target || (self && bend === undefined)) break
         if (!type) {
           const vocab = activeVocab()
           type = vocab.relationTypes.find((item) => item.id === vocab.defaultTypeId) ?? {
@@ -800,11 +820,13 @@ export const applyStateOperations = (
         }
         const relation = { source: operation.source, predicate: type.id, target: operation.target }
         const key = relationKey(relation)
-        if (relations.get(key)) break
-        withType(type)
-        relationOrigins.delete(key)
-        relations.add(relation)
-        selected = [{ kind: 'relation', id: key }]
+        if (!self && !relations.get(key)) {
+          withType(type)
+          relationOrigins.delete(key)
+          relations.add(relation)
+          selected = [{ kind: 'relation', id: key }]
+        }
+        if (bend !== undefined) bendRelation(key, bend)
         break
       }
       case 'relation.type': {
@@ -835,24 +857,9 @@ export const applyStateOperations = (
           fail('relation.target', 'Relation must connect two different concepts')
         updateRelation(operation.id, { source: operation.source, target: operation.target })
         break
-      case 'relation.bend': {
-        const relation = relations.get(operation.id) ?? fail('relation.id', 'Unknown relation')
-        const mapId = workspace.activeMapId ?? fail('workspace.activeMapId', 'No active map')
-        updateMap(mapId, (map) => {
-          if (
-            !map.members.some(({ id }) => id === relation.source) ||
-            !map.members.some(({ id }) => id === relation.target)
-          )
-            fail('relation.bend', 'Relation is not in the map')
-          const bend = { ...relation, bend: operation.value }
-          const bends = map.relationBends ?? []
-          const relationBends = bends.some((item) => relationKey(item) === operation.id)
-            ? bends.map((item) => (relationKey(item) === operation.id ? bend : item))
-            : [...bends, bend]
-          return { ...map, relationBends: relationBends.filter((item) => item.bend !== 0) }
-        })
+      case 'relation.bend':
+        bendRelation(operation.id, operation.value)
         break
-      }
       case 'document.reset': {
         const document = newDocument(operation.id, newIri())
         documentId = newIri()
