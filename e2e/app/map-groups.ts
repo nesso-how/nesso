@@ -118,7 +118,9 @@ export async function verifyMapGroups(context: CheckContext) {
 
   await click(actions(ungrouped))
   await assignGroup()
-  await evaluate(`(${actions(group)}).closest('.group').querySelector('button').focus()`)
+  const energy = mapButton(group, 'Energy')
+  await evaluate(`(${energy}).focus()`)
+  await ready(`document.activeElement===(${energy})`)
   key('Tab')
   await ready(
     `document.activeElement===(${actions(group)}) && document.activeElement.matches(':focus-visible')`,

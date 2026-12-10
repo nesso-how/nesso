@@ -219,6 +219,13 @@ export async function verifyCreation(context: CheckContext) {
   const beforeNotes = await nodes()
   const mac = process.platform === 'darwin'
   const mod: ('meta' | 'control')[] = [mac ? 'meta' : 'control']
+  const selectNotes = () => {
+    key('A', mod)
+    return ready(
+      `document.activeElement === ${notes} && ${notes}.contains(getSelection().anchorNode) &&
+       !getSelection().isCollapsed && getSelection().toString() === ${notes}.textContent`,
+    )
+  }
   const undoInNotes = () =>
     evaluate(
       `document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{
@@ -226,8 +233,7 @@ export async function verifyCreation(context: CheckContext) {
       }))`,
     )
   await evaluate(`${notes}.focus()`)
-  key('A', mod)
-  await ready(`!getSelection().isCollapsed && ${notes}.contains(getSelection().anchorNode)`)
+  await selectNotes()
   await context.window.webContents.insertText('Draft')
   await ready(`${notes}.textContent==='Draft'`)
   key('A', mod)
@@ -286,10 +292,6 @@ export async function verifyCreation(context: CheckContext) {
   await click('#canvas [aria-label="Undo"]')
   await ready(`${inspectorLabel}.value === 'Coffee'`)
 
-  const selectNotes = () => {
-    key('A', mod)
-    return ready(`!getSelection().isCollapsed && ${notes}.contains(getSelection().anchorNode)`)
-  }
   const pasteInNotes = (plain: string, html = '') =>
     evaluate(`(() => {
     const clipboardData = new DataTransfer()
