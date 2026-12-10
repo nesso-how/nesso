@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-beta.40 — 2026-12-10
+
+### Features
+
+- **mcp:** Connect claude desktop and codex in one click (#486)
+
+### Fixes
+
+- **theme:** Keep the splash on the saved appearance (#485)
+
 ## 1.0.0-beta.39 — 2026-12-09
 
 ### Fixes
