@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { packageLimits, preparePluginPackage } from '@nesso-how/plugin/package'
 import { createPluginStorage } from './index.ts'
+import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 import themeFixture from '../../../packages/plugin/test/theme.json' with { type: 'json' }
 
 test('installed actions restore verified bytes offline, reject conflicts and cancellation, and preserve valid records on failure or removal', async (t) => {
@@ -26,7 +27,13 @@ test('installed actions restore verified bytes offline, reject conflicts and can
     version: '1.0.0',
     author: 'Test Author <private@example.test>',
     repository: 'github:example/plugin',
-    nesso: { apiVersion: 8, kind: 'actions', entry: 'dist/index.js', writes: [], capabilities: [] },
+    nesso: {
+      apiVersion: pluginApiVersion,
+      kind: 'actions',
+      entry: 'dist/index.js',
+      writes: [],
+      capabilities: [],
+    },
     i18n: {
       metadata: {
         name: { en: 'Test' },
@@ -104,7 +111,13 @@ test('manual updates atomically replace one exact package, preserve disabled sta
   const manifest = {
     name: 'nesso-plugin-test',
     version: '1.0.0',
-    nesso: { apiVersion: 8, kind: 'actions', entry: 'index.js', writes: [], capabilities: [] },
+    nesso: {
+      apiVersion: pluginApiVersion,
+      kind: 'actions',
+      entry: 'index.js',
+      writes: [],
+      capabilities: [],
+    },
     i18n: {
       metadata: {
         name: { en: 'Test' },
@@ -224,7 +237,13 @@ test('definition records restore offline and reject tampered updates without rep
     const manifest = {
       name: `nesso-test-${kind}`,
       version: '1.0.0',
-      nesso: { apiVersion: 8, kind, entry: 'definition.json', writes: [], capabilities: [] },
+      nesso: {
+        apiVersion: pluginApiVersion,
+        kind,
+        entry: 'definition.json',
+        writes: [],
+        capabilities: [],
+      },
       i18n: {
         metadata: {
           name: { en: 'Test' },
@@ -279,7 +298,13 @@ test('unreadable records are isolated without losing valid packages or permittin
       manifest: {
         name,
         version,
-        nesso: { apiVersion: 8, kind: 'actions', entry: 'index.js', writes: [], capabilities: [] },
+        nesso: {
+          apiVersion: pluginApiVersion,
+          kind: 'actions',
+          entry: 'index.js',
+          writes: [],
+          capabilities: [],
+        },
         i18n: {
           metadata: {
             name: { en: name },
@@ -356,7 +381,13 @@ test('a verified package replaces its own unreadable record and preserves neighb
       manifest: {
         name,
         version,
-        nesso: { apiVersion: 8, kind: 'actions', entry: 'index.js', writes: [], capabilities: [] },
+        nesso: {
+          apiVersion: pluginApiVersion,
+          kind: 'actions',
+          entry: 'index.js',
+          writes: [],
+          capabilities: [],
+        },
         i18n: {
           metadata: {
             name: { en: name },
@@ -405,7 +436,13 @@ test('records for another plugin API are retained without loading, blocking chan
       manifest: {
         name,
         version,
-        nesso: { apiVersion: 8, kind: 'actions', entry: 'index.js', writes: [], capabilities: [] },
+        nesso: {
+          apiVersion: pluginApiVersion,
+          kind: 'actions',
+          entry: 'index.js',
+          writes: [],
+          capabilities: [],
+        },
         i18n: {
           metadata: {
             name: { en: name },
@@ -420,7 +457,10 @@ test('records for another plugin API are retained without loading, blocking chan
     const file = path.join(directory, `${createHash('sha256').update(name).digest('hex')}.json`)
     await writeFile(
       file,
-      (await readFile(file, 'utf8')).replace('"apiVersion":8', '"apiVersion":7'),
+      (await readFile(file, 'utf8')).replace(
+        `"apiVersion":"${pluginApiVersion}"`,
+        '"apiVersion":8',
+      ),
     )
   }
   const legacy = await storage.install(
@@ -438,7 +478,7 @@ test('records for another plugin API are retained without loading, blocking chan
     contentId: legacy.contentId,
     enabled: false,
     kind: 'actions',
-    apiVersion: 7,
+    apiVersion: '8',
     npmIntegrity,
   }
   assert.deepEqual(await createPluginStorage(directory).list(), {
@@ -522,15 +562,22 @@ test('legacy records are read unchanged and upgrade only after their exact origi
   const npmIntegrity = `sha512-${Buffer.alloc(64).toString('base64')}`
   const legacy = []
   for (const [name, apiVersion, origin] of [
-    ['nesso-legacy-local', 8, {}],
-    ['nesso-legacy-npm', 8, { npmIntegrity }],
+    ['nesso-legacy-local', pluginApiVersion, {}],
+    ['nesso-legacy-npm', pluginApiVersion, { npmIntegrity }],
     ['nesso-legacy-api3', 3, {}],
+    ['nesso-future-api', '10.0', {}],
   ] as const) {
     const prepared = await preparePluginPackage({
       manifest: {
         name,
         version: '1.0.0',
-        nesso: { apiVersion: 8, kind: 'actions', entry: 'index.js', writes: [], capabilities: [] },
+        nesso: {
+          apiVersion: pluginApiVersion,
+          kind: 'actions',
+          entry: 'index.js',
+          writes: [],
+          capabilities: [],
+        },
         i18n: {
           metadata: {
             name: { en: name },
@@ -553,16 +600,20 @@ test('legacy records are read unchanged and upgrade only after their exact origi
     const backup = `${file}.backup-${createHash('sha256').update(bytes).digest('hex')}`
     legacy.push({ prepared, record, file, bytes, backup })
   }
-  const [local, npm, outdated] = legacy
+  const [local, npm, outdated, future] = legacy
   const listing = await storage.list()
   assert.deepEqual(new Set(listing.packages), new Set([local.record, npm.record]))
   assert.deepEqual(
-    listing.incompatible.map(({ name, apiVersion }) => [name, apiVersion]),
-    [[outdated.prepared.name, 3]],
+    new Map(listing.incompatible.map(({ name, apiVersion }) => [name, apiVersion])),
+    new Map([
+      [outdated.prepared.name, '3'],
+      [future.prepared.name, '10.0'],
+    ]),
   )
   assert.deepEqual(listing.issues, [])
   for (const { file, bytes } of legacy) assert.deepEqual(await readFile(file), bytes)
   await storage.remove(outdated.prepared.contentId)
+  await storage.remove(future.prepared.contentId)
   await mkdir(local.backup)
   await assert.rejects(storage.setEnabled(local.prepared.contentId, false))
   assert.deepEqual(await readFile(local.file), local.bytes)

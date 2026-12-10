@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { parsePluginManifest, parsePluginMessage, PluginError } from '../src/runtime.ts'
+import {
+  parsePluginManifest,
+  parsePluginMessage,
+  PluginError,
+  pluginApiVersion,
+} from '../src/runtime.ts'
 import {
   parsePluginStorageKey,
   parsePluginStorageRecord,
@@ -62,7 +67,7 @@ test('storage contracts accept scoped JSON records and single writes without nam
     assert.throws(() => parsePluginMessage({ ...list, method: 'storage.set', params }), PluginError)
   }
   const manifest = {
-    apiVersion: 8,
+    apiVersion: pluginApiVersion,
     kind: 'actions',
     entry: 'index.js',
     writes: [],

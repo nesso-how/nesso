@@ -183,9 +183,35 @@ export function parsePluginI18n(value: unknown): PluginI18n {
   return parseOrThrow(pluginI18n, value, 'i18n.')
 }
 
-export const pluginApiVersion = 8
+export const pluginApiVersion = '9.0'
+const apiVersionPattern = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/
+const apiVersionParts = (value: string) => {
+  const match = apiVersionPattern.exec(value)
+  return match ? { major: Number(match[1]), minor: Number(match[2]) } : undefined
+}
+
+export function isPluginApiVersion(value: unknown): value is string {
+  return typeof value === 'string' && apiVersionParts(value) !== undefined
+}
+
+export function supportsPluginApi(value: string, host: string = pluginApiVersion): boolean {
+  const requested = apiVersionParts(value)
+  const supported = apiVersionParts(host)!
+  return (
+    requested !== undefined &&
+    requested.major === supported.major &&
+    requested.minor <= supported.minor
+  )
+}
+
 const manifestFields = {
-  apiVersion: z.literal(pluginApiVersion),
+  apiVersion: z
+    .string()
+    .regex(apiVersionPattern, 'Expected a "major.minor" plugin API version')
+    .refine((value) => supportsPluginApi(value), {
+      error: (issue) =>
+        `Requires plugin API ${String(issue.input)}; this app supports plugin API ${pluginApiVersion}`,
+    }),
 }
 const jsEntry = z
   .string()

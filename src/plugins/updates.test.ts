@@ -3,6 +3,7 @@ import test from 'node:test'
 import { checkPluginUpdates } from './updates.ts'
 import type { PluginEntry } from './registry.ts'
 import type { NpmPlugin } from '../../shared/plugins.ts'
+import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 
 const i18n = {
   metadata: { name: { en: 'Test' }, description: { en: 'Test' }, documentation: { en: 'Test' } },
@@ -18,8 +19,20 @@ const latest = (entry: PluginEntry, version = '1.1.0'): NpmPlugin => ({
   i18n,
   nesso:
     entry.kind === 'actions'
-      ? { apiVersion: 8, kind: 'actions', entry: 'index.js', writes: [], capabilities: [] }
-      : { apiVersion: 8, kind: entry.kind, entry: 'definition.json', writes: [], capabilities: [] },
+      ? {
+          apiVersion: pluginApiVersion,
+          kind: 'actions',
+          entry: 'index.js',
+          writes: [],
+          capabilities: [],
+        }
+      : {
+          apiVersion: pluginApiVersion,
+          kind: entry.kind,
+          entry: 'definition.json',
+          writes: [],
+          capabilities: [],
+        },
 })
 
 test('manual checks share one metadata path for all kinds and never propose downgrades', async () => {

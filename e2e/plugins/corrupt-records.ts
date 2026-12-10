@@ -10,6 +10,7 @@ import { appUrl, createTrustedRequest } from '../../electron/ipc.ts'
 import { preparePluginPackage } from '@nesso-how/plugin/package'
 import theme from '../../packages/plugin/test/theme.json' with { type: 'json' }
 import { openFixtureWorkspace, waitFor, type CheckContext } from '../helpers.ts'
+import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 
 export async function verifyCorruptRecords({ window, url }: CheckContext) {
   const directory = path.join(app.getPath('userData'), 'plugins')
@@ -33,7 +34,7 @@ export async function verifyCorruptRecords({ window, url }: CheckContext) {
         manifest: {
           name: `test-restored-${kind}`,
           version: '1.0.0',
-          nesso: { apiVersion: 8, kind, entry, writes: [], capabilities: [] },
+          nesso: { apiVersion: pluginApiVersion, kind, entry, writes: [], capabilities: [] },
           i18n: {
             metadata: {
               name: { en: `Restored ${kind}` },

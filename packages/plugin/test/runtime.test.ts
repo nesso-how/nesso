@@ -7,17 +7,31 @@ import {
   parsePluginManifest,
   parsePluginMessage,
   PluginError,
+  pluginApiVersion,
   resolvePluginText,
+  supportsPluginApi,
 } from '../src/runtime.ts'
 import { failureMessage, pluginErrorCode } from '../src/errors.ts'
 
 const manifest = {
-  apiVersion: 8,
+  apiVersion: pluginApiVersion,
   kind: 'actions',
   entry: 'dist/index.js',
   writes: ['selection.set'],
   capabilities: [],
 }
+
+test('plugin API compatibility accepts the same major up to the supported minor', () => {
+  const [major, minor] = pluginApiVersion.split('.').map(Number)
+  assert.ok(supportsPluginApi(`${major}.0`))
+  assert.ok(supportsPluginApi(pluginApiVersion))
+  assert.ok(!supportsPluginApi(`${major}.${minor + 1}`))
+  assert.ok(!supportsPluginApi(`${major + 1}.0`))
+  assert.ok(!supportsPluginApi(`${major - 1}.${minor}`))
+  assert.ok(!supportsPluginApi(`${major}`))
+  for (const value of ['9.0', '9.1', '9.2']) assert.ok(supportsPluginApi(value, '9.2'), value)
+  for (const value of ['9.3', '8.2', '10.0']) assert.ok(!supportsPluginApi(value, '9.2'), value)
+})
 
 test('manifests and action descriptors reject unknown authority, duplicates and oversized labels', () => {
   assert.equal(parsePluginManifest(manifest).kind, 'actions')
@@ -51,10 +65,14 @@ test('manifests and action descriptors reject unknown authority, duplicates and 
     16,
   )
   for (const value of [
-    { ...manifest, apiVersion: 1 },
-    { ...manifest, apiVersion: 2 },
-    { ...manifest, apiVersion: 3 },
-    { ...manifest, apiVersion: 7 },
+    { ...manifest, apiVersion: 8 },
+    { ...manifest, apiVersion: 9 },
+    { ...manifest, apiVersion: '9' },
+    { ...manifest, apiVersion: '8.0' },
+    { ...manifest, apiVersion: '10.0' },
+    { ...manifest, apiVersion: '9.999' },
+    { ...manifest, apiVersion: '09.0' },
+    { ...manifest, apiVersion: '9.0.0' },
     { ...manifest, network: true },
     { ...manifest, writes: ['selection.set', 'selection.set'] },
     { ...manifest, operations: [] },

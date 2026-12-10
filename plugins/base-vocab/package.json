@@ -35,7 +35,7 @@
     }
   },
   "nesso": {
-    "apiVersion": 8,
+    "apiVersion": "9.0",
     "kind": "vocab",
     "entry": "dist/definition.json",
     "writes": [],

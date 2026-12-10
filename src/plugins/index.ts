@@ -343,7 +343,7 @@ export async function initializeExternalPlugins(signal: AbortSignal) {
         new NessoError([
           {
             path: 'apiVersion',
-            message: `Targets plugin API ${plugin.apiVersion}; this app supports only API ${pluginApiVersion}`,
+            message: `Targets plugin API ${plugin.apiVersion}; this app supports plugin API ${pluginApiVersion}`,
           },
         ]),
       )

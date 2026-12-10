@@ -4,13 +4,19 @@ import { createNessoStore } from '../store/create.ts'
 import { createPluginPanel } from './panel.ts'
 import type { ActionPackage } from './actions.ts'
 import { createPluginEntry } from './entry.ts'
-import { PluginError } from '@nesso-how/plugin/runtime'
+import { PluginError, pluginApiVersion } from '@nesso-how/plugin/runtime'
 
 const source: ActionPackage = {
   name: 'nesso-plugin-panel',
   local: false,
   entry: createPluginEntry(new Uint8Array([1])),
-  manifest: { apiVersion: 8, kind: 'actions', entry: 'index.js', writes: [], capabilities: ['ui'] },
+  manifest: {
+    apiVersion: pluginApiVersion,
+    kind: 'actions',
+    entry: 'index.js',
+    writes: [],
+    capabilities: ['ui'],
+  },
   i18n: {
     metadata: {
       name: { en: 'Example' },

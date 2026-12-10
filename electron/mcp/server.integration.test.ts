@@ -10,6 +10,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { aiMcpTools, aiTools } from '@nesso-how/ai'
 import { claudeRelay } from './clients.ts'
 import { startMcpServer } from './server.ts'
+import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 
 const headers = (token: string) => ({
   Authorization: `Bearer ${token}`,
@@ -167,7 +168,7 @@ test('MCP plugin proposals forward only the package entry read from its director
     name: 'nesso-plugin-theme',
     version: '1.0.0',
     nesso: {
-      apiVersion: 8,
+      apiVersion: pluginApiVersion,
       kind: 'theme',
       entry: 'dist/definition.json',
       writes: [],

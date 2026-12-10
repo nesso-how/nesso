@@ -8,6 +8,7 @@ import { createPluginStorage } from '../../electron/plugins/storage/index.ts'
 import { appUrl, createTrustedRequest } from '../../electron/ipc.ts'
 import { preparePluginPackage } from '@nesso-how/plugin/package'
 import { openFixtureWorkspace, waitFor, type CheckContext } from '../helpers.ts'
+import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 
 export async function verifySafePlugins({ window, url }: CheckContext) {
   assert.ok(process.argv.includes('--safe-plugins'))
@@ -17,7 +18,13 @@ export async function verifySafePlugins({ window, url }: CheckContext) {
     manifest: {
       name: 'test-safe-plugins',
       version: '1.0.0',
-      nesso: { apiVersion: 8, kind: 'actions', entry: 'index.js', writes: [], capabilities: [] },
+      nesso: {
+        apiVersion: pluginApiVersion,
+        kind: 'actions',
+        entry: 'index.js',
+        writes: [],
+        capabilities: [],
+      },
       i18n: {
         metadata: {
           name: { en: 'Safe mode probe' },

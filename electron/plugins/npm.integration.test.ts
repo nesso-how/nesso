@@ -12,6 +12,7 @@ import registryFetch from 'npm-registry-fetch'
 import { Header, type HeaderData } from 'tar'
 import { acquireNpmPlugin, latestNpmPlugin, searchNpmPlugins } from './npm.ts'
 import { preparePluginPackage } from '@nesso-how/plugin/package'
+import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 import themeFixture from '../../packages/plugin/test/theme.json' with { type: 'json' }
 
 const manifest = {
@@ -21,7 +22,13 @@ const manifest = {
   repository: { type: 'git', url: 'git+https://github.com/example/plugin.git' },
   scripts: { install: 'never run' },
   dependencies: { anything: '*' },
-  nesso: { apiVersion: 8, kind: 'actions', entry: 'dist/index.js', writes: [], capabilities: [] },
+  nesso: {
+    apiVersion: pluginApiVersion,
+    kind: 'actions',
+    entry: 'dist/index.js',
+    writes: [],
+    capabilities: [],
+  },
   i18n: {
     metadata: { name: { en: 'Test' }, description: { en: 'Test' }, documentation: { en: 'Test' } },
   },
@@ -107,8 +114,8 @@ test('latest metadata admits all supported kinds and rejects deprecated versions
     { ...manifest, version: '1.2.0', deprecated: 'Temporary test package' },
     { ...manifest, version: '1.3.0-beta.1' },
     { ...manifest, name: 'other-package' },
-    { ...manifest, nesso: { ...manifest.nesso, apiVersion: 1 } },
-    { ...manifest, nesso: { ...manifest.nesso, apiVersion: 3 } },
+    { ...manifest, nesso: { ...manifest.nesso, apiVersion: '8.0' } },
+    { ...manifest, nesso: { ...manifest.nesso, apiVersion: '10.0' } },
   ]) {
     document = invalid
     assert.equal(
@@ -150,7 +157,7 @@ test('discovery enforces the exact keyword, excludes deprecated plugins, filters
           deprecated: name === 'deprecated' ? 'Temporary test package' : undefined,
           description: 'Description-only match',
           i18n: { metadata: { ...manifest.i18n.metadata, name: { en: 'Visible display name' } } },
-          nesso: { ...manifest.nesso, apiVersion: name === 'future' ? 9 : 8 },
+          nesso: { ...manifest.nesso, apiVersion: name === 'future' ? '10.0' : pluginApiVersion },
         }),
       )
     }
@@ -221,7 +228,7 @@ test('latest discovery gates prereleases by app channel and tolerates missing me
   document = { ...manifest, version: '1.1.0' }
   assert.equal((await latestNpmPlugin(manifest.name, signal, request, true))?.version, '1.1.0')
   for (const invalid of [
-    { ...manifest, version: '1.1.0-beta.2', nesso: { ...manifest.nesso, apiVersion: 9 } },
+    { ...manifest, version: '1.1.0-beta.2', nesso: { ...manifest.nesso, apiVersion: '10.0' } },
     { ...manifest, version: '2.0.0-alpha.1' },
     { ...manifest, version: '2.0.0-rc.1' },
   ]) {

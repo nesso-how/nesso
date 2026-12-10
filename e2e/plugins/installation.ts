@@ -8,6 +8,7 @@ import { connectExternalLinks } from '../../electron/shell/links.ts'
 import { preparePluginPackage, parsePackageIdentity } from '@nesso-how/plugin/package'
 import theme from '../../packages/plugin/test/theme.json' with { type: 'json' }
 import { connectFixtureStorage, countWorkers, waitFor, type CheckContext } from '../helpers.ts'
+import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 
 const kinds = ['actions', 'theme', 'vocab'] as const
 type Kind = (typeof kinds)[number]
@@ -198,7 +199,7 @@ async function buildFixture(state: InstallState, name: string, version: string) 
           }
         : {}),
       nesso: {
-        apiVersion: 8,
+        apiVersion: pluginApiVersion,
         kind,
         entry,
         writes: kind === 'actions' ? ['concept.label'] : [],
@@ -1166,7 +1167,13 @@ async function verifyLocalProposal(driver: Driver) {
     const manifest = {
       name,
       version: '1.0.0',
-      nesso: { apiVersion: 8, kind: 'actions', entry: 'index.js', writes: [], capabilities: [] },
+      nesso: {
+        apiVersion: pluginApiVersion,
+        kind: 'actions',
+        entry: 'index.js',
+        writes: [],
+        capabilities: [],
+      },
       i18n: {
         metadata: {
           name: { en: 'Test local' },

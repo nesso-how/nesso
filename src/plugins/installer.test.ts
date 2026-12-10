@@ -2,12 +2,19 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createPluginInstaller } from './installer.ts'
 import type { InstalledPlugin, NpmPlugin, PluginResult } from '../../shared/plugins.ts'
+import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 
 const target = (name: string) => ({
   package: {
     name,
     version: '1.2.0',
-    nesso: { apiVersion: 8, kind: 'actions', entry: 'index.js', writes: [], capabilities: [] },
+    nesso: {
+      apiVersion: pluginApiVersion,
+      kind: 'actions',
+      entry: 'index.js',
+      writes: [],
+      capabilities: [],
+    },
     i18n: {
       metadata: { name: { en: name }, description: { en: name }, documentation: { en: name } },
     },
