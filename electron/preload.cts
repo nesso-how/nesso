@@ -214,6 +214,7 @@ const mcp: McpBridge = {
   copyUrl: () => ipcRenderer.invoke('mcp:copy-url'),
   copyToken: () => ipcRenderer.invoke('mcp:copy-token'),
   regenerateAccess: () => ipcRenderer.invoke('mcp:regenerate'),
+  connect: (client) => ipcRenderer.invoke('mcp:connect', client),
   subscribeState: (listener) => {
     const receive = (_event: unknown, state: McpState) => listener(state)
     ipcRenderer.on('mcp:state', receive)

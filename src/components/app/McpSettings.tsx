@@ -1,11 +1,50 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, ConfirmDialog, Field, IconButton, Input, Label } from '@nesso-how/ui'
+import {
+  Button,
+  ConfirmDialog,
+  Field,
+  IconButton,
+  Input,
+  Label,
+  ListRow,
+  ListRowDetail,
+  ListRowTitle,
+} from '@nesso-how/ui'
 import { Check, Copy, Eye, EyeOff, Play, RefreshCw, Square } from 'lucide-react'
 import type { AiResult } from '@nesso-how/ai'
-import type { McpBridge, McpState } from '../../../electron/mcp/bridge'
+import type { McpBridge, McpClient, McpState } from '../../../electron/mcp/bridge'
 import { useTranslation } from '@/i18n'
 import { host, useNessoStore } from '@/store'
+import { notifications } from '@/notifications'
 import { mcpIssueText, mcpStatus, setMcpEnabled, watchMcpState } from '@/ai/mcp'
+
+type Translate = ReturnType<typeof useTranslation>
+type Key = Parameters<Translate>[0]
+const clients: Record<
+  McpClient,
+  {
+    title: Key
+    description: Key
+    connected: Key
+    confirm?: { title: Key; description: Key }
+  }
+> = {
+  claude: {
+    title: 'mcpClaude',
+    description: 'mcpClaudeDescription',
+    connected: 'mcpClaudeOpened',
+  },
+  codex: {
+    title: 'mcpCodex',
+    description: 'mcpCodexDescription',
+    connected: 'mcpCodexConnected',
+    confirm: { title: 'mcpCodexConfirmTitle', description: 'mcpCodexConfirmDescription' },
+  },
+}
+const warn = (t: Translate, issue?: string, title = t('mcpFailure')) =>
+  notifications.api.notify({ tone: 'warning', title, description: issue && mcpIssueText(issue, t) })
+const issues = (result: { issues: readonly { message: string }[] }) =>
+  result.issues.map(({ message }) => message).join('\n')
 
 export function McpSettings({ bridge }: { bridge: McpBridge }) {
   const t = useTranslation()
@@ -15,7 +54,7 @@ export function McpSettings({ bridge }: { bridge: McpBridge }) {
   const [busy, setBusy] = useState(false)
   const [showToken, setShowToken] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const [issue, setIssue] = useState('')
+  const [failed, setFailed] = useState(false)
   const [copiedUrl, setCopiedUrl] = useState(false)
   const [copiedToken, setCopiedToken] = useState(false)
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -32,7 +71,10 @@ export function McpSettings({ bridge }: { bridge: McpBridge }) {
         clearCopied()
         setShowToken(false)
       },
-      (message) => setIssue(message ?? t('mcpFailure')),
+      (message) => {
+        setFailed(true)
+        warn(t, message)
+      },
     )
     return () => {
       unwatch()
@@ -41,14 +83,14 @@ export function McpSettings({ bridge }: { bridge: McpBridge }) {
   }, [bridge, t])
   const run = async (action: () => Promise<AiResult<McpState>>) => {
     setBusy(true)
-    setIssue('')
     clearCopied()
     try {
       const result = await action()
-      if ('issues' in result) setIssue(result.issues.map(({ message }) => message).join('\n'))
-      else setState(result.value)
+      if (!('issues' in result)) setState(result.value)
+      else if (issues(result) === 'mcpCodexStale') warn(t, 'mcpCodexStale', t('mcpCodex'))
+      else warn(t, issues(result))
     } catch {
-      setIssue(t('mcpFailure'))
+      warn(t)
     } finally {
       setBusy(false)
     }
@@ -56,22 +98,18 @@ export function McpSettings({ bridge }: { bridge: McpBridge }) {
   const copy = async (kind: 'url' | 'token') => {
     try {
       const result = await (kind === 'url' ? bridge.copyUrl() : bridge.copyToken())
-      if ('issues' in result) {
-        setIssue(t('mcpCopyFailure'))
-        return
-      }
+      if ('issues' in result) return warn(t, 'mcpCopyFailure')
       if (kind === 'url') setCopiedUrl(true)
       else setCopiedToken(true)
-      setIssue('')
       clearTimeout(copiedTimer.current)
       copiedTimer.current = setTimeout(clearCopied, 2500)
     } catch {
-      setIssue(t('mcpCopyFailure'))
+      warn(t, 'mcpCopyFailure')
     }
   }
   const running = state?.running ?? false
   const active = enabled || running
-  const working = busy || (!state && !issue) || !!state?.changing
+  const working = busy || (!state && !failed) || !!state?.changing
   return (
     <>
       <section className="settings-section" aria-labelledby={`${id}-title`}>
@@ -110,6 +148,13 @@ export function McpSettings({ bridge }: { bridge: McpBridge }) {
         <p className="settings-page-description">
           {t('mcpDescription')} {t('mcpAutoStartHint')} {t('mcpClientHint')}
         </p>
+        {state && (
+          <>
+            <h4 className="settings-section-title mt-5 mb-1">{t('mcpConnectTitle')}</h4>
+            <McpClients bridge={bridge} state={state} disabled={working} setBusy={setBusy} />
+            <h4 className="settings-section-title mt-5 mb-3">{t('mcpOtherClients')}</h4>
+          </>
+        )}
         {state && (
           <div className="mcp-credentials">
             <Field className="mcp-field">
@@ -177,11 +222,6 @@ export function McpSettings({ bridge }: { bridge: McpBridge }) {
             </Field>
           </div>
         )}
-        {issue && (
-          <p role="alert" className="mt-3 text-xs whitespace-pre-wrap">
-            {t('mcpFailure')} {mcpIssueText(issue, t)}
-          </p>
-        )}
       </section>
       <ConfirmDialog
         open={confirming}
@@ -196,5 +236,72 @@ export function McpSettings({ bridge }: { bridge: McpBridge }) {
         }}
       />
     </>
+  )
+}
+
+function McpClients({
+  bridge,
+  state,
+  disabled,
+  setBusy,
+}: {
+  bridge: McpBridge
+  state: McpState
+  disabled: boolean
+  setBusy: (busy: boolean) => void
+}) {
+  const t = useTranslation()
+  const [confirming, setConfirming] = useState<McpClient>()
+  const connect = async (client: McpClient) => {
+    setConfirming(undefined)
+    setBusy(true)
+    const { title, connected } = clients[client]
+    try {
+      if (!state.running) {
+        const started = await setMcpEnabled(bridge, host.store, true)
+        if ('issues' in started) return warn(t, issues(started), t(title))
+      }
+      const result = await bridge.connect(client)
+      if ('issues' in result) warn(t, issues(result), t(title))
+      else notifications.api.notify({ tone: 'info', title: t(title), description: t(connected) })
+    } catch {
+      warn(t, 'mcpConnectFailure', t(title))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div>
+      {(Object.keys(clients) as McpClient[]).map((client) => {
+        const { title, description, confirm } = clients[client]
+        return (
+          <ListRow key={client} className="plugin-row gap-3 px-3 py-3.5 hover:bg-transparent">
+            <div className="min-w-0 flex-1">
+              <ListRowTitle>{t(title)}</ListRowTitle>
+              <ListRowDetail>{t(description)}</ListRowDetail>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled}
+              onClick={() => (confirm ? setConfirming(client) : void connect(client))}
+            >
+              {t('mcpConnect')}
+            </Button>
+            {confirm && (
+              <ConfirmDialog
+                open={confirming === client}
+                onOpenChange={(open) => setConfirming(open ? client : undefined)}
+                title={t(confirm.title)}
+                description={t(confirm.description, { path: state.configFiles[client] ?? '' })}
+                cancelLabel={t('cancel')}
+                confirmLabel={t('mcpConnect')}
+                onConfirm={() => void connect(client)}
+              />
+            )}
+          </ListRow>
+        )
+      })}
+    </div>
   )
 }

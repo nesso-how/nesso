@@ -42,8 +42,15 @@ export function connectFixtureStorage() {
       configurationFailed: false,
     },
   }))
+  ipcMain.handle('ai:list', () => ({ value: { connections: [], activeId: null, accounts: [] } }))
   ipcMain.handle('mcp:state', () => ({
-    value: { url: 'http://127.0.0.1/mcp', token: '', running: false, changing: false },
+    value: {
+      url: 'http://127.0.0.1/mcp',
+      token: '',
+      running: false,
+      changing: false,
+      configFiles: { codex: '~/.codex/config.toml' },
+    },
   }))
   return saved
 }

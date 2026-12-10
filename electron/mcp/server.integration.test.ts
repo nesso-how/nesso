@@ -5,8 +5,10 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { aiMcpTools, aiTools } from '@nesso-how/ai'
+import { claudeRelay } from './clients.ts'
 import { startMcpServer } from './server.ts'
 
 const headers = (token: string) => ({
@@ -121,6 +123,37 @@ test('MCP clients keep working across server restarts and stale sessions', async
   t.after(() => second.close())
   assert.equal((await client.callTool({ name: 'context', arguments: {} })).isError, false)
   assert.equal(await post(second.state.url, { 'Mcp-Session-Id': 'stale' }), 200)
+})
+
+test('The Claude Desktop relay forwards stdio to the server and explains connection failures', async (t) => {
+  const server = await startMcpServer(
+    async () => ({ value: { status: 'applied' } }),
+    'test',
+    token,
+    0,
+  )
+  t.after(() => server.close())
+  const relay = async (secret: string) => {
+    const client = new Client({ name: 'test', version: '1' })
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: ['-e', claudeRelay],
+        env: { NESSO_MCP_URL: server.state.url, NESSO_MCP_TOKEN: secret },
+      }),
+    )
+    t.after(() => client.close())
+    return client
+  }
+  await assert.rejects(relay('0'.repeat(64)), /Connect Claude Desktop again/)
+  const client = await relay(token)
+  const { content } = await client.callTool({ name: 'context', arguments: {} })
+  assert.deepEqual(content, [{ type: 'text', text: '{"status":"applied"}' }])
+  await server.close()
+  await assert.rejects(
+    client.callTool({ name: 'context', arguments: {} }),
+    /Nesso is not reachable/,
+  )
 })
 
 test('MCP plugin proposals forward only the package entry read from its directory', async (t) => {

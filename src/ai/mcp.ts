@@ -45,10 +45,21 @@ export function watchMcpState(
   }
 }
 
-export const mcpIssueText = (message: string, t: (key: 'mcpPortUnavailable') => string) =>
+const issueKeys = [
+  'mcpPortUnavailable',
+  'mcpCopyFailure',
+  'mcpConnectFailure',
+  'mcpClaudeOpenFailure',
+  'mcpCodexUnsafe',
+  'mcpCodexStale',
+] as const
+export const mcpIssueText = (message: string, t: (key: (typeof issueKeys)[number]) => string) =>
   message
     .split('\n')
-    .map((line) => (line === 'mcpPortUnavailable' ? t(line) : line))
+    .map((line) => {
+      const key = issueKeys.find((key) => key === line)
+      return key ? t(key) : line
+    })
     .join('\n')
 
 export const mcpStatus = (state: McpState | null, enabled: boolean) =>

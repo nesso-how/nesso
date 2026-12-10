@@ -41,6 +41,7 @@ export function labels(lang: Locale) {
     settings: t('settings'),
     shortcuts: t('shortcuts'),
     about: t('about'),
+    ai: t('ai'),
   }
 }
 
@@ -136,6 +137,12 @@ export const scenes: Record<string, Scene> = {
       { kind: 'preferences.shortcut', action: 'mapFitView', value: 'Shift+F' },
     ],
     steps: (labels) => [click('button', labels.settings), click('button', labels.shortcuts)],
+    compact: false,
+  },
+  mcp: {
+    platforms: ['desktop'],
+    fixture: () => [seen],
+    steps: (labels) => [click('button', labels.settings), click('button', labels.ai)],
     compact: false,
   },
   about: {
