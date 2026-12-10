@@ -98,17 +98,17 @@ export function AboutUpdate({
     : checkFace(t, checking, result, check)
 
   return (
-    <div className="about-update" role="status" aria-live="polite">
+    <div className="ms-auto flex items-center gap-2" role="status" aria-live="polite">
       {error && (
-        <span>
-          <CircleAlert aria-hidden="true" />
+        <span className="flex items-center gap-2 text-xs text-muted-foreground">
+          <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
           {error}
         </span>
       )}
       <Button
         size="sm"
-        variant="outline"
-        className="font-sans text-xs data-disabled:opacity-50"
+        variant="ghost"
+        className="data-disabled:opacity-50"
         title={title}
         disabled={disabled}
         focusableWhenDisabled

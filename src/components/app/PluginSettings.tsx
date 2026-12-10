@@ -257,7 +257,7 @@ export function PluginSettings({
   return (
     <div className="plugin-settings">
       <div className="plugin-scroll nesso-scroll" hidden={detail}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="settings-page-header">
           <h2
             ref={detail ? undefined : titleRef}
             tabIndex={-1}
