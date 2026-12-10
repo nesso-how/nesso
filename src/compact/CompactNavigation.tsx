@@ -1,7 +1,6 @@
 import { defaultLocale } from '@nesso-how/i18n'
 import { ActionIcon, IconButton, Menu, MenuItem, MenuPopup, PanelHeader } from '@nesso-how/ui'
 import { ChevronLeft, Info, MoreHorizontal, Search, X } from 'lucide-react'
-import { ActionBadge } from '@/components/app/ActionBadge'
 import { useTranslation } from '@/i18n'
 import { openCanvasTab, useCanvasTabs } from '@/plugins'
 import { useNessoStore } from '@/store'
@@ -19,7 +18,6 @@ export function MapBar({
 }) {
   const t = useTranslation()
   const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale)
-  const mapId = useNessoStore((state) => state.workspace.activeMapId)
   const name = useNessoStore(
     (state) =>
       state.workspace.maps.find(({ id }) => id === state.workspace.activeMapId)?.name ??
@@ -65,9 +63,6 @@ export function MapBar({
                 <MenuItem key={tab.key} className={menuItem} onClick={() => openCanvasTab(tab.id)}>
                   <ActionIcon name={tab.icon} />
                   {label}
-                  {tab.badge && (
-                    <ActionBadge actionId={tab.id} mapId={mapId} label={label} inline />
-                  )}
                 </MenuItem>
               )
             })}

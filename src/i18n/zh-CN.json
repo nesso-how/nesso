@@ -464,7 +464,6 @@
   "conceptCount_other": "{{count}} 个概念",
   "relationCount_other": "{{count}} 条关系",
   "actionsFor": "{{name}} 的操作",
-  "actionBadgeCount_other": "{{count}} 项",
   "renameMap": "重命名",
   "pinMap": "置顶",
   "unpinMap": "取消置顶",

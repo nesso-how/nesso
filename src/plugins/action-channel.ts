@@ -47,10 +47,7 @@ export function connectActionChannel(
   port: MessagePort,
   store: HostStore,
   grant: Grant,
-  base: Pick<
-    ActionState,
-    'contextId' | 'locale' | 'theme' | 'colorScheme' | 'conceptPlacementOffset'
-  >,
+  base: { readonly contextId: string } & Pick<ActionState, 'locale' | 'theme' | 'colorScheme'>,
   effects: {
     files: {
       open: (options: FileOpenOptions) => Promise<FileOpenResult>
@@ -103,9 +100,9 @@ export function connectActionChannel(
     const concepts = new Set(mapGraph.concepts.map(({ id }) => id))
     const relations = new Set(mapGraph.relations.map(relationKey))
     return {
-      ...base,
+      theme: base.theme,
+      colorScheme: base.colorScheme,
       ...effects.presentation?.(),
-      revision,
       locale: state.preferences.locale ?? base.locale,
       workspace: {
         activeMapId: state.workspace.activeMapId,
@@ -122,13 +119,13 @@ export function connectActionChannel(
         (kind === 'concept' ? concepts : relations).has(id),
       ),
       activeVocab: state.vocabs.find(({ id }) => id === state.preferences.activeVocabId) ?? null,
-      history: state.history,
     }
   }
+  const invocation = (state: ActionState) => ({ contextId: base.contextId, revision, state })
   const sendState = () => {
     const state = snapshot()
     checkMessageSize(state, runtimeLimits.snapshot)
-    if (!controller.signal.aborted) port.postMessage({ type: 'state', state })
+    if (!controller.signal.aborted) port.postMessage({ type: 'state', revision, state })
   }
   const unsubscribe = store.subscribe(() => {
     const state = store.getState()
@@ -156,7 +153,6 @@ export function connectActionChannel(
       value.preferences.locale,
       value.preferences.activeVocabId,
       value.vocabs,
-      value.history,
     ]
     const before = fields(previous)
     const changed = fields(state).some((value, index) => value !== before[index])
@@ -281,7 +277,7 @@ export function connectActionChannel(
         ...(description ? { description: resolvePluginText(description, locale) } : {}),
       })
       notifications.push({ id, tone: message.params.tone })
-      return id
+      return null
     }
     if (message.method === 'images.renderCanvas') {
       if (!capabilities.has('images')) fail('denied', 'Capability not declared')
@@ -352,7 +348,11 @@ export function connectActionChannel(
         running = true
         const state = snapshot()
         checkMessageSize(state, runtimeLimits.snapshot)
-        port.postMessage({ type: 'invoke', actionId: grant.invocation.actionId, state })
+        port.postMessage({
+          type: 'invoke',
+          actionId: grant.invocation.actionId,
+          ...invocation(state),
+        })
       } else {
         if (phase !== 'mount') fail('invalid-input', 'Unexpected panel initialization')
         phase = 'runtime'
@@ -399,7 +399,11 @@ export function connectActionChannel(
       resume()
       const state = snapshot()
       checkMessageSize(state, runtimeLimits.snapshot)
-      port.postMessage({ type: 'invoke', actionId: grant.invocation.actionId, state })
+      port.postMessage({
+        type: 'invoke',
+        actionId: grant.invocation.actionId,
+        ...invocation(state),
+      })
       return
     }
     if (message.type === 'complete') {

@@ -99,18 +99,20 @@ export async function countWorkers(window: BrowserWindow) {
 }
 
 export const actionState = (): ActionState => ({
-  revision: 0,
-  contextId: 'probe',
   locale: 'en',
   theme: Object.fromEntries(themeTokens.map((token) => [token, ''])),
   colorScheme: 'light',
-  conceptPlacementOffset: { x: 160, y: 100 },
   mapGraph: { concepts: [], relations: [], relationTypes: [] },
   targetMapId: null,
   workspace: { activeMapId: null, maps: [] },
   selected: [],
   activeVocab: null,
-  history: { canUndo: false, canRedo: false },
+})
+
+export const actionInvocation = (state = actionState(), contextId = 'probe') => ({
+  contextId,
+  revision: 0,
+  state,
 })
 
 export async function waitFor<T>(

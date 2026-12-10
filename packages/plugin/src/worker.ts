@@ -1,7 +1,6 @@
 import {
   createPluginClient,
   parseContribution,
-  parseActionBadgeResult,
   PluginError,
   type ActionContribution,
 } from './runtime.ts'
@@ -30,20 +29,11 @@ const bootstrap = async (event: MessageEvent) => {
     const actions = await module.create()
     validateActions(actions)
     const invoke = async ({ data }: MessageEvent) => {
-      if (data?.type !== 'invoke' && data?.type !== 'badge') return
+      if (data?.type !== 'invoke') return
       port.removeEventListener('message', invoke)
       try {
         const action = actions.find(({ id }) => id === data.actionId)
-        if (data.type === 'badge') {
-          if (!action?.badge)
-            throw new PluginError('invalid-input', [
-              { path: 'badge', message: 'Missing badge provider' },
-            ])
-          const value = parseActionBadgeResult(await action.badge(data.input))
-          port.postMessage({ type: 'badge-result', value })
-          return
-        }
-        const client = createPluginClient(port, data.state)
+        const client = createPluginClient(port, data)
         if (!action || action.ui) {
           client.close()
           return
@@ -79,12 +69,11 @@ const bootstrap = async (event: MessageEvent) => {
       type: 'contribution',
       value: parseContribution(
         'actions',
-        actions.map(({ id, label, icon, ui, badge }) => ({
+        actions.map(({ id, label, icon, ui }) => ({
           id,
           label,
           ...(icon !== undefined ? { icon } : {}),
           ...(ui ? { ui: true } : {}),
-          ...(badge ? { badge: true } : {}),
         })),
       ),
     })

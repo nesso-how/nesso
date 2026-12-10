@@ -49,7 +49,7 @@ const bootstrap = (event: MessageEvent) => {
   port.addEventListener('message', async ({ data }) => {
     if (data?.type !== 'invoke' || client) return
     try {
-      client = createPluginClient(port, data.state)
+      client = createPluginClient(port, data)
       const applyTheme = () => {
         const { theme, colorScheme, locale } = client!.getPresentation()
         document.documentElement.lang = locale

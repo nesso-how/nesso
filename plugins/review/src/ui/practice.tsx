@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Button, Kbd, PluginContent, PluginPage } from '@nesso-how/ui'
-import type { ActionContext, ActionState } from '@nesso-how/plugin'
+import type { ActionState } from '@nesso-how/plugin'
 import type { Review } from '../scheduler.ts'
 import { messages } from '../i18n.ts'
 import { formatInterval } from './format.ts'
@@ -9,12 +9,10 @@ import { StudyCard } from './study-card.tsx'
 
 export function Practice({
   state,
-  mapId,
   review,
   reload,
 }: {
   state: ActionState
-  mapId: ActionContext['mapId']
   review: Review
   reload: () => void
 }) {
@@ -30,7 +28,7 @@ export function Practice({
   const current = session ? concepts.find(({ id }) => id === session.ids[session.index]) : undefined
   const currentId = current?.id
   const revealed = session?.revealed ?? false
-  const title = state.workspace.maps.find(({ id }) => id === mapId)?.name ?? t.graph
+  const title = state.workspace.maps.find(({ id }) => id === state.targetMapId)?.name ?? t.graph
   useEffect(() => {
     const tick = () => setTime(new Date())
     const timer = setInterval(tick, 15_000)

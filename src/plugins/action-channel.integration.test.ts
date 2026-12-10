@@ -21,7 +21,6 @@ const base = {
   locale: 'en' as const,
   theme: Object.fromEntries(themeTokens.map((token) => [token, ''])),
   colorScheme: 'light' as const,
-  conceptPlacementOffset: { x: 160, y: 100 },
 }
 const graph = {
   concepts: [
@@ -95,7 +94,7 @@ function fixture(
     new Promise<void>((resolve, reject) => {
       channel.port2.onmessage = ({ data }) => {
         if (data.type === 'invoke') {
-          client = createPluginClient(channel.port2, data.state)
+          client = createPluginClient(channel.port2, data)
           if (panel) {
             channel.port2.postMessage({ type: 'panel-mounting' })
             channel.port2.postMessage({ type: 'panel-ready' })
@@ -175,7 +174,8 @@ test('action projections stay bound to the invoked map, filter off-map selection
   await instance.start()
   const { document } = instance.client.context
   const before = document.getState()
-  assert.equal(instance.client.context.mapId, instance.target)
+  assert.equal('mapId' in instance.client.context, false)
+  assert.equal(before.targetMapId, instance.target)
   assert.equal(before.mapGraph.concepts[0].label, 'Before invocation')
   assert.equal('graph' in before, false)
   assert.equal('conversation' in before, false)
@@ -378,13 +378,14 @@ test('notifications require a declared capability and retain host rate limits an
   t.after(allowed.close)
   await allowed.start()
   for (let index = 0; index < 10; index++)
-    assert.equal(
-      await allowed.client.context.notifications.notify({
-        tone: 'info',
-        title: { en: `Notice ${index}` },
-      }),
-      `Notice ${index}`,
-    )
+    await allowed.client.context.notifications.notify({
+      tone: 'info',
+      title: { en: `Notice ${index}` },
+    })
+  assert.deepEqual(
+    allowed.notified,
+    Array.from({ length: 10 }, (_, index) => `Notice ${index}`),
+  )
   await assert.rejects(
     allowed.client.context.notifications.notify({ tone: 'info', title: { en: 'Over limit' } }),
     { code: 'denied' },
@@ -410,9 +411,9 @@ test('the host resolves notification text in the current locale and preserves lo
     title: { en: 'Notice', it: 'Avviso' },
     description: { en: 'English fallback' },
   }
-  assert.equal(await instance.client.context.notifications.notify(notification), 'Avviso')
+  assert.equal(await instance.client.context.notifications.notify(notification), undefined)
   instance.host.store.setLocale('zh-CN')
-  assert.equal(await instance.client.context.notifications.notify(notification), 'Notice')
+  await instance.client.context.notifications.notify(notification)
   assert.deepEqual(instance.notified, ['Avviso', 'Notice'])
   assert.deepEqual(instance.descriptions, ['English fallback', 'English fallback'])
   const displayMessage = { en: 'Failed', it: 'Operazione fallita' }

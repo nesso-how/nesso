@@ -9,7 +9,6 @@ import type { HostStore } from '../store/types.ts'
 import type { Notifications } from '@nesso-how/core'
 import type { PluginI18n, PluginManifest } from '@nesso-how/plugin'
 import type { FileBridge } from '../../shared/files.ts'
-import { conceptPlacementOffset } from '../store/operations.ts'
 import { connectActionChannel } from './action-channel.ts'
 import { createPluginFrame } from './frame.ts'
 import { createPluginFiles } from './files.ts'
@@ -116,7 +115,6 @@ export function loadActions(
             contextId: crypto.randomUUID(),
             locale: store.getState().preferences.locale ?? defaultLocale,
             ...presentation(),
-            conceptPlacementOffset,
           },
           {
             presentation: panel ? presentation : undefined,

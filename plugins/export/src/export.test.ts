@@ -12,12 +12,9 @@ import { create } from './index.ts'
 
 test('export uses only the supplied target graph and notifies after accepted saves, not cancellation or failure', async (context) => {
   const state: ActionState = {
-    revision: 0,
-    contextId: 'export',
     locale: 'it',
     theme: Object.fromEntries(themeTokens.map((token) => [token, ''])),
     colorScheme: 'light',
-    conceptPlacementOffset: { x: 160, y: 100 },
     mapGraph: {
       concepts: [
         { id: 'urn:concept', label: 'One', position: { x: 0, y: 0 }, strikethrough: true },
@@ -31,7 +28,6 @@ test('export uses only the supplied target graph and notifies after accepted sav
     targetMapId: 'urn:map',
     selected: [],
     activeVocab: null,
-    history: { canUndo: false, canRedo: false },
     workspace: {
       activeMapId: 'urn:another',
       maps: [{ id: 'urn:map', name: 'Test map', notes: '- [x] Share', pinned: false }],
@@ -45,11 +41,10 @@ test('export uses only the supplied target graph and notifies after accepted sav
       }),
   )
   const notify = context.mock.fn(
-    async (_value: Parameters<ActionContext['notifications']['notify']>[0]) => 'notification',
+    async (_value: Parameters<ActionContext['notifications']['notify']>[0]) => {},
   )
   const noStorage = async () => assert.fail('Export must not access plugin storage')
   const api: ActionContext = {
-    mapId: 'urn:map',
     document: {
       ...createWriteCommands(
         async () => assert.fail('Export must not write'),

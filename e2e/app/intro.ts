@@ -130,7 +130,7 @@ export async function verifyIntro({ window, url, name }: CheckContext) {
   await next()
   await title('Test yourself')
   await ready(
-    `document.querySelector('.intro-review-tab[aria-disabled="true"]')?.textContent==='Review3'`,
+    `document.querySelector('.intro-review-tab[aria-disabled="true"]')?.textContent==='Review'`,
   )
   assert.deepEqual(
     await evaluate(
@@ -138,7 +138,7 @@ export async function verifyIntro({ window, url, name }: CheckContext) {
     ),
     [
       ['Map', false],
-      ['Review3', true],
+      ['Review', true],
     ],
   )
   await evaluate(`document.querySelector('.intro-review-tab').click()`)

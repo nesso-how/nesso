@@ -31,9 +31,9 @@ export const create = (): readonly ActionContribution[] =>
     id: format === 'png' ? 'export-png' : 'export',
     label: format === 'png' ? i18n.pngLabel : i18n.label,
     icon: 'download',
-    run: async ({ document, files, images, notifications, mapId }) => {
+    run: async ({ document, files, images, notifications }) => {
       const state = await document.refresh()
-      const map = state.workspace.maps.find(({ id }) => id === mapId)
+      const map = state.workspace.maps.find(({ id }) => id === state.targetMapId)
       const name = map?.name ?? 'graph'
       const filename =
         name

@@ -74,28 +74,6 @@ export const runtimeLimits = {
   heartbeat: 15_000,
 } as const
 
-export const badgeLimits = {
-  value: 999_999,
-  execution: 2_000,
-  refresh: 15_000,
-  rate: 1_000,
-} as const
-
-const actionBadgeResult = z.strictObject({
-  value: z.number().int().min(0).max(badgeLimits.value).nullable(),
-  refreshAt: z.number().int().min(0).max(8_640_000_000_000_000).optional(),
-})
-
-export type ActionBadgeInput = {
-  readonly mapId: string | null
-  readonly mapGraph: MapGraphSnapshot
-  readonly records: readonly PluginStorageRecord[]
-  readonly now: number
-}
-export type ActionBadgeResult = DeepReadonly<z.infer<typeof actionBadgeResult>>
-
-export const parseActionBadgeResult = (value: unknown): ActionBadgeResult =>
-  parseOrThrow(actionBadgeResult, value)
 export const themeTokens = [
   ...themeColors,
   'font-sans',
@@ -334,7 +312,6 @@ const message = z.union([
   z.strictObject({ type: z.literal('panel-mounting') }),
   z.strictObject({ type: z.literal('pong'), id: z.number().int().positive() }),
   z.strictObject({ type: z.literal('contribution'), value: z.unknown() }),
-  z.strictObject({ type: z.literal('badge-result'), value: actionBadgeResult }),
   z.strictObject({ type: z.literal('close'), reason: z.string().max(2048) }),
   z.strictObject({ type: z.literal('complete'), ok: z.literal(true) }),
   z.strictObject({ type: z.literal('complete'), ok: z.literal(false), error: wireError }),
@@ -352,7 +329,6 @@ const actionDescriptor = z.strictObject({
     .regex(/^[a-z]+(?:-[a-z]+)*$/)
     .optional(),
   ui: z.literal(true).optional(),
-  badge: z.literal(true).optional(),
 })
 export const actionIconNames = [
   'arrow-right',
@@ -388,9 +364,8 @@ const actionDescriptors = z
     'Action IDs must be unique',
   )
 export type ActionDescriptor = DeepReadonly<z.infer<typeof actionDescriptor>>
-export type ActionContribution = Omit<ActionDescriptor, 'ui' | 'badge'> & {
-  readonly badge?: (input: ActionBadgeInput) => ActionBadgeResult | Promise<ActionBadgeResult>
-} & (
+export type ActionContribution = Omit<ActionDescriptor, 'ui'> &
+  (
     | { readonly ui: ComponentType<ActionContext>; readonly run?: never }
     | { readonly ui?: never; readonly run: (context: ActionContext) => void | Promise<void> }
   )
@@ -407,12 +382,9 @@ export function parseContribution(
 }
 
 export type ActionState = {
-  readonly revision: number
-  readonly contextId: string
   readonly locale: Locale
   readonly theme: Readonly<Record<string, string>>
   readonly colorScheme: ColorScheme
-  readonly conceptPlacementOffset: Readonly<{ x: number; y: number }>
   readonly mapGraph: MapGraphSnapshot
   readonly selected: Selection
   readonly workspace: {
@@ -423,7 +395,6 @@ export type ActionState = {
   }
   readonly targetMapId: string | null
   readonly activeVocab: VocabDefinition | null
-  readonly history: { readonly canUndo: boolean; readonly canRedo: boolean }
 }
 
 type WriteOptions = { readonly historyGroup?: string }
@@ -443,7 +414,6 @@ type PluginWrites = Omit<
   | 'deleteMap'
 >
 export type ActionContext = {
-  readonly mapId: string | null
   readonly document: PluginWrites & {
     readonly getState: () => ActionState
     readonly subscribe: (listener: () => void) => () => void
@@ -458,7 +428,7 @@ export type ActionContext = {
       readonly tone: 'info' | 'warning'
       readonly title: LocalizedText
       readonly description?: LocalizedText
-    }) => Promise<string>
+    }) => Promise<void>
   }
   readonly files: {
     readonly open: (options: FileOpenOptions) => Promise<FileOpenResult>
@@ -472,8 +442,6 @@ export type ActionContext = {
 }
 
 const actionStateSchema = z.strictObject({
-  revision: z.number().int().nonnegative(),
-  contextId: id,
   locale,
   theme: z.strictObject(
     Object.fromEntries(
@@ -487,14 +455,12 @@ const actionStateSchema = z.strictObject({
     ),
   ),
   colorScheme: z.enum(colorSchemes),
-  conceptPlacementOffset: position,
   mapGraph: mapGraphSchema,
   selected: selection,
   targetMapId: id.nullable(),
   activeVocab: z
     .strictObject({ id, relationTypes: z.array(vocabRelationType), defaultTypeId: id })
     .nullable(),
-  history: z.strictObject({ canUndo: z.boolean(), canRedo: z.boolean() }),
   workspace: z.strictObject({
     activeMapId: id.nullable(),
     maps: z.array(
@@ -502,9 +468,11 @@ const actionStateSchema = z.strictObject({
     ),
   }),
 })
+const revision = z.number().int().nonnegative()
+const invocationSchema = z.object({ contextId: id, revision, state: actionStateSchema })
 const reply = z.union([
   z.strictObject({ type: z.literal('ping'), id: z.number().int().positive() }),
-  z.strictObject({ type: z.literal('state'), state: actionStateSchema }),
+  z.strictObject({ type: z.literal('state'), revision, state: actionStateSchema }),
   z.strictObject({
     type: z.literal('response'),
     id: z.number().int().positive(),
@@ -529,7 +497,7 @@ const results = {
   'storage.list': pluginStorageSnapshot,
   'storage.set': z.strictObject({ revision: pluginStorageRevision, changed: z.boolean() }),
   'storage.delete': z.strictObject({ revision: pluginStorageRevision, changed: z.boolean() }),
-  'notifications.notify': id,
+  'notifications.notify': z.null(),
   'files.open': fileOpenResult,
   'files.save': z.strictObject({ saved: z.boolean() }),
   'images.renderCanvas': renderedImage,
@@ -545,9 +513,11 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export function createPluginClient(port: MessagePort, initial: unknown) {
-  let state: ActionState = parseOrThrow(actionStateSchema, initial)
-  let readRevision = state.revision
+export function createPluginClient(port: MessagePort, invocation: unknown) {
+  const initial = parseOrThrow(invocationSchema, invocation)
+  const { contextId } = initial
+  let { state, revision: stateRevision } = initial
+  let readRevision = stateRevision
   let storageRevision: number | undefined
   let sequence = 0
   const listeners = new Set<() => void>()
@@ -590,7 +560,7 @@ export function createPluginClient(port: MessagePort, initial: unknown) {
         new PluginError('failed', [{ path: 'channel', message: 'Too many pending requests' }]),
       )
     const id = ++sequence
-    const value = { type: 'request', id, contextId: state.contextId, method, params }
+    const value = { type: 'request', id, contextId, method, params }
     parsePluginMessage(value)
     return new Promise((resolve, reject) => {
       const timer = setTimeout(
@@ -630,7 +600,8 @@ export function createPluginClient(port: MessagePort, initial: unknown) {
       close()
       return
     }
-    if (data.type === 'state' && data.state.revision > state.revision) {
+    if (data.type === 'state' && data.revision > stateRevision) {
+      stateRevision = data.revision
       state = data.state
       for (const listener of listeners) {
         try {
@@ -660,7 +631,7 @@ export function createPluginClient(port: MessagePort, initial: unknown) {
   port.onmessageerror = close
   port.start()
   const getState = () => {
-    readRevision = state.revision
+    readRevision = stateRevision
     return state
   }
   const applyOperations: ActionContext['document']['applyOperations'] = async (
@@ -715,7 +686,6 @@ export function createPluginClient(port: MessagePort, initial: unknown) {
     return result.changed
   }
   const context: ActionContext = {
-    mapId: state.targetMapId,
     document: {
       ...writes,
       getState,
@@ -729,7 +699,11 @@ export function createPluginClient(port: MessagePort, initial: unknown) {
       },
       applyOperations,
     },
-    notifications: { notify: (value) => call('notifications.notify', value) },
+    notifications: {
+      notify: async (value) => {
+        await call('notifications.notify', value)
+      },
+    },
     images: { renderCanvas: (options) => call('images.renderCanvas', options) },
     files: {
       open: (options) => call('files.open', options),

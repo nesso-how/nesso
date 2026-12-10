@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { host, nessoStore, registerTheme, registerVocab, useNessoStore } from '@/store'
 import type { VocabDefinition } from '@nesso-how/core'
 import type { ThemeDefinition } from '@nesso-how/plugin'
@@ -39,8 +39,6 @@ import { NessoError } from '@nesso-how/errors'
 import type { AiToolResults } from '@nesso-how/ai'
 import type { IncompatiblePlugin, InstalledPlugin, PluginResult } from '../../shared/plugins.ts'
 import { createPluginPanel } from './panel.ts'
-import { createActionBadges } from './badges.ts'
-import { executeActionBadge } from './badge-execution.ts'
 import { createPluginEntry } from './entry.ts'
 import { canvasTabs } from './canvas-tabs.ts'
 import { visiblePanelBounds } from './capture.ts'
@@ -112,34 +110,6 @@ const bundledActions = [
   { source: importPackage, id: 'import' },
   { source: reviewPackage, id: 'review' },
 ]
-const actionBadges = createActionBadges(nessoStore, registry, (plugin, actionId, input, signal) => {
-  const source = actions.get(plugin.id)
-  if (!source || changing.has(plugin.id))
-    return Promise.reject(
-      new PluginError('unavailable', [{ path: 'badge', message: 'Plugin unavailable' }]),
-    )
-  return executeActionBadge(source, plugin.contribution, actionId, input, signal)
-})
-const refreshBadges = () => actionBadges.setForeground(document.visibilityState === 'visible')
-document.addEventListener('visibilitychange', refreshBadges)
-window.addEventListener('focus', refreshBadges)
-window.addEventListener('pageshow', refreshBadges)
-refreshBadges()
-import.meta.hot?.dispose(() => {
-  document.removeEventListener('visibilitychange', refreshBadges)
-  window.removeEventListener('focus', refreshBadges)
-  window.removeEventListener('pageshow', refreshBadges)
-  actionBadges.dispose()
-})
-export const useMapActionBadge = (actionId: string, mapId: string | null, visible: boolean) =>
-  useSyncExternalStore(
-    useCallback(
-      (listener: () => void) =>
-        visible ? actionBadges.watch(actionId, mapId, listener) : () => {},
-      [actionId, mapId, visible],
-    ),
-    () => (visible ? actionBadges.getValue(actionId, mapId) : null),
-  )
 const getTranslation = () => translate(nessoStore.getState().preferences.locale ?? defaultLocale)
 export const getThemePresentation = (id: string) => themes.get(id)
 export const usePlugins = () => useSyncExternalStore(registry.subscribe, registry.getSnapshot)
@@ -173,7 +143,6 @@ export const pluginMetadata = (plugin: Pick<PluginEntry, 'i18n'>, locale: Locale
 })
 export const stopPluginActions = () => {
   pluginPanel.invalidate()
-  actionBadges.setForeground(false)
   for (const controller of active.keys()) controller.abort()
   for (const [id, controller] of installations) {
     controller.abort()
@@ -182,7 +151,6 @@ export const stopPluginActions = () => {
 }
 export const stopActionsForPlugin = (name: string) => {
   pluginPanel.invalidate(name)
-  actionBadges.invalidatePlugin(name)
   let stopped = 0
   for (const [controller, source] of active)
     if (source === name && !controller.signal.aborted) {
