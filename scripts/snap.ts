@@ -21,6 +21,7 @@ Without scenes, every scene available on the platform and layout is rendered. Se
 docs/visual-checks.md.
 
 Scenes: ${Object.keys(scenes).join(', ')}
+Desktop fixtures: update-ready, update-checking, update-error, and mcp (AI and MCP settings).
 
 Options:
   --theme light|dark        System appearance (default light)

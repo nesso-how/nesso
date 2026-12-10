@@ -1,4 +1,4 @@
-import { app, nativeTheme, type BrowserWindow } from 'electron'
+import { app, ipcMain, nativeTheme, type BrowserWindow } from 'electron'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { format } from 'node:util'
@@ -7,6 +7,7 @@ import type { Locale } from '@nesso-how/i18n'
 import { initializeNessoStore } from '../../src/store/initialize.ts'
 import { parseBackup } from '../../src/store/backup.ts'
 import { connectPersistence } from '../../src/store/persistence.ts'
+import type { UpdateCheck, UpdateState } from '../../electron/updates.ts'
 import type { PersistenceSection } from '../../shared/persistence.ts'
 import { connectFixtureStorage, listExamplePlugin, listPlugins, waitFor } from '../helpers.ts'
 import { openAppWindow, registerAppScheme, type Platform } from '../shell.ts'
@@ -308,6 +309,15 @@ function connectDebugger(window: BrowserWindow) {
   return { send, touch, prepare, tree, find, box }
 }
 
+function connectFixtureUpdater(updater: Scene['updater']) {
+  const state: UpdateState = updater === 'ready' ? { status: 'ready', version: '1.0.0' } : null
+  ipcMain.on('update:subscribe', ({ sender }) => sender.send('update:state', state))
+  ipcMain.handle('update:check', (): UpdateCheck | Promise<UpdateCheck> => {
+    if (updater === 'checking') return new Promise(() => {})
+    return updater === 'error' ? 'failed' : state
+  })
+}
+
 async function capture() {
   nativeTheme.themeSource = options.theme
   if (!options.scene && !options.backup)
@@ -316,7 +326,8 @@ async function capture() {
   const records = options.backup ? await backupRecords(options.backup) : await fixtureRecords(scene)
   const steps = [...(scene.steps?.(labels(options.lang), options.compact) ?? []), ...options.steps]
   if (options.platform === 'desktop') {
-    const saved = connectFixtureStorage()
+    const saved = connectFixtureStorage(scene.settings)
+    connectFixtureUpdater(scene.updater)
     for (const [section, value] of Object.entries(records)) saved.set(section, value)
     if (scene.examplePlugin) await listExamplePlugin()
     else listPlugins()

@@ -13,8 +13,8 @@ then sources and package manifests.
 
 --git       Also fetch origin and check the branch name, the commit subjects
             since origin/main, and that the branch includes origin/main.
-            Branches tracking a remote other than origin, such as contributor
-            forks checked out with gh pr checkout, skip the name check.
+            Branches tracking a pull request head ref or a remote other than
+            origin skip the branch name check.
 --help, -h  Show this help.`
 
 export type Finding = { at: string; rule: string; fix: string }
@@ -221,9 +221,11 @@ function main() {
   if (values.git) {
     execFileSync('git', ['fetch', 'origin'], { cwd: root, stdio: 'inherit' })
     const branch = git(['symbolic-ref', '--quiet', '--short', 'HEAD'])
-    const remote = branch.ok
-      ? git(['config', '--get', `branch.${branch.output}.remote`]).output
-      : ''
+    const tracking = (key: 'remote' | 'merge') =>
+      branch.ok ? git(['config', '--get', `branch.${branch.output}.${key}`]).output : ''
+    const fork =
+      !['', '.', 'origin'].includes(tracking('remote')) ||
+      /^refs\/pull\/\d+\/head$/.test(tracking('merge'))
     const commits = git([
       'log',
       '--no-merges',
@@ -241,7 +243,7 @@ function main() {
       ...gitFindings(
         {
           branch: branch.ok ? branch.output : undefined,
-          fork: !['', '.', 'origin'].includes(remote),
+          fork,
           commits,
           includesMain: git(['merge-base', '--is-ancestor', 'origin/main', 'HEAD']).ok,
         },
