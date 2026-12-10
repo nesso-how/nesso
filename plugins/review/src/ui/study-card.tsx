@@ -1,6 +1,6 @@
 import { useRef, type RefObject } from 'react'
 import { PluginContent, useMediaQuery } from '@nesso-how/ui'
-import type { ActionState } from '@nesso-how/plugin'
+import type { ExtensionState } from '@nesso-how/plugin'
 import type { Review } from '../scheduler.ts'
 import type { messages } from '../i18n.ts'
 import { ConceptDot } from './concept-dot.tsx'
@@ -20,8 +20,8 @@ export function StudyCard({
   onReveal,
   onRate,
 }: {
-  state: ActionState
-  current: ActionState['mapGraph']['concepts'][number]
+  state: ExtensionState
+  current: ExtensionState['mapGraph']['concepts'][number]
   session: NonNullable<ReturnType<Review['getSnapshot']>['session']>
   previews: ReturnType<Review['preview']>
   time: Date

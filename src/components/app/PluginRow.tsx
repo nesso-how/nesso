@@ -5,7 +5,7 @@ import { ChevronRight, Palette, Shapes, Zap } from 'lucide-react'
 import { pluginMetadata } from '@/plugins'
 
 export function PluginKindIcon({ kind, label }: { kind: PluginManifest['kind']; label?: string }) {
-  const Icon = { actions: Zap, theme: Palette, vocab: Shapes }[kind]
+  const Icon = { extension: Zap, theme: Palette, vocab: Shapes }[kind]
   return (
     <span
       className="plugin-kind-icon"

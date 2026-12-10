@@ -18,7 +18,7 @@ import { createPluginStorage } from './index.ts'
 import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 import themeFixture from '../../../packages/plugin/test/theme.json' with { type: 'json' }
 
-test('installed actions restore verified bytes offline, reject conflicts and cancellation, and preserve valid records on failure or removal', async (t) => {
+test('installed extensions restore verified bytes offline, reject conflicts and cancellation, and preserve valid records on failure or removal', async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'nesso-packages-'))
   t.after(() => rm(directory, { recursive: true, force: true }))
   const storage = createPluginStorage(directory)
@@ -29,7 +29,7 @@ test('installed actions restore verified bytes offline, reject conflicts and can
     repository: 'github:example/plugin',
     nesso: {
       apiVersion: pluginApiVersion,
-      kind: 'actions',
+      kind: 'extension',
       entry: 'dist/index.js',
       writes: [],
       capabilities: [],
@@ -113,7 +113,7 @@ test('manual updates atomically replace one exact package, preserve disabled sta
     version: '1.0.0',
     nesso: {
       apiVersion: pluginApiVersion,
-      kind: 'actions',
+      kind: 'extension',
       entry: 'index.js',
       writes: [],
       capabilities: [],
@@ -300,7 +300,7 @@ test('unreadable records are isolated without losing valid packages or permittin
         version,
         nesso: {
           apiVersion: pluginApiVersion,
-          kind: 'actions',
+          kind: 'extension',
           entry: 'index.js',
           writes: [],
           capabilities: [],
@@ -383,7 +383,7 @@ test('a verified package replaces its own unreadable record and preserves neighb
         version,
         nesso: {
           apiVersion: pluginApiVersion,
-          kind: 'actions',
+          kind: 'extension',
           entry: 'index.js',
           writes: [],
           capabilities: [],
@@ -438,7 +438,7 @@ test('records for another plugin API are retained without loading, blocking chan
         version,
         nesso: {
           apiVersion: pluginApiVersion,
-          kind: 'actions',
+          kind: 'extension',
           entry: 'index.js',
           writes: [],
           capabilities: [],
@@ -457,10 +457,9 @@ test('records for another plugin API are retained without loading, blocking chan
     const file = path.join(directory, `${createHash('sha256').update(name).digest('hex')}.json`)
     await writeFile(
       file,
-      (await readFile(file, 'utf8')).replace(
-        `"apiVersion":"${pluginApiVersion}"`,
-        '"apiVersion":8',
-      ),
+      (await readFile(file, 'utf8'))
+        .replace(`"apiVersion":"${pluginApiVersion}"`, '"apiVersion":8')
+        .replace('"kind":"extension"', '"kind":"actions"'),
     )
   }
   const legacy = await storage.install(
@@ -477,7 +476,7 @@ test('records for another plugin API are retained without loading, blocking chan
     i18n: legacy.i18n,
     contentId: legacy.contentId,
     enabled: false,
-    kind: 'actions',
+    kind: 'extension',
     apiVersion: '8',
     npmIntegrity,
   }
@@ -573,7 +572,7 @@ test('legacy records are read unchanged and upgrade only after their exact origi
         version: '1.0.0',
         nesso: {
           apiVersion: pluginApiVersion,
-          kind: 'actions',
+          kind: 'extension',
           entry: 'index.js',
           writes: [],
           capabilities: [],

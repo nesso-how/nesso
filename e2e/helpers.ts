@@ -3,7 +3,7 @@ import { ipcMain, type BrowserWindow } from 'electron'
 import { preparePluginPackage } from '@nesso-how/plugin/package'
 import example from '../packages/plugin/example/package.json' with { type: 'json' }
 import type { Platform } from './shell.ts'
-import { themeTokens, type ActionState } from '@nesso-how/plugin/runtime'
+import { themeTokens, type ExtensionState } from '@nesso-how/plugin/runtime'
 import type { AiConnections } from '@nesso-how/ai'
 import type { McpState } from '../electron/mcp/bridge.ts'
 import { createBackup } from '../src/store/backup.ts'
@@ -98,7 +98,7 @@ export async function countWorkers(window: BrowserWindow) {
   return targetInfos.filter((target: { type: string }) => target.type === 'worker').length as number
 }
 
-export const actionState = (): ActionState => ({
+export const extensionState = (): ExtensionState => ({
   locale: 'en',
   theme: Object.fromEntries(themeTokens.map((token) => [token, ''])),
   colorScheme: 'light',
@@ -109,7 +109,7 @@ export const actionState = (): ActionState => ({
   activeVocab: null,
 })
 
-export const actionInvocation = (state = actionState(), contextId = 'probe') => ({
+export const contributionInvocation = (state = extensionState(), contextId = 'probe') => ({
   contextId,
   revision: 0,
   state,

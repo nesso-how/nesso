@@ -10,7 +10,7 @@ const target = (name: string) => ({
     version: '1.2.0',
     nesso: {
       apiVersion: pluginApiVersion,
-      kind: 'actions',
+      kind: 'extension',
       entry: 'index.js',
       writes: [],
       capabilities: [],

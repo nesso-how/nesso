@@ -1,5 +1,5 @@
 import type { MapGraphSnapshot } from '@nesso-how/plugin'
-import type { ActionContribution } from '@nesso-how/plugin/runtime'
+import type { ExtensionContributions } from '@nesso-how/plugin'
 import { newIri, serializeGraph, type RelationBend } from '@nesso-how/schema'
 import source from '../package.json' with { type: 'json' }
 
@@ -26,8 +26,8 @@ function serializeMap(graph: MapGraphSnapshot, map?: { name: string; notes?: str
   )
 }
 
-export const create = (): readonly ActionContribution[] =>
-  (['jsonld', 'png'] as const).map((format) => ({
+export const create = (): ExtensionContributions => ({
+  commands: (['jsonld', 'png'] as const).map((format) => ({
     id: format === 'png' ? 'export-png' : 'export',
     label: format === 'png' ? i18n.pngLabel : i18n.label,
     icon: 'download',
@@ -57,4 +57,5 @@ export const create = (): readonly ActionContribution[] =>
         description: format === 'png' ? i18n.pngExportedDescription : i18n.mapExportedDescription,
       })
     },
-  }))
+  })),
+})

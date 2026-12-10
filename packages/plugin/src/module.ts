@@ -1,6 +1,6 @@
 import { parse } from 'es-module-lexer/minimal/js'
 import { PluginError } from './errors.ts'
-import type { ActionContribution } from './runtime.ts'
+import type { Command, ExtensionContributions, Panel } from './runtime.ts'
 
 const moduleUrl = (code: string) => `data:text/javascript,${encodeURIComponent(code)}`
 
@@ -46,20 +46,34 @@ const isComponent = (value: unknown) =>
     '$$typeof' in value &&
     (value.$$typeof === Symbol.for('react.memo') || value.$$typeof === Symbol.for('react.lazy')))
 
-export function validateActions(
-  actions: unknown,
-): asserts actions is readonly ActionContribution[] {
+export function validateExtension(value: unknown): asserts value is ExtensionContributions {
+  const record = typeof value === 'object' && value !== null && !Array.isArray(value)
+  const list = (key: 'commands' | 'panels') => {
+    const items = record ? (value as Record<string, unknown>)[key] : undefined
+    return items === undefined ? [] : Array.isArray(items) ? items : undefined
+  }
+  const commands = list('commands')
+  const panels = list('panels')
   if (
-    !Array.isArray(actions) ||
-    actions.some(
-      (action) =>
-        !action ||
-        (action.ui !== undefined
-          ? !isComponent(action.ui) || action.run !== undefined
-          : typeof action.run !== 'function'),
-    )
+    !record ||
+    !commands ||
+    !panels ||
+    commands.some((command) => typeof command?.run !== 'function') ||
+    panels.some((panel) => !isComponent(panel?.component))
   )
     throw new PluginError('invalid-input', [
-      { path: 'actions', message: 'Expected a run callback or UI component per action' },
+      {
+        path: 'contributions',
+        message: 'Expected commands with a run callback and panels with a component',
+      },
     ])
+}
+
+export const describeExtension = ({ commands = [], panels = [] }: ExtensionContributions) => {
+  const describe = ({ id, label, icon }: Command | Panel) => ({
+    id,
+    label,
+    ...(icon !== undefined ? { icon } : {}),
+  })
+  return { commands: commands.map(describe), panels: panels.map(describe) }
 }

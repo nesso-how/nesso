@@ -1,30 +1,35 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { resolvePluginEntry, validateActions } from '../src/module.ts'
+import { resolvePluginEntry, validateExtension } from '../src/module.ts'
 import { PluginError } from '../src/runtime.ts'
 
-test('local actions require exactly one run callback or UI component', () => {
+test('extensions require commands with run callbacks and panels with components', () => {
   const descriptor = { id: 'example', label: { en: 'Example' } }
-  validateActions([
-    { ...descriptor, run: () => {} },
-    { ...descriptor, ui: () => null },
-  ])
-  for (const action of [
+  validateExtension({
+    commands: [{ ...descriptor, run: () => {} }],
+    panels: [{ ...descriptor, component: () => null }],
+  })
+  validateExtension({ panels: [{ ...descriptor, component: () => null }] })
+  for (const value of [
     null,
-    descriptor,
-    { ...descriptor, ui: true },
-    { ...descriptor, run: true },
-    { ...descriptor, run: () => {}, ui: () => null },
+    [{ ...descriptor, run: () => {} }],
+    { commands: {} },
+    { commands: [null] },
+    { commands: [descriptor] },
+    { commands: [{ ...descriptor, run: true }] },
+    { commands: [{ ...descriptor, component: () => null }] },
+    { panels: [{ ...descriptor, component: true }] },
+    { panels: [{ ...descriptor, run: () => {} }] },
   ]) {
-    assert.throws(() => validateActions([action]), PluginError)
+    assert.throws(() => validateExtension(value), PluginError)
   }
 })
 
-test('React imports share one runtime without rewriting strings or bundled headless actions', async () => {
+test('React imports share one runtime without rewriting strings or bundled commands', async () => {
   const runtime = `data:text/javascript,${encodeURIComponent('export const React={default:{version:"test"},version:"test"};export const JSXRuntime={jsx:()=>null};')}`
   const entry = (code: string) =>
     `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`
-  const bundled = entry('export const create=()=>[];')
+  const bundled = entry('export const create=()=>({commands:[]});')
   assert.equal(await resolvePluginEntry(bundled, runtime), bundled)
   const url = await resolvePluginEntry(
     entry(`

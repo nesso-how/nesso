@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DefaultScheduler, type Grade } from 'ts-fsrs'
-import { PluginError, type ActionContext, type PluginStorageRecord } from '@nesso-how/plugin'
+import { PluginError, type ExtensionContext, type PluginStorageRecord } from '@nesso-how/plugin'
 import { createReview } from './scheduler.ts'
 
 type Value = PluginStorageRecord['value']
@@ -12,7 +12,7 @@ function fixture() {
   const calls: PluginStorageRecord[] = []
   let fail = false
   let release: (() => void) | undefined
-  const storage: ActionContext['storage'] = {
+  const storage: ExtensionContext['storage'] = {
     list: async () => structuredClone([...records.values()]),
     set: async (key, value, scope) => {
       calls.push({ key, value, scope })

@@ -5,17 +5,18 @@ import {
   themeTokens,
   runtimeLimits,
   PluginError,
-  type ActionDescriptor,
+  type ExtensionDescriptors,
   type FileOpenResult,
   type ImageRenderOptions,
   type RenderedImage,
 } from '@nesso-how/plugin/runtime'
 import { createNessoStore } from '../store/create.ts'
-import { connectActionChannel } from './action-channel.ts'
+import { connectExtensionChannel } from './extension-channel.ts'
 import type { NessoOperation } from '@nesso-how/core'
 import { relationKey } from '@nesso-how/schema'
 
-const descriptors: readonly ActionDescriptor[] = [{ id: 'example', label: { en: 'Example' } }]
+const example = { id: 'example', label: { en: 'Example' } }
+const descriptors: ExtensionDescriptors = { commands: [example], panels: [] }
 const base = {
   contextId: 'context',
   locale: 'en' as const,
@@ -39,22 +40,22 @@ function fixture(
   host = createNessoStore(graph),
   pluginId = 'nesso-plugin-example',
   panel = false,
-  renderImage?: Parameters<typeof connectActionChannel>[4]['renderImage'],
+  renderImage?: Parameters<typeof connectExtensionChannel>[4]['renderImage'],
 ) {
-  const contributions = panel
-    ? descriptors.map((action) => ({ ...action, ui: true as const }))
+  const contributions: ExtensionDescriptors = panel
+    ? { commands: [], panels: [example] }
     : descriptors
   const target = host.store.createMap('Target', ['urn:a'])
   host.store.setMap(null)
   host.store.setSelection([{ kind: 'concept', id: 'urn:b' }])
   const channel = new MessageChannel()
   const failures: PluginError[] = []
-  const found: (readonly ActionDescriptor[])[] = []
+  const found: ExtensionDescriptors[] = []
   const notified: string[] = []
   const descriptions: (string | undefined)[] = []
   const dismissed: string[] = []
   const unresponsive: number[] = []
-  const runtime = connectActionChannel(
+  const runtime = connectExtensionChannel(
     channel.port1,
     host.store,
     {
@@ -65,7 +66,7 @@ function fixture(
       ...(panel ? { mode: 'panel' } : {}),
       invocation: discovery
         ? undefined
-        : { actionId: 'example', mapId: target, descriptors: contributions },
+        : { contributionId: 'example', mapId: target, descriptors: contributions },
     },
     base,
     {
@@ -227,7 +228,15 @@ test('action clients receive vocabulary translations without adding them to docu
 })
 
 test('injected panel presentation updates never advance the graph write baseline', async (t) => {
-  const instance = fixture(false, undefined, ['concept.label'], ['ui'], undefined, undefined, true)
+  const instance = fixture(
+    false,
+    undefined,
+    ['concept.label'],
+    ['panels'],
+    undefined,
+    undefined,
+    true,
+  )
   t.after(instance.close)
   await instance.start()
   const { document } = instance.client.context
@@ -245,12 +254,12 @@ test('injected panel presentation updates never advance the graph write baseline
 
 test('panel sessions have heartbeats rather than a bounded action lifetime', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
-  const instance = fixture(false, undefined, [], ['ui'], undefined, undefined, true)
+  const instance = fixture(false, undefined, [], ['panels'], undefined, undefined, true)
   t.after(instance.close)
   await instance.start()
   await instance.client.context.document.refresh()
   assert.equal(instance.runtime.phase(), 'runtime')
-  for (let time = 0; time <= runtimeLimits.action * 2; time += runtimeLimits.heartbeat) {
+  for (let time = 0; time <= runtimeLimits.command * 2; time += runtimeLimits.heartbeat) {
     t.mock.timers.tick(runtimeLimits.heartbeat)
     await instance.client.context.document.refresh()
   }
@@ -271,7 +280,7 @@ test('panel initialization and action execution cannot bypass their accepted exe
     [['panel-ready'], 'load'],
     [['panel-mounting', 'panel-mounting'], 'mount'],
   ] as const) {
-    const panel = fixture(false, undefined, [], ['ui'], undefined, undefined, true)
+    const panel = fixture(false, undefined, [], ['panels'], undefined, undefined, true)
     t.after(panel.close)
     await new Promise<void>((resolve) => {
       panel.channel.port2.onmessage = ({ data }) => {
@@ -462,7 +471,7 @@ test('discovery sends no state and denies requests; invocation rejects changed d
       ok: false,
       error: {
         code: 'denied',
-        issues: [{ path: 'action', message: 'Action effects are disabled' }],
+        issues: [{ path: 'extension', message: 'Extension effects are disabled' }],
       },
     })
   }
@@ -472,9 +481,12 @@ test('discovery sends no state and denies requests; invocation rejects changed d
   assert.deepEqual(discovery.found, [descriptors])
   const invocation = fixture()
   t.after(invocation.close)
-  await assert.rejects(invocation.start([{ ...descriptors[0], label: { en: 'Changed' } }]), {
-    code: 'closed',
-  })
+  await assert.rejects(
+    invocation.start({ commands: [{ ...example, label: { en: 'Changed' } }], panels: [] }),
+    {
+      code: 'closed',
+    },
+  )
   assert.equal(invocation.failures[0].code, 'denied')
 })
 
@@ -692,7 +704,7 @@ test('pending file work survives navigation but target deletion revokes it and p
   assert.equal(instance.host.store.getState().graph.concepts[0].label, 'A')
 })
 
-test('initialization timeout identifies the plugin and closes its action channel', (t) => {
+test('initialization timeout identifies the plugin and closes its extension channel', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const instance = fixture(true)
   t.after(instance.close)
@@ -707,7 +719,7 @@ test('host deadlines revoke running actions and pause only within the bounded fi
   const running = fixture()
   t.after(running.close)
   await running.start()
-  t.mock.timers.tick(runtimeLimits.action)
+  t.mock.timers.tick(runtimeLimits.command)
   assert.equal(running.runtime.signal.aborted, true)
   assert.equal(running.failures[0].code, 'timeout')
   let began: () => void = () => {}
@@ -723,9 +735,9 @@ test('host deadlines revoke running actions and pause only within the bounded fi
   const result = waiting.client.context.files.open({ extensions: ['json'], mimeTypes: [] })
   const rejected = assert.rejects(result, { code: 'closed' })
   await started
-  t.mock.timers.tick(runtimeLimits.action)
+  t.mock.timers.tick(runtimeLimits.command)
   assert.equal(waiting.runtime.signal.aborted, false)
-  t.mock.timers.tick(runtimeLimits.interaction - runtimeLimits.action)
+  t.mock.timers.tick(runtimeLimits.interaction - runtimeLimits.command)
   await rejected
   assert.equal(waiting.runtime.signal.aborted, true)
   assert.equal(waiting.failures[0].code, 'timeout')

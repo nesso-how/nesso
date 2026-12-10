@@ -50,7 +50,9 @@ const incompatibleRecord = z.object({
         .refine(isPluginApiVersion)
         .refine((value) => !supportsPluginApi(value)),
     ]),
-    kind: z.enum(['actions', 'theme', 'vocab']),
+    kind: z
+      .enum(['actions', 'extension', 'theme', 'vocab'])
+      .transform((kind) => (kind === 'actions' ? 'extension' : kind)),
   }),
   contentId: z.string().regex(/^[a-f0-9]{64}$/),
   enabled: z.boolean(),

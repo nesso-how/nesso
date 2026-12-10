@@ -68,7 +68,7 @@ test('storage contracts accept scoped JSON records and single writes without nam
   }
   const manifest = {
     apiVersion: pluginApiVersion,
-    kind: 'actions',
+    kind: 'extension',
     entry: 'index.js',
     writes: [],
     capabilities: ['storage'],

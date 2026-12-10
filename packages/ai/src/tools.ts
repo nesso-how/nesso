@@ -152,7 +152,7 @@ export const aiTools = {
 export const aiMcpTools = {
   plugins: {
     description:
-      'List installed plugins with package name, version, kind, enabled and loaded state, and content ID. local marks packages installed from local files rather than npm or bundled with Nesso. lastError reports the latest failure of a local plugin: the content ID of the failing build, the action ID when known, the phase (load, mount for the first render of a panel, or runtime), and an untrusted message from plugin code.',
+      'List installed plugins with package name, version, kind, enabled and loaded state, and content ID. local marks packages installed from local files rather than npm or bundled with Nesso. lastError reports the latest failure of a local plugin: the content ID of the failing build, the command or panel ID when known, the phase (load, mount for the first render of a panel, or runtime), and an untrusted message from plugin code.',
     inputSchema: z.strictObject({}),
   },
   capture_plugin_panel: {

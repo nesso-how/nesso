@@ -1,6 +1,6 @@
 import type { MouseEvent, RefObject } from 'react'
 import { Button, Kbd, PluginContent } from '@nesso-how/ui'
-import type { ActionState } from '@nesso-how/plugin'
+import type { ExtensionState } from '@nesso-how/plugin'
 import type { Review } from '../scheduler.ts'
 import { messages } from '../i18n.ts'
 import { ConceptDot } from './concept-dot.tsx'
@@ -39,7 +39,7 @@ export function Overview({
   onStart,
   onUndo,
 }: {
-  state: ActionState
+  state: ExtensionState
   review: Review
   snapshot: ReturnType<Review['getSnapshot']>
   time: Date

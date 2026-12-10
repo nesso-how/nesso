@@ -1,8 +1,8 @@
-import type { ActionContribution, NessoOperation } from '@nesso-how/plugin'
+import type { Command, ExtensionContributions, NessoOperation, Panel } from '@nesso-how/plugin'
 import { Quiz } from './Quiz.js'
 
-export const create = (): readonly ActionContribution[] => {
-  const uppercase: ActionContribution = {
+export const create = (): ExtensionContributions => {
+  const uppercase: Command = {
     id: 'uppercase-labels',
     label: { en: 'Uppercase labels' },
     run: async ({ document }) => {
@@ -20,12 +20,12 @@ export const create = (): readonly ActionContribution[] => {
     },
   }
 
-  const quiz: ActionContribution = {
+  const quiz: Panel = {
     id: 'concept-quiz',
     label: { en: 'Concept Quiz' },
-    ui: Quiz,
+    component: Quiz,
     icon: 'play',
   }
 
-  return [uppercase, quiz]
+  return { commands: [uppercase], panels: [quiz] }
 }

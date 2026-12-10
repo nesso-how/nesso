@@ -9,7 +9,13 @@ const i18n = {
   metadata: { name: { en: 'Test' }, description: { en: 'Test' }, documentation: { en: 'Test' } },
 }
 const installed: PluginEntry[] = [
-  { id: 'actions', version: '1.0.0', kind: 'actions', contribution: [], i18n },
+  {
+    id: 'extension',
+    version: '1.0.0',
+    kind: 'extension',
+    contribution: { commands: [], panels: [] },
+    i18n,
+  },
   { id: 'theme', version: '1.0.0', kind: 'theme', i18n },
   { id: 'vocab', version: '1.0.0', kind: 'vocab', i18n },
 ]
@@ -18,10 +24,10 @@ const latest = (entry: PluginEntry, version = '1.1.0'): NpmPlugin => ({
   version,
   i18n,
   nesso:
-    entry.kind === 'actions'
+    entry.kind === 'extension'
       ? {
           apiVersion: pluginApiVersion,
-          kind: 'actions',
+          kind: 'extension',
           entry: 'index.js',
           writes: [],
           capabilities: [],
@@ -44,7 +50,7 @@ test('manual checks share one metadata path for all kinds and never propose down
   )
   assert.deepEqual(
     updates.map(({ name }) => name),
-    ['actions', 'theme', 'vocab'],
+    ['extension', 'theme', 'vocab'],
   )
   assert.equal(failed.length, 0)
   assert.deepEqual(
@@ -69,7 +75,7 @@ test('incompatible kinds, mismatched identities and network failures preserve pa
   const updates = await checkPluginUpdates(
     {
       latest: async (name) => {
-        if (name === 'actions') return { value: { ...latest(installed[1]), name } }
+        if (name === 'extension') return { value: { ...latest(installed[1]), name } }
         if (name === 'theme') throw new Error('Network failure')
         return { value: { ...latest(installed[2]), name: 'other' } }
       },
@@ -78,7 +84,7 @@ test('incompatible kinds, mismatched identities and network failures preserve pa
     (name) => failed.push(name),
   )
   assert.deepEqual(updates, [])
-  assert.deepEqual(failed, ['actions', 'theme', 'vocab'])
+  assert.deepEqual(failed, ['extension', 'theme', 'vocab'])
 })
 
 test('a reachable registry without a compatible version reports no update rather than a failure', async () => {

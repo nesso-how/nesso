@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { ActionState } from '@nesso-how/plugin'
+import type { ExtensionState } from '@nesso-how/plugin'
 import { cues } from './cues.ts'
 
 const id = (name: string) => `https://example.com/${name}`
 
 test('cues group concepts by relation type and direction', () => {
-  const graph: ActionState['mapGraph'] = {
+  const graph: ExtensionState['mapGraph'] = {
     concepts: [],
     relationTypes: [{ id: id('causes'), label: 'causes' }],
     relations: [
@@ -28,7 +28,7 @@ test('cues group concepts by relation type and direction', () => {
 
 test('review uses Italian relation labels without changing stored labels', () => {
   const type = { id: id('causes'), label: 'causes' }
-  const state: Pick<ActionState, 'mapGraph' | 'activeVocab' | 'locale'> = {
+  const state: Pick<ExtensionState, 'mapGraph' | 'activeVocab' | 'locale'> = {
     locale: 'it',
     activeVocab: {
       id: 'example',

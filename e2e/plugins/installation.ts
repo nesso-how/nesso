@@ -10,7 +10,7 @@ import theme from '../../packages/plugin/test/theme.json' with { type: 'json' }
 import { connectFixtureStorage, countWorkers, waitFor, type CheckContext } from '../helpers.ts'
 import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 
-const kinds = ['actions', 'theme', 'vocab'] as const
+const kinds = ['extension', 'theme', 'vocab'] as const
 type Kind = (typeof kinds)[number]
 const files = 'Open and save files through Nesso’s picker'
 const notifications = 'Post Nesso notifications'
@@ -111,7 +111,7 @@ function createDriver(window: BrowserWindow): Driver {
       ),
     stopVisible: () =>
       evaluate<boolean>(
-        `[...document.querySelectorAll('.plugin-detail-footer button')].some(button => button.textContent.trim() === 'Stop actions')`,
+        `[...document.querySelectorAll('.plugin-detail-footer button')].some(button => button.textContent.trim() === 'Stop extension')`,
       ),
     discoveryNotice: () =>
       evaluate<boolean>(
@@ -173,12 +173,12 @@ type InstallState = {
 async function buildFixture(state: InstallState, name: string, version: string) {
   const kind = kinds.find((kind) => name === `test-${kind}`)
   assert.ok(kind)
-  const entry = kind === 'actions' ? 'index.js' : 'definition.json'
+  const entry = kind === 'extension' ? 'index.js' : 'definition.json'
   const content =
-    kind === 'actions'
+    kind === 'extension'
       ? state.brokenActions
         ? 'export function create(){throw Object.assign(new Error("Hidden"),{issues:[{path:"create",message:"Broken plugin discovery"}]})}'
-        : 'export function create(){return [{id:"test-action",label:{en:"Test action"},async run({document}){const concept=document.getState().mapGraph.concepts[0];await document.setConceptLabel(concept.id,concept.label+"!");while(true){}}}]}'
+        : 'export function create(){return {commands:[{id:"test-action",label:{en:"Test action"},async run({document}){const concept=document.getState().mapGraph.concepts[0];await document.setConceptLabel(concept.id,concept.label+"!");while(true){}}}]}}'
       : JSON.stringify(
           kind === 'theme'
             ? { ...theme, id: 'test-theme' }
@@ -192,7 +192,7 @@ async function buildFixture(state: InstallState, name: string, version: string) 
     manifest: {
       name,
       version,
-      ...(kind === 'actions'
+      ...(kind === 'extension'
         ? {
             author: 'Test Author <private@example.test>',
             repository: 'git+https://github.com/example/plugin.git',
@@ -202,8 +202,8 @@ async function buildFixture(state: InstallState, name: string, version: string) 
         apiVersion: pluginApiVersion,
         kind,
         entry,
-        writes: kind === 'actions' ? ['concept.label'] : [],
-        capabilities: kind === 'actions' && version >= '1.2.0' ? ['notifications'] : [],
+        writes: kind === 'extension' ? ['concept.label'] : [],
+        capabilities: kind === 'extension' && version >= '1.2.0' ? ['notifications'] : [],
       },
       i18n: {
         metadata: {
@@ -345,10 +345,10 @@ async function verifyBundledDetails(driver: Driver, state: InstallState, window:
   await waitFor(
     async () =>
       state.saved.get('preferences') as {
-        preferences: { disabledBundledActionPlugins?: string[] }
+        preferences: { disabledBundledExtensions?: string[] }
       },
     (record) =>
-      record?.preferences.disabledBundledActionPlugins?.includes('@nesso-how/review') ?? false,
+      record?.preferences.disabledBundledExtensions?.includes('@nesso-how/review') ?? false,
   )
   const reloaded = once(window.webContents, 'did-finish-load')
   window.reload()
@@ -428,7 +428,7 @@ async function verifyBrowse(driver: Driver, state: InstallState) {
     await driver.evaluate<string[][]>(
       `[...document.querySelectorAll('.plugin-search .plugin-row')].map(row => [...row.querySelectorAll('.settings-badge')].filter(badge => badge.getClientRects().length).map(badge => badge.textContent))`,
     ),
-    [['Actions'], ['Themes'], ['Vocabularies']],
+    [['Extensions'], ['Themes'], ['Vocabularies']],
   )
   await driver.search('no-matches')
   await waitFor(driver.searchRows, (rows) => rows.length === 0)
@@ -501,7 +501,7 @@ async function installKind(
   window: BrowserWindow,
 ) {
   await driver.open(`test-${kind}`)
-  const access = kind === 'actions' ? { writes: ['Rename concepts'], capabilities: [] } : null
+  const access = kind === 'extension' ? { writes: ['Rename concepts'], capabilities: [] } : null
   assert.deepEqual(await driver.declaredAccess(), access)
   const details = await driver.attribution()
   assert.equal(
@@ -514,28 +514,28 @@ async function installKind(
     await driver.evaluate<string[]>(
       `[...document.querySelectorAll('.plugin-scroll:not([hidden]) .plugin-attribution a')].map(link => link.textContent)`,
     ),
-    ['NPM', ...(kind === 'actions' ? ['Github'] : [])],
+    ['NPM', ...(kind === 'extension' ? ['Github'] : [])],
   )
   assert.deepEqual(
     details.links.map(({ href }) => href),
     [
       `https://www.npmjs.com/package/test-${kind}`,
-      ...(kind === 'actions' ? ['https://github.com/example/plugin'] : []),
+      ...(kind === 'extension' ? ['https://github.com/example/plugin'] : []),
     ],
   )
   for (const link of details.links) {
     assert.equal(link.target, '_blank')
     assert.equal(link.rel, 'noopener noreferrer')
   }
-  assert.equal(details.text.includes('By Test Author'), kind === 'actions')
+  assert.equal(details.text.includes('By Test Author'), kind === 'extension')
   assert.equal(details.text.includes('private@example.test'), false)
-  if (kind === 'actions')
+  if (kind === 'extension')
     await verifyActionLinks(
       driver,
       state,
       details.links.map(({ href }) => href),
     )
-  if (kind === 'actions') await verifyInstallFailure(driver, state)
+  if (kind === 'extension') await verifyInstallFailure(driver, state)
   const approvalsBeforeInstall = (await driver.approval()).count
   await driver.click('Install', '.plugin-detail-footer')
   const prompt = await waitFor(
@@ -554,7 +554,7 @@ async function installKind(
   await driver.headerReady('Disable')
   assert.deepEqual(await driver.attribution(), details)
   assert.deepEqual(await driver.declaredAccess(), access)
-  if (kind !== 'actions') await verifyUseUndo(driver, state, kind, window)
+  if (kind !== 'extension') await verifyUseUndo(driver, state, kind, window)
   assert.ok(
     await driver.evaluate<boolean>(
       `window.nessoPlugins.approve(${JSON.stringify(prompt.challenge)}, true).then(result => 'issues' in result)`,
@@ -586,7 +586,7 @@ async function verifyInstallFailure(driver: Driver, state: InstallState) {
   await driver.toast('Could not install plugin')
   assert.match(
     await driver.toastDescription('Could not install plugin'),
-    /^Could not install test-actions@1.0.0 on this device\. Try again\./,
+    /^Could not install test-extension@1.0.0 on this device\. Try again\./,
   )
   assert.match(
     await driver.toastDescription('Could not install plugin'),
@@ -723,12 +723,12 @@ async function verifyFirstInstall(driver: Driver, state: InstallState, window: B
     ),
     [
       [
-        'Actions',
+        'Extensions',
         {
           '@nesso-how/export': 'Built-in',
           '@nesso-how/import': 'Built-in',
           '@nesso-how/review': 'Built-in',
-          'test-actions': 'External',
+          'test-extension': 'External',
         },
       ],
       [
@@ -769,7 +769,7 @@ async function verifyUpdateToasts(driver: Driver) {
     false,
   )
   await driver.dismissToasts()
-  await driver.open('test-actions')
+  await driver.open('test-extension')
   assert.equal(
     await driver.evaluate<boolean>(
       `!!document.querySelector('.plugin-detail-footer [role="status"]')`,
@@ -780,7 +780,7 @@ async function verifyUpdateToasts(driver: Driver) {
   await driver.toast('No updates available')
   assert.equal(
     await driver.toastDescription('No updates available'),
-    'No newer compatible version is available for Test actions.',
+    'No newer compatible version is available for Test extension.',
   )
   assert.equal(
     await driver.evaluate<boolean>(
@@ -797,7 +797,7 @@ async function verifyUpdateFailure(driver: Driver, state: InstallState) {
   await driver.toast('Could not check for updates')
   assert.equal(
     await driver.toastDescription('Could not check for updates'),
-    'Could not check test-actions for a compatible update. Check your connection and try again.',
+    'Could not check test-extension for a compatible update. Check your connection and try again.',
   )
   assert.deepEqual(await driver.toastTitles(), ['Could not check for updates'])
   assert.equal(
@@ -877,10 +877,10 @@ async function verifyUndoGuards(driver: Driver, state: InstallState) {
 
 async function verifyStopDisable(driver: Driver, window: BrowserWindow) {
   console.log(
-    'installation/desktop: Stop actions terminates busy workers without disabling future invocations',
+    'installation/desktop: Stop extension terminates busy workers without disabling future invocations',
   )
   await driver.click('Plugins', '.settings-sidebar')
-  await driver.open('test-actions')
+  await driver.open('test-extension')
   assert.equal(await driver.stopVisible(), false)
   window.webContents.debugger.attach()
   const workers = () => countWorkers(window)
@@ -911,17 +911,17 @@ async function verifyStopDisable(driver: Driver, window: BrowserWindow) {
     )
     await waitFor(workers, (count) => count > baselineWorkers)
     await driver.settings()
-    await driver.open('test-actions')
+    await driver.open('test-extension')
     await waitFor(driver.stopVisible, Boolean)
-    await driver.click('Stop actions', '.plugin-detail-footer')
+    await driver.click('Stop extension', '.plugin-detail-footer')
     await waitFor(driver.stopVisible, (visible) => !visible)
     await waitFor(workers, (count) => count === baselineWorkers)
     assert.equal(
-      await driver.evaluate<boolean>(`!!document.querySelector('iframe[title="test-actions"]')`),
+      await driver.evaluate<boolean>(`!!document.querySelector('iframe[title="test-extension"]')`),
       false,
     )
     assert.equal(
-      (await driver.records()).find(({ name }) => name === 'test-actions')?.enabled,
+      (await driver.records()).find(({ name }) => name === 'test-extension')?.enabled,
       true,
     )
     assert.deepEqual(await driver.toastTitles(), [])
@@ -979,7 +979,7 @@ async function verifyRoutineUpdates(
   assert.equal((await driver.approval()).count, firstInstallApprovals)
   assert.equal((await driver.records()).find(({ name }) => name === 'test-theme')?.enabled, false)
   await driver.headerReady('Check for updates')
-  state.versions.set('test-actions', '1.2.0')
+  state.versions.set('test-extension', '1.2.0')
   console.log('installation/desktop: access-expansion decline and approval')
   await driver.click('Check for updates')
   await driver.headerReady('Update plugins')
@@ -991,13 +991,13 @@ async function verifyRoutineUpdates(
   await driver.headerReady('Update plugins')
   assert.equal(
     await driver.evaluate<boolean>(
-      `[...document.querySelectorAll('.plugin-settings [role="status"]')].some(status => status.textContent.includes('Not updated:') && status.textContent.includes('test-actions@1.2.0'))`,
+      `[...document.querySelectorAll('.plugin-settings [role="status"]')].some(status => status.textContent.includes('Not updated:') && status.textContent.includes('test-extension@1.2.0'))`,
     ),
     true,
   )
   assert.deepEqual(await driver.toastTitles(), [])
   assert.equal(
-    (await driver.records()).find(({ name }) => name === 'test-actions')?.version,
+    (await driver.records()).find(({ name }) => name === 'test-extension')?.version,
     '1.1.0',
   )
   console.log('installation/desktop: closing Settings invalidates pending approval')
@@ -1019,7 +1019,7 @@ async function verifyRoutineUpdates(
     ),
   )
   assert.equal(
-    (await driver.records()).find(({ name }) => name === 'test-actions')?.version,
+    (await driver.records()).find(({ name }) => name === 'test-extension')?.version,
     '1.1.0',
   )
   assert.deepEqual(await driver.toastTitles(), [])
@@ -1030,7 +1030,7 @@ async function verifyRoutineUpdates(
   await waitFor(driver.approval, (approvalState) => approvalState.open)
   await driver.click('Allow and update', '.plugin-approval[data-open]')
   await waitFor(driver.records, (items) =>
-    items.some((item) => item.name === 'test-actions' && item.version === '1.2.0'),
+    items.some((item) => item.name === 'test-extension' && item.version === '1.2.0'),
   )
   await driver.headerReady('Check for updates')
   await driver.dismissToasts()
@@ -1086,7 +1086,7 @@ async function verifyFailures(driver: Driver, state: InstallState, window: Brows
     await driver.evaluate<boolean>(`!!document.querySelector('.plugin-approval[data-open]')`),
     false,
   )
-  await driver.open('test-actions')
+  await driver.open('test-extension')
   assert.match((await driver.attribution()).text, /By Test Author/)
   assert.deepEqual(await driver.declaredAccess(), {
     writes: ['Rename concepts'],
@@ -1094,7 +1094,7 @@ async function verifyFailures(driver: Driver, state: InstallState, window: Brows
   })
   assert.deepEqual(
     (await driver.attribution()).links.map(({ href }) => href),
-    ['https://www.npmjs.com/package/test-actions', 'https://github.com/example/plugin'],
+    ['https://www.npmjs.com/package/test-extension', 'https://github.com/example/plugin'],
   )
   await driver.click('Plugins', '.settings-sidebar')
   await driver.open('test-vocab')
@@ -1112,7 +1112,7 @@ async function verifyFailures(driver: Driver, state: InstallState, window: Brows
   state.fault = false
   state.brokenActions = true
   const started = await driver.evaluate<number>('performance.timeOrigin')
-  await driver.open('test-actions')
+  await driver.open('test-extension')
   await driver.click('Check for updates', '.plugin-detail-footer')
   await driver.headerReady('Update')
   await driver.click('Update', '.plugin-detail-footer')
@@ -1122,7 +1122,7 @@ async function verifyFailures(driver: Driver, state: InstallState, window: Brows
   assert.match(description, /create: Broken plugin discovery/)
   assert.doesNotMatch(description, /Hidden/)
   assert.equal(
-    (await driver.records()).find(({ name }) => name === 'test-actions')?.version,
+    (await driver.records()).find(({ name }) => name === 'test-extension')?.version,
     '1.2.0',
   )
   assert.equal(
@@ -1134,7 +1134,7 @@ async function verifyFailures(driver: Driver, state: InstallState, window: Brows
   await driver.headerReady('Update')
   await driver.click('Update', '.plugin-detail-footer')
   await waitFor(driver.records, (items) =>
-    items.some(({ name, version }) => name === 'test-actions' && version === '1.3.0'),
+    items.some(({ name, version }) => name === 'test-extension' && version === '1.3.0'),
   )
   await waitFor(
     () =>
@@ -1162,14 +1162,14 @@ async function verifyLocalProposal(driver: Driver) {
     `window.__approvals = []; window.nessoPlugins.subscribe(event => { if(event.type === 'approval') window.__approvals.push(event.approval) }); true`,
   )
   const code =
-    'export function create(){return [{id:"local-action",label:{en:"Local action"},run(){}}]}'
+    'export function create(){return {commands:[{id:"local-action",label:{en:"Local action"},run(){}}]}}'
   const propose = (name: string) => {
     const manifest = {
       name,
       version: '1.0.0',
       nesso: {
         apiVersion: pluginApiVersion,
-        kind: 'actions',
+        kind: 'extension',
         entry: 'index.js',
         writes: [],
         capabilities: [],
@@ -1184,7 +1184,7 @@ async function verifyLocalProposal(driver: Driver) {
     }
     return `window.nessoPlugins.propose(crypto.randomUUID(), {manifest:${JSON.stringify(manifest)},files:[{path:'index.js',bytes:new TextEncoder().encode(${JSON.stringify(code)})}]}, 'en')`
   }
-  assert.deepEqual(await driver.evaluate(propose('test-actions')), {
+  assert.deepEqual(await driver.evaluate(propose('test-extension')), {
     issues: [{ path: 'plugins', message: 'Package identity changed or is already installed' }],
   })
   await driver.evaluate(`window.__local = ${propose('test-local')}; true`)

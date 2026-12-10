@@ -25,7 +25,7 @@ import {
   openCanvasTab,
   useCanvasTabs,
   usePluginPanel,
-  useMapActions,
+  useMapCommands,
 } from '@/plugins'
 import {
   sameTabLayout,
@@ -67,14 +67,14 @@ export function MapHeader({
   const disabledPlugins = plugins.filter((entry) => entry.disabled && canTogglePlugin(entry))
   const tabs = previewTabs ?? availableTabs
   const isPreview = previewTabs !== undefined
-  const commands = useMapActions().length > 0
+  const commands = useMapCommands().length > 0
   const panel = usePluginPanel()
   const root = useRef<HTMLDivElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const graphTab = useRef<HTMLButtonElement>(null)
   const disabling = useRef(false)
   const [layout, setLayout] = useState<CanvasTabLayout | null>(null)
-  const activeIndex = isPreview ? -1 : tabs.findIndex(({ id }) => id === panel?.actionId)
+  const activeIndex = isPreview ? -1 : tabs.findIndex(({ id }) => id === panel?.contributionId)
   const value = activeIndex < 0 ? 'graph' : tabs[activeIndex].id
   const shown = isPreview ? tabs : visibleTabs(tabs, activeIndex, layout)
   const hidden = tabs.filter((tab) => !shown.includes(tab))

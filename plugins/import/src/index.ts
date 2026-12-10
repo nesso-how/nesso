@@ -1,5 +1,4 @@
-import { PluginError, type NessoOperation } from '@nesso-how/plugin'
-import type { ActionContribution } from '@nesso-how/plugin/runtime'
+import { PluginError, type ExtensionContributions, type NessoOperation } from '@nesso-how/plugin'
 import { newIri, parseGraph, relationKey, type Concept, type Position } from '@nesso-how/schema'
 import source from '../package.json' with { type: 'json' }
 
@@ -113,29 +112,31 @@ class ImportError extends PluginError {
   }
 }
 
-export const create = (): readonly ActionContribution[] => [
-  {
-    id: 'import',
-    label: i18n.label,
-    icon: 'upload',
-    run: async ({ document, files }) => {
-      const file = await files.open({
-        extensions: ['jsonld', 'json'],
-        mimeTypes: ['application/ld+json', 'application/json'],
-      })
-      if (!file) return
-      const state = await document.refresh()
-      let operations: NessoOperation[]
-      try {
-        operations = buildImportOperations(
-          parseGraph(JSON.parse(file.text)),
-          state.workspace.activeMapId,
-          deriveMapName(file.name),
-        )
-      } catch {
-        throw new ImportError()
-      }
-      await document.applyOperations(operations)
+export const create = (): ExtensionContributions => ({
+  commands: [
+    {
+      id: 'import',
+      label: i18n.label,
+      icon: 'upload',
+      run: async ({ document, files }) => {
+        const file = await files.open({
+          extensions: ['jsonld', 'json'],
+          mimeTypes: ['application/ld+json', 'application/json'],
+        })
+        if (!file) return
+        const state = await document.refresh()
+        let operations: NessoOperation[]
+        try {
+          operations = buildImportOperations(
+            parseGraph(JSON.parse(file.text)),
+            state.workspace.activeMapId,
+            deriveMapName(file.name),
+          )
+        } catch {
+          throw new ImportError()
+        }
+        await document.applyOperations(operations)
+      },
     },
-  },
-]
+  ],
+})

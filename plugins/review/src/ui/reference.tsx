@@ -1,4 +1,4 @@
-import type { ActionState } from '@nesso-how/plugin'
+import type { ExtensionState } from '@nesso-how/plugin'
 import { MarkdownInput } from '@nesso-how/ui'
 import { cues } from '../cues.ts'
 import type { messages } from '../i18n.ts'
@@ -9,8 +9,8 @@ export function Recall({
   t,
   revealed,
 }: {
-  current: ActionState['mapGraph']['concepts'][number]
-  state: ActionState
+  current: ExtensionState['mapGraph']['concepts'][number]
+  state: ExtensionState
   t: (typeof messages)[keyof typeof messages]
   revealed: boolean
 }) {

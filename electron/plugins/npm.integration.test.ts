@@ -24,7 +24,7 @@ const manifest = {
   dependencies: { anything: '*' },
   nesso: {
     apiVersion: pluginApiVersion,
-    kind: 'actions',
+    kind: 'extension',
     entry: 'dist/index.js',
     writes: [],
     capabilities: [],
@@ -93,13 +93,13 @@ test('latest metadata admits all supported kinds and rejects deprecated versions
     })
   }
   assert.equal(requests, 0)
-  for (const kind of ['actions', 'theme', 'vocab']) {
+  for (const kind of ['extension', 'theme', 'vocab']) {
     document = {
       ...document,
       nesso: {
         ...manifest.nesso,
         kind,
-        entry: kind === 'actions' ? 'index.js' : 'definition.json',
+        entry: kind === 'extension' ? 'index.js' : 'definition.json',
       },
     }
     const plugin = await latestNpmPlugin(manifest.name, new AbortController().signal, request)

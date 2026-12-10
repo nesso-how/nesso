@@ -4,8 +4,8 @@ import {
   PluginError,
   resolvePluginText,
   runtimeLimits,
-  type ActionDescriptor,
-  type ActionState,
+  type ExtensionDescriptors,
+  type ExtensionState,
   type FileOpenOptions,
   type FileOpenResult,
   type FileSaveOptions,
@@ -27,9 +27,9 @@ type Grant = {
   readonly capabilities: readonly string[]
   readonly mode?: 'panel'
   readonly invocation?: {
-    readonly actionId: string
+    readonly contributionId: string
     readonly mapId: string | null
-    readonly descriptors: readonly ActionDescriptor[]
+    readonly descriptors: ExtensionDescriptors
   }
 }
 
@@ -43,11 +43,11 @@ const presentationKinds = new Set<NessoOperation['kind']>([
   'relation.bend',
 ])
 
-export function connectActionChannel(
+export function connectExtensionChannel(
   port: MessagePort,
   store: HostStore,
   grant: Grant,
-  base: { readonly contextId: string } & Pick<ActionState, 'locale' | 'theme' | 'colorScheme'>,
+  base: { readonly contextId: string } & Pick<ExtensionState, 'locale' | 'theme' | 'colorScheme'>,
   effects: {
     files: {
       open: (options: FileOpenOptions) => Promise<FileOpenResult>
@@ -55,12 +55,12 @@ export function connectActionChannel(
     }
     notify: (value: { tone: 'info' | 'warning'; title: string; description?: string }) => string
     dismiss: (id: string) => void
-    discovered: (descriptors: readonly ActionDescriptor[]) => void
+    discovered: (descriptors: ExtensionDescriptors) => void
     activated: () => void
     unresponsive?: () => void
     complete: () => void
     failed: (error: PluginError) => void
-    presentation?: () => Pick<ActionState, 'theme' | 'colorScheme'>
+    presentation?: () => Pick<ExtensionState, 'theme' | 'colorScheme'>
     renderImage?: (
       mapId: string | null,
       options: ImageRenderOptions,
@@ -82,19 +82,19 @@ export function connectActionChannel(
   let running = false
   let interaction = false
   let rendering = false
-  let remaining = runtimeLimits.action as number
+  let remaining = runtimeLimits.command as number
   let started = 0
   let waiting = 0
-  let actionTimer: ReturnType<typeof setTimeout> | undefined
+  let commandTimer: ReturnType<typeof setTimeout> | undefined
   let heartbeat: ReturnType<typeof setInterval> | undefined
   let ping = 0
   let pong = 0
   let phase: 'load' | 'mount' | 'runtime' = 'load'
   let notificationBudget = { start: Date.now(), count: 0 }
   function fail(code: string, message: string): never {
-    throw new PluginError(code, [{ path: 'action', message }])
+    throw new PluginError(code, [{ path: 'extension', message }])
   }
-  const snapshot = (): ActionState => {
+  const snapshot = (): ExtensionState => {
     const state = store.getState()
     const mapGraph = materialize(state.graph, { ...state.workspace, activeMapId: target })
     const concepts = new Set(mapGraph.concepts.map(({ id }) => id))
@@ -121,7 +121,7 @@ export function connectActionChannel(
       activeVocab: state.vocabs.find(({ id }) => id === state.preferences.activeVocabId) ?? null,
     }
   }
-  const invocation = (state: ActionState) => ({ contextId: base.contextId, revision, state })
+  const invocation = (state: ExtensionState) => ({ contextId: base.contextId, revision, state })
   const sendState = () => {
     const state = snapshot()
     checkMessageSize(state, runtimeLimits.snapshot)
@@ -140,7 +140,7 @@ export function connectActionChannel(
     ) {
       failed(
         new PluginError('stale-context', [
-          { path: 'action', message: 'The action document or target map changed' },
+          { path: 'extension', message: 'The extension document or target map changed' },
         ]),
       )
       return
@@ -163,7 +163,9 @@ export function connectActionChannel(
         if (running) sendState()
       } catch {
         failed(
-          new PluginError('failed', [{ path: 'state', message: 'Could not deliver action state' }]),
+          new PluginError('failed', [
+            { path: 'state', message: 'Could not deliver extension state' },
+          ]),
         )
       }
     }
@@ -174,12 +176,12 @@ export function connectActionChannel(
     controller.abort()
     unsubscribe()
     clearTimeout(initialization)
-    clearTimeout(actionTimer)
+    clearTimeout(commandTimer)
     clearInterval(heartbeat)
     for (const timer of pending) clearTimeout(timer)
     pending.clear()
     for (const { id, tone } of notifications) if (!completed || tone !== 'info') effects.dismiss(id)
-    port.postMessage({ type: 'close', reason: 'Action instance closed' })
+    port.postMessage({ type: 'close', reason: 'Extension instance closed' })
     port.close()
   }
   const failed = (error: PluginError) => {
@@ -192,7 +194,10 @@ export function connectActionChannel(
     () =>
       failed(
         new PluginError('timeout', [
-          { path: 'action', message: `Action initialization timed out (${grant.pluginId})` },
+          {
+            path: 'extension',
+            message: `Extension initialization timed out (${grant.pluginId})`,
+          },
         ]),
       ),
     runtimeLimits.initialization,
@@ -200,18 +205,18 @@ export function connectActionChannel(
   const resume = () => {
     if (grant.mode === 'panel') return
     started = Date.now()
-    actionTimer = setTimeout(
+    commandTimer = setTimeout(
       () =>
         failed(
-          new PluginError('timeout', [{ path: 'action', message: 'Action execution timed out' }]),
+          new PluginError('timeout', [{ path: 'command', message: 'Command execution timed out' }]),
         ),
       Math.max(0, remaining),
     )
   }
   const assertCurrent = (context: string) => {
-    if (controller.signal.aborted) fail('closed', 'Action channel closed')
-    if (!running) fail('denied', 'Action effects are disabled')
-    if (context !== base.contextId) fail('stale-context', 'Action context changed')
+    if (controller.signal.aborted) fail('closed', 'Extension channel closed')
+    if (!running) fail('denied', 'Extension effects are disabled')
+    if (context !== base.contextId) fail('stale-context', 'Extension context changed')
   }
   const execute = async (message: Extract<PluginMessage, { type: 'request' }>) => {
     assertCurrent(message.contextId)
@@ -300,7 +305,7 @@ export function connectActionChannel(
     if (interaction) fail('unavailable', 'Another host interaction is pending')
     interaction = true
     if (grant.mode !== 'panel') remaining -= Date.now() - started
-    clearTimeout(actionTimer)
+    clearTimeout(commandTimer)
     const began = Date.now()
     try {
       const result =
@@ -316,7 +321,7 @@ export function connectActionChannel(
         if (grant.mode !== 'panel' && waiting > runtimeLimits.interaction)
           failed(
             new PluginError('timeout', [
-              { path: 'action', message: 'Action host interaction budget exceeded' },
+              { path: 'command', message: 'Command host interaction budget exceeded' },
             ]),
           )
         else resume()
@@ -340,17 +345,19 @@ export function connectActionChannel(
       if (
         grant.mode !== 'panel' ||
         !grant.invocation ||
-        !capabilities.has('ui') ||
-        !grant.invocation.descriptors.some(({ id, ui }) => id === grant.invocation!.actionId && ui)
+        !capabilities.has('panels') ||
+        !grant.invocation.descriptors.panels.some(
+          ({ id }) => id === grant.invocation!.contributionId,
+        )
       )
-        fail('denied', 'UI not authorized')
+        fail('denied', 'Panel not authorized')
       if (!running) {
         running = true
         const state = snapshot()
         checkMessageSize(state, runtimeLimits.snapshot)
         port.postMessage({
           type: 'invoke',
-          actionId: grant.invocation.actionId,
+          contributionId: grant.invocation.contributionId,
           ...invocation(state),
         })
       } else {
@@ -375,10 +382,10 @@ export function connectActionChannel(
     }
     if (message.type === 'contribution') {
       if (grant.mode === 'panel') fail('denied', 'Panel discovery is disabled')
-      if (registered) fail('invalid-input', 'Repeated action contribution')
-      const descriptors = parseContribution('actions', message.value)
-      if (descriptors.some(({ ui }) => ui) && !capabilities.has('ui'))
-        fail('denied', 'UI capability not declared')
+      if (registered) fail('invalid-input', 'Repeated extension contribution')
+      const descriptors = parseContribution('extension', message.value)
+      if (descriptors.panels.length && !capabilities.has('panels'))
+        fail('denied', 'Panels capability not declared')
       registered = true
       clearTimeout(initialization)
       if (!grant.invocation) {
@@ -386,13 +393,12 @@ export function connectActionChannel(
         effects.discovered(descriptors)
         return
       }
-      if (
-        JSON.stringify(descriptors) !== JSON.stringify(grant.invocation.descriptors) ||
-        !descriptors.some(({ id }) => id === grant.invocation!.actionId)
-      )
-        fail('denied', 'Action descriptors changed after discovery')
-      if (descriptors.some(({ id, ui }) => id === grant.invocation!.actionId && ui))
-        fail('denied', 'UI actions require a panel channel')
+      if (JSON.stringify(descriptors) !== JSON.stringify(grant.invocation.descriptors))
+        fail('denied', 'Contributions changed after discovery')
+      if (descriptors.panels.some(({ id }) => id === grant.invocation!.contributionId))
+        fail('denied', 'Panels require a panel channel')
+      if (!descriptors.commands.some(({ id }) => id === grant.invocation!.contributionId))
+        fail('denied', 'Unknown command')
       running = true
       phase = 'runtime'
       effects.activated()
@@ -401,14 +407,14 @@ export function connectActionChannel(
       checkMessageSize(state, runtimeLimits.snapshot)
       port.postMessage({
         type: 'invoke',
-        actionId: grant.invocation.actionId,
+        contributionId: grant.invocation.contributionId,
         ...invocation(state),
       })
       return
     }
     if (message.type === 'complete') {
       if (grant.mode === 'panel' || !running || !grant.invocation || pending.size)
-        fail('invalid-input', 'Unexpected action completion')
+        fail('invalid-input', 'Unexpected command completion')
       if (!message.ok) {
         failed(
           new PluginError(message.error.code, message.error.issues, message.error.displayMessage),
@@ -420,13 +426,15 @@ export function connectActionChannel(
       return
     }
     if (message.type === 'close') fail('failed', message.reason)
-    if (message.type !== 'request') fail('invalid-input', 'Unexpected action message')
+    if (message.type !== 'request') fail('invalid-input', 'Unexpected extension message')
     if (pending.size >= runtimeLimits.pending)
       fail('invalid-input', 'Pending request limit exceeded')
     const timer = setTimeout(
       () =>
         failed(
-          new PluginError('timeout', [{ path: 'action', message: 'Action request timed out' }]),
+          new PluginError('timeout', [
+            { path: 'extension', message: 'Extension request timed out' },
+          ]),
         ),
       message.method.startsWith('files.')
         ? Math.max(0, runtimeLimits.interaction - (grant.mode === 'panel' ? 0 : waiting))
@@ -444,7 +452,9 @@ export function connectActionChannel(
           ? error
           : error instanceof NessoError
             ? new PluginError('invalid-input', error.issues)
-            : new PluginError('failed', [{ path: 'action', message: 'Action request failed' }])
+            : new PluginError('failed', [
+                { path: 'extension', message: 'Extension request failed' },
+              ])
       if (!controller.signal.aborted)
         port.postMessage({
           type: 'response',

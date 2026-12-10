@@ -70,7 +70,7 @@ export const runtimeLimits = {
   deadline: 30_000,
   interaction: 300_000,
   initialization: 10_000,
-  action: 120_000,
+  command: 120_000,
   heartbeat: 15_000,
 } as const
 
@@ -226,10 +226,10 @@ const manifest = z
   .discriminatedUnion('kind', [
     z.strictObject({
       ...manifestFields,
-      kind: z.literal('actions'),
+      kind: z.literal('extension'),
       entry: jsEntry,
       writes: operationDeclarations,
-      capabilities: z.array(z.enum(['files', 'images', 'notifications', 'storage', 'ui'])),
+      capabilities: z.array(z.enum(['files', 'images', 'notifications', 'panels', 'storage'])),
     }),
     ...(['theme', 'vocab'] as const).map((kind) =>
       z.strictObject({
@@ -316,7 +316,7 @@ const message = z.union([
   z.strictObject({ type: z.literal('complete'), ok: z.literal(true) }),
   z.strictObject({ type: z.literal('complete'), ok: z.literal(false), error: wireError }),
 ])
-const actionDescriptor = z.strictObject({
+const contributionDescriptor = z.strictObject({
   id: z
     .string()
     .max(64)
@@ -328,9 +328,8 @@ const actionDescriptor = z.strictObject({
     .max(32)
     .regex(/^[a-z]+(?:-[a-z]+)*$/)
     .optional(),
-  ui: z.literal(true).optional(),
 })
-export const actionIconNames = [
+export const iconNames = [
   'arrow-right',
   'book-open',
   'clipboard-paste',
@@ -354,34 +353,50 @@ export const actionIconNames = [
   'upload',
   'zap',
 ] as const
-export type ActionIconName = (typeof actionIconNames)[number]
-const actionDescriptors = z
-  .array(actionDescriptor)
-  .min(1)
-  .max(64)
+export type IconName = (typeof iconNames)[number]
+const extensionDescriptors = z
+  .strictObject({
+    commands: z.array(contributionDescriptor).max(64),
+    panels: z.array(contributionDescriptor).max(64),
+  })
   .refine(
-    (value) => new Set(value.map(({ id }) => id)).size === value.length,
-    'Action IDs must be unique',
+    ({ commands, panels }) => commands.length + panels.length > 0,
+    'An extension must contribute at least one command or panel',
   )
-export type ActionDescriptor = DeepReadonly<z.infer<typeof actionDescriptor>>
-export type ActionContribution = Omit<ActionDescriptor, 'ui'> &
-  (
-    | { readonly ui: ComponentType<ActionContext>; readonly run?: never }
-    | { readonly ui?: never; readonly run: (context: ActionContext) => void | Promise<void> }
-  )
-
-export function parseContribution(kind: 'theme' | 'vocab', value: unknown): Definition
-export function parseContribution(kind: 'actions', value: unknown): readonly ActionDescriptor[]
-export function parseContribution(
-  kind: 'theme' | 'vocab' | 'actions',
-  value: unknown,
-): Definition | readonly ActionDescriptor[] {
-  checkMessageSize(value, 1024 * 1024)
-  if (kind === 'theme' || kind === 'vocab') return parseDefinition(kind, value)
-  return parseOrThrow(actionDescriptors, value)
+  .refine(({ commands, panels }) => {
+    const ids = [...commands, ...panels].map(({ id }) => id)
+    return new Set(ids).size === ids.length
+  }, 'Contribution IDs must be unique')
+export type ContributionDescriptor = DeepReadonly<z.infer<typeof contributionDescriptor>>
+export type ExtensionDescriptors = DeepReadonly<z.infer<typeof extensionDescriptors>>
+type ContributionFields = {
+  readonly id: string
+  readonly label: LocalizedText
+  readonly icon?: IconName | (string & {})
+}
+export type Command = ContributionFields & {
+  readonly run: (context: ExtensionContext) => void | Promise<void>
+}
+export type Panel = ContributionFields & {
+  readonly component: ComponentType<ExtensionContext>
+}
+export type ExtensionContributions = {
+  readonly commands?: readonly Command[]
+  readonly panels?: readonly Panel[]
 }
 
-export type ActionState = {
+export function parseContribution(kind: 'theme' | 'vocab', value: unknown): Definition
+export function parseContribution(kind: 'extension', value: unknown): ExtensionDescriptors
+export function parseContribution(
+  kind: 'theme' | 'vocab' | 'extension',
+  value: unknown,
+): Definition | ExtensionDescriptors {
+  checkMessageSize(value, 1024 * 1024)
+  if (kind === 'theme' || kind === 'vocab') return parseDefinition(kind, value)
+  return parseOrThrow(extensionDescriptors, value)
+}
+
+export type ExtensionState = {
   readonly locale: Locale
   readonly theme: Readonly<Record<string, string>>
   readonly colorScheme: ColorScheme
@@ -413,11 +428,11 @@ type PluginWrites = Omit<
   | 'setMapPinned'
   | 'deleteMap'
 >
-export type ActionContext = {
+export type ExtensionContext = {
   readonly document: PluginWrites & {
-    readonly getState: () => ActionState
+    readonly getState: () => ExtensionState
     readonly subscribe: (listener: () => void) => () => void
-    readonly refresh: () => Promise<ActionState>
+    readonly refresh: () => Promise<ExtensionState>
     readonly applyOperations: (
       operations: readonly NessoOperation[],
       options?: WriteOptions,
@@ -441,7 +456,7 @@ export type ActionContext = {
   readonly signal: AbortSignal
 }
 
-const actionStateSchema = z.strictObject({
+const extensionStateSchema = z.strictObject({
   locale,
   theme: z.strictObject(
     Object.fromEntries(
@@ -469,10 +484,10 @@ const actionStateSchema = z.strictObject({
   }),
 })
 const revision = z.number().int().nonnegative()
-const invocationSchema = z.object({ contextId: id, revision, state: actionStateSchema })
+const invocationSchema = z.object({ contextId: id, revision, state: extensionStateSchema })
 const reply = z.union([
   z.strictObject({ type: z.literal('ping'), id: z.number().int().positive() }),
-  z.strictObject({ type: z.literal('state'), revision, state: actionStateSchema }),
+  z.strictObject({ type: z.literal('state'), revision, state: extensionStateSchema }),
   z.strictObject({
     type: z.literal('response'),
     id: z.number().int().positive(),
@@ -634,7 +649,7 @@ export function createPluginClient(port: MessagePort, invocation: unknown) {
     readRevision = stateRevision
     return state
   }
-  const applyOperations: ActionContext['document']['applyOperations'] = async (
+  const applyOperations: ExtensionContext['document']['applyOperations'] = async (
     operations,
     options,
   ) => {
@@ -685,7 +700,7 @@ export function createPluginClient(port: MessagePort, invocation: unknown) {
     storageRevision = Math.max(storageRevision ?? 0, result.revision)
     return result.changed
   }
-  const context: ActionContext = {
+  const context: ExtensionContext = {
     document: {
       ...writes,
       getState,
@@ -721,7 +736,7 @@ export function createPluginClient(port: MessagePort, invocation: unknown) {
   return {
     context,
     close,
-    getPresentation: (): Pick<ActionState, 'theme' | 'colorScheme' | 'locale'> => ({
+    getPresentation: (): Pick<ExtensionState, 'theme' | 'colorScheme' | 'locale'> => ({
       theme: state.theme,
       colorScheme: state.colorScheme,
       locale: state.locale,

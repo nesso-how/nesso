@@ -20,7 +20,7 @@ export async function verifySafePlugins({ window, url }: CheckContext) {
       version: '1.0.0',
       nesso: {
         apiVersion: pluginApiVersion,
-        kind: 'actions',
+        kind: 'extension',
         entry: 'index.js',
         writes: [],
         capabilities: [],

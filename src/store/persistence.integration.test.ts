@@ -120,7 +120,7 @@ const savedStorage = () => {
     graph: serializeGraph(state.graph as Graph),
     workspace: state.workspace,
   })
-  storage.records.set('preferences', { version: 6, preferences: state.preferences })
+  storage.records.set('preferences', { version: 7, preferences: state.preferences })
   storage.records.set('conversation', { version: 2, messages: state.conversation.messages })
   return storage
 }
@@ -426,15 +426,22 @@ test('earlier preferences migrate losslessly and seed the tab order after preser
   const current = (await loadPersistence(savedStorage())).preferences!
   const { canvasTabOrder: _, ...legacy } = current
   assert.deepEqual(current.canvasTabOrder, ['@nesso-how/review:review'])
-  for (const original of [
-    { version: 1, preferences: legacy },
-    { version: 2, preferences: { ...legacy, disabledBundledActionPlugins: ['@nesso-how/export'] } },
-  ]) {
+  for (const [original, disabled] of [
+    [{ version: 1, preferences: legacy }, {}],
+    [
+      {
+        version: 2,
+        preferences: { ...legacy, disabledBundledActionPlugins: ['@nesso-how/export'] },
+      },
+      { disabledBundledExtensions: ['@nesso-how/export'] },
+    ],
+  ] as const) {
     const storage = savedStorage()
     storage.records.set('preferences', original)
     const loaded = await loadPersistence(storage)
     const expected: Preferences = {
-      ...original.preferences,
+      ...legacy,
+      ...disabled,
       canvasTabOrder: current.canvasTabOrder,
     }
     assert.deepEqual(loaded.preferences, expected)
@@ -444,7 +451,7 @@ test('earlier preferences migrate losslessly and seed the tab order after preser
     assert.deepEqual(storage.writes, ['preferences'])
     assert.equal(storage.backups.length, 1)
     assert.deepEqual(storage.backups[0].get('preferences'), original)
-    assert.deepEqual(storage.records.get('preferences'), { version: 6, preferences: expected })
+    assert.deepEqual(storage.records.get('preferences'), { version: 7, preferences: expected })
     await persistence.dispose()
   }
 })
@@ -464,7 +471,21 @@ test('version 5 preferences drop rearrange and merge canvas tab shortcuts', asyn
   const expected = { ...preferences, shortcuts: { search: 'Alt+K', canvasTabs: 'Alt+Meta+1' } }
   assert.deepEqual(loaded.blocked, [])
   assert.deepEqual(loaded.preferences, expected)
-  assert.deepEqual(loaded.upgrades?.preferences, { version: 6, preferences: expected })
+  assert.deepEqual(loaded.upgrades?.preferences, { version: 7, preferences: expected })
+})
+
+test('version 6 preferences rename disabled bundled action plugins to extensions', async () => {
+  const storage = savedStorage()
+  const { preferences } = storage.records.get('preferences') as { preferences: Preferences }
+  storage.records.set('preferences', {
+    version: 6,
+    preferences: { ...preferences, disabledBundledActionPlugins: ['@nesso-how/review'] },
+  })
+  const loaded = await loadPersistence(storage)
+  const expected = { ...preferences, disabledBundledExtensions: ['@nesso-how/review'] }
+  assert.deepEqual(loaded.blocked, [])
+  assert.deepEqual(loaded.preferences, expected)
+  assert.deepEqual(loaded.upgrades?.preferences, { version: 7, preferences: expected })
 })
 
 test('earlier conversations migrate losslessly before saving message statistics', async () => {
@@ -503,7 +524,7 @@ test('plugin resolution saves corrected preferences without rewriting other reco
   const storage = savedStorage()
   const original = await loadPersistence(storage)
   storage.records.set('preferences', {
-    version: 6,
+    version: 7,
     preferences: {
       ...original.preferences,
       activeVocabId: 'unavailable-vocab',
@@ -627,7 +648,7 @@ test('durable state round-trips without rewriting restored records or persisting
   for (const id of sectionIds) host.store.setSectionOpen(id, false)
   host.store.applyOperations([{ kind: 'preferences.inspectorTab', value: 'chat' }])
   host.store.applyOperations([
-    { kind: 'preferences.disabledBundledActionPlugins', value: ['@nesso-how/notes'] },
+    { kind: 'preferences.disabledBundledExtensions', value: ['@nesso-how/notes'] },
   ])
   host.store.setViewport('graph', { x: 100, y: 200, zoom: 0.75 })
   host.store.setConceptLabel('urn:one', 'Renamed')
@@ -924,29 +945,29 @@ test('malformed records stay protected while the other sections save', async () 
         workspace: state.workspace,
       },
     ],
-    ['preferences', { version: 6, preferences: { ...state.preferences, activeThemeId: null } }],
+    ['preferences', { version: 7, preferences: { ...state.preferences, activeThemeId: null } }],
     ...[null, 'invalid', 1].map((inspectorTab): [PersistenceSection, unknown] => [
       'preferences',
-      { version: 6, preferences: { ...state.preferences, inspectorTab } },
+      { version: 7, preferences: { ...state.preferences, inspectorTab } },
     ]),
     [
       'preferences',
       {
-        version: 6,
+        version: 7,
         preferences: { ...state.preferences, panels: { explorerWidth: 0, inspectorWidth: 280 } },
       },
     ],
     ...[null, ['missing'], ['sidebar', 'sidebar']].map(
       (collapsedSections): [PersistenceSection, unknown] => [
         'preferences',
-        { version: 6, preferences: { ...state.preferences, collapsedSections } },
+        { version: 7, preferences: { ...state.preferences, collapsedSections } },
       ],
     ),
-    ['preferences', { version: 6, preferences: { ...state.preferences, locale: 'fr' } }],
-    ['preferences', { version: 6, preferences: { ...state.preferences, introSeen: 'true' } }],
+    ['preferences', { version: 7, preferences: { ...state.preferences, locale: 'fr' } }],
+    ['preferences', { version: 7, preferences: { ...state.preferences, introSeen: 'true' } }],
     [
       'preferences',
-      { version: 6, preferences: { ...state.preferences, inspectorTab: 'content' } },
+      { version: 7, preferences: { ...state.preferences, inspectorTab: 'content' } },
       'preferences.inspectorTab',
     ],
   ]

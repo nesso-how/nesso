@@ -5,7 +5,7 @@ import { esmExternalRequirePlugin } from 'rolldown/plugins'
 import { readFile, writeFile, mkdir, mkdtemp, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { actionRunnerCsp, panelRunnerCsp } from '../shared/plugin-policy.ts'
+import { commandRunnerCsp, panelRunnerCsp } from '../shared/plugin-policy.ts'
 import { parseDefinition, parsePluginI18n, parsePluginManifest } from '@nesso-how/plugin/runtime'
 import { reactModules } from '../packages/plugin/src/module.ts'
 import { NessoError } from '@nesso-how/errors'
@@ -87,7 +87,7 @@ try {
   for (const [entry, name] of [
     ['guard', 'NessoGuard'],
     ['worker', 'NessoWorker'],
-    ['action-relay', 'NessoActionRelay'],
+    ['command-relay', 'NessoCommandRelay'],
     ['panel', 'NessoPanel'],
     ['react', 'NessoReact'],
   ]) {
@@ -130,7 +130,7 @@ try {
       'html,body,iframe{display:block;margin:0;height:100%;width:100%;border:0;overflow:hidden}',
     )
   const worker = await readFile(path.join(staging, 'runner/worker.js'))
-  const relay = await readFile(path.join(staging, 'runner/action-relay.js'), 'utf8')
+  const relay = await readFile(path.join(staging, 'runner/command-relay.js'), 'utf8')
   const react = await readFile(path.join(staging, 'runner/react.js'))
   const reactSource = `data:text/javascript;base64,${react.toString('base64')}`
   const runtime = `<script id="react-runtime" type="application/json">${reactSource}</script>`
@@ -148,13 +148,13 @@ try {
     ),
   }
   const importMap = `<script id="react-imports" type="importmap">${JSON.stringify({ imports })}</script>`
-  const action = html(
-    actionRunnerCsp,
+  const commands = html(
+    commandRunnerCsp,
     `${runtime}<script id="worker-source" type="application/json">data:text/javascript;base64,${worker.toString('base64')}</script>${script(relay)}`,
   )
   await publish(
-    path.join(output, 'actions.html'),
-    guarded(actionRunnerCsp, 'Action worker', action),
+    path.join(output, 'commands.html'),
+    guarded(commandRunnerCsp, 'Command worker', commands),
   )
   const panel = await readFile(path.join(staging, 'runner/panel.js'), 'utf8')
   const styles = await readFile(path.join(staging, 'runner/panel.css'), 'utf8')

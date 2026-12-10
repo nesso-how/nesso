@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { actionInvocation, actionState, waitFor, type CheckContext } from '../helpers.ts'
+import { contributionInvocation, extensionState, waitFor, type CheckContext } from '../helpers.ts'
 
 export async function verifyPanel({ window, url, name, attempted }: CheckContext) {
   await window.loadURL(url)
@@ -27,15 +27,15 @@ export async function verifyPanel({ window, url, name, attempted }: CheckContext
     })();return()=>{document.documentElement.dataset.cleaned='true'}},[]);
     return createElement('p',null,ready?'Plugin content':'Loading');
   }
-  export const create=()=>[
-    {id:'browse',label:{en:'Browse'},ui:Browse},
-    {id:'broken',label:{en:'Broken'},ui:()=>{throw new Error('Render failure')}},
-  ];`
+  export const create=()=>({panels:[
+    {id:'browse',label:{en:'Browse'},component:Browse},
+    {id:'broken',label:{en:'Broken'},component:()=>{throw new Error('Render failure')}},
+  ]});`
   const state = {
-    ...actionState(),
+    ...extensionState(),
     targetMapId: 'urn:target',
     locale: 'it' as const,
-    theme: { ...actionState().theme, background: '#ffffff' },
+    theme: { ...extensionState().theme, background: '#ffffff' },
     mapGraph: {
       concepts: [{ id: 'urn:a', label: 'A' }],
       relations: [],
@@ -43,7 +43,7 @@ export async function verifyPanel({ window, url, name, attempted }: CheckContext
     },
   }
   await window.webContents
-    .executeJavaScript(`window.__openPanel=async(actionId,reuse=false,initial=${JSON.stringify(actionInvocation(state))})=>{
+    .executeJavaScript(`window.__openPanel=async(contributionId,reuse=false,initial=${JSON.stringify(contributionInvocation(state))})=>{
     window.__panel={ready:0,mounting:0,requests:[],pong:false,failed:false};
     const frame=reuse?document.querySelector('#panel-probe'):document.createElement('iframe');
     if(!reuse){frame.id='panel-probe';frame.sandbox='allow-scripts';frame.title='Plugin panel';frame.style='width:600px;height:400px';
@@ -52,7 +52,7 @@ export async function verifyPanel({ window, url, name, attempted }: CheckContext
     const channel=new MessageChannel();window.__panelPort=channel.port1;
     window.onmessage=event=>{if(event.source===frame.contentWindow&&event.data?.type==='plugin-closed'&&event.data.guard==='probe')window.__panel.failed=event.data.message??true};
     channel.port1.onmessage=({data})=>{
-      if(data.type==='panel-ready'){if(++window.__panel.ready===1)channel.port1.postMessage({type:'invoke',actionId,...initial})}
+      if(data.type==='panel-ready'){if(++window.__panel.ready===1)channel.port1.postMessage({type:'invoke',contributionId,...initial})}
       if(data.type==='request'){window.__panel.requests.push(data);if(data.params.title?.en!=='Deferred')channel.port1.postMessage({type:'response',id:data.id,ok:true,value:null})}
       if(data.type==='pong')window.__panel.pong=true;
       if(data.type==='panel-mounting')window.__panel.mounting++;
@@ -109,7 +109,7 @@ export async function verifyPanel({ window, url, name, attempted }: CheckContext
     (count) => count === 2,
   )
   await evaluate(
-    `window.__openPanel('browse',true,${JSON.stringify(actionInvocation({ ...state, targetMapId: null }, 'next-map'))})`,
+    `window.__openPanel('browse',true,${JSON.stringify(contributionInvocation({ ...state, targetMapId: null }, 'next-map'))})`,
   )
   await waitFor(
     () =>

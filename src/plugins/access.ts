@@ -28,7 +28,7 @@ const capabilities = {
   images: 'pluginAccessImages',
   notifications: 'pluginAccessNotify',
   storage: 'pluginAccessStorage',
-  ui: 'pluginAccessUI',
+  panels: 'pluginAccessPanels',
 } as const
 
 export const pluginAccessGroups = (

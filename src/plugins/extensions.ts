@@ -2,47 +2,51 @@ import {
   PluginError,
   resolvePluginText,
   themeTokens,
-  type ActionDescriptor,
+  type ExtensionDescriptors,
 } from '@nesso-how/plugin/runtime'
 import { defaultLocale } from '@nesso-how/i18n'
 import type { HostStore } from '../store/types.ts'
 import type { Notifications } from '@nesso-how/core'
 import type { PluginI18n, PluginManifest } from '@nesso-how/plugin'
 import type { FileBridge } from '../../shared/files.ts'
-import { connectActionChannel } from './action-channel.ts'
+import { connectExtensionChannel } from './extension-channel.ts'
 import { createPluginFrame } from './frame.ts'
 import { createPluginFiles } from './files.ts'
 import { renderCanvasImage } from './images.ts'
 import type { createPluginEntry } from './entry.ts'
 
-export type ActionPackage = {
+export type ExtensionPackage = {
   readonly name: string
   readonly local: boolean
   readonly contentId?: string
   readonly entry: ReturnType<typeof createPluginEntry>
-  readonly manifest: Extract<PluginManifest, { kind: 'actions' }>
+  readonly manifest: Extract<PluginManifest, { kind: 'extension' }>
   readonly i18n: PluginI18n
 }
 
-export class ActionFailure extends PluginError {
+export class ExtensionFailure extends PluginError {
   readonly phase: 'load' | 'mount' | 'runtime'
-  readonly stage: 'frame' | 'action-channel'
-  constructor(error: PluginError, phase: ActionFailure['phase'], stage: ActionFailure['stage']) {
+  readonly stage: 'frame' | 'extension-channel'
+  constructor(
+    error: PluginError,
+    phase: ExtensionFailure['phase'],
+    stage: ExtensionFailure['stage'],
+  ) {
     super(error.code, error.issues, error.displayMessage)
     this.phase = phase
     this.stage = stage
   }
 }
 
-export function loadActions(
+export function loadExtension(
   store: HostStore,
-  source: ActionPackage,
+  source: ExtensionPackage,
   notifications: Notifications,
   bridge?: FileBridge,
   invocation?: {
-    actionId: string
+    contributionId: string
     mapId: string | null
-    descriptors: readonly ActionDescriptor[]
+    descriptors: ExtensionDescriptors
   },
   signal?: AbortSignal,
   panel?: {
@@ -51,9 +55,9 @@ export function loadActions(
     unresponsive?: () => void
   },
 ) {
-  return new Promise<readonly ActionDescriptor[]>((resolve, reject) => {
+  return new Promise<ExtensionDescriptors>((resolve, reject) => {
     if (signal?.aborted) {
-      reject(new PluginError('cancelled', [{ path: 'action', message: 'Action cancelled' }]))
+      reject(new PluginError('cancelled', [{ path: 'extension', message: 'Extension cancelled' }]))
       return
     }
     const container =
@@ -67,7 +71,7 @@ export function loadActions(
     frame.referrerPolicy = 'no-referrer'
     if (!panel) document.body.append(frame)
     let observer: MutationObserver | undefined
-    let channel: ReturnType<typeof connectActionChannel> | undefined
+    let channel: ReturnType<typeof connectExtensionChannel> | undefined
     const cleanup = () => {
       signal?.removeEventListener('abort', cancel)
       observer?.disconnect()
@@ -79,7 +83,7 @@ export function loadActions(
     }
     const cancel = () => {
       cleanup()
-      reject(new PluginError('cancelled', [{ path: 'action', message: 'Action cancelled' }]))
+      reject(new PluginError('cancelled', [{ path: 'extension', message: 'Extension cancelled' }]))
     }
     const presentation = () => {
       const style = getComputedStyle(document.documentElement)
@@ -98,10 +102,10 @@ export function loadActions(
           !store.getState().workspace.maps.some(({ id }) => id === invocation.mapId)
         )
           throw new PluginError('stale-context', [
-            { path: 'action', message: 'The target map no longer exists' },
+            { path: 'extension', message: 'The target map no longer exists' },
           ])
         let files: ReturnType<typeof createPluginFiles>
-        const runtime = connectActionChannel(
+        const runtime = connectExtensionChannel(
           port,
           store,
           {
@@ -157,10 +161,10 @@ export function loadActions(
       (error) => {
         cleanup()
         reject(
-          new ActionFailure(
+          new ExtensionFailure(
             error,
             channel?.phase() ?? 'load',
-            channel ? 'action-channel' : 'frame',
+            channel ? 'extension-channel' : 'frame',
           ),
         )
       },

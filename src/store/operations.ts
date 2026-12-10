@@ -396,8 +396,8 @@ export const samePreferences = (left: Preferences, right: Preferences): boolean 
   left.introSeen === right.introSeen &&
   (left.mcpEnabled ?? false) === (right.mcpEnabled ?? false) &&
   sameItems(
-    left.disabledBundledActionPlugins ?? [],
-    right.disabledBundledActionPlugins ?? [],
+    left.disabledBundledExtensions ?? [],
+    right.disabledBundledExtensions ?? [],
     (a, b) => a === b,
   ) &&
   sameItems(left.canvasTabOrder ?? [], right.canvasTabOrder ?? [], (a, b) => a === b) &&

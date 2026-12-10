@@ -1072,9 +1072,9 @@ test('invalid state batches reject every preceding change without notification',
     { kind: 'preferences.locale', value: 'fr' as never },
     { kind: 'preferences.mcpEnabled', value: 'true' as never },
     { kind: 'preferences.mcpEnabled', value: undefined as never },
-    { kind: 'preferences.disabledBundledActionPlugins', value: 'notes' as never },
-    { kind: 'preferences.disabledBundledActionPlugins', value: [''] },
-    { kind: 'preferences.disabledBundledActionPlugins', value: ['notes', 'notes'] },
+    { kind: 'preferences.disabledBundledExtensions', value: 'notes' as never },
+    { kind: 'preferences.disabledBundledExtensions', value: [''] },
+    { kind: 'preferences.disabledBundledExtensions', value: ['notes', 'notes'] },
     { kind: 'preferences.unknown' as never },
     { kind: 'document.reset', id: '' },
     { kind: 'concept.position', id: 'urn:n1', value: { x: NaN, y: 0 } },
@@ -1598,9 +1598,7 @@ test('UI and viewport writes own their inputs, ignore no-ops and reject invalid 
   const mapId = host.store.createMap('Pair', conceptIds)
   host.store.setPanelSizes(panels)
   host.store.setViewport('graph', viewport)
-  host.store.applyOperations([
-    { kind: 'preferences.disabledBundledActionPlugins', value: disabled },
-  ])
+  host.store.applyOperations([{ kind: 'preferences.disabledBundledExtensions', value: disabled }])
   conceptIds.push('urn:n3')
   panels.explorerWidth = NaN
   viewport.x = NaN
@@ -1617,7 +1615,7 @@ test('UI and viewport writes own their inputs, ignore no-ops and reject invalid 
     zoom: 0.8,
   })
   assert.deepEqual(state.preferences.panels, { explorerWidth: 300, inspectorWidth: 350 })
-  assert.deepEqual(state.preferences.disabledBundledActionPlugins, ['@nesso-how/notes'])
+  assert.deepEqual(state.preferences.disabledBundledExtensions, ['@nesso-how/notes'])
   let notifications = 0
   host.store.subscribe(() => notifications++)
   host.store.setMapMembership(mapId, 'urn:n1', true)
@@ -1626,7 +1624,7 @@ test('UI and viewport writes own their inputs, ignore no-ops and reject invalid 
   host.store.setPanelSizes({ explorerWidth: 300, inspectorWidth: 350 })
   host.store.setViewport('graph', { x: 100, y: -200, zoom: 0.8 })
   host.store.applyOperations([
-    { kind: 'preferences.disabledBundledActionPlugins', value: ['@nesso-how/notes'] },
+    { kind: 'preferences.disabledBundledExtensions', value: ['@nesso-how/notes'] },
   ])
   assert.equal(host.store.getState(), state)
   assert.equal(notifications, 0)

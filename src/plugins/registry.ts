@@ -1,6 +1,6 @@
 import type { VocabDefinition } from '@nesso-how/core'
 import type { ThemeDefinition } from '@nesso-how/plugin'
-import { PluginError, type ActionDescriptor, type PluginI18n } from '@nesso-how/plugin/runtime'
+import { PluginError, type ExtensionDescriptors, type PluginI18n } from '@nesso-how/plugin/runtime'
 import type { PluginAccess } from '../../shared/plugins.ts'
 
 export type PluginEntry = {
@@ -18,18 +18,18 @@ export type PluginEntry = {
 } & (
   | { readonly kind: 'theme'; readonly contribution?: ThemeDefinition }
   | { readonly kind: 'vocab'; readonly contribution?: VocabDefinition }
-  | { readonly kind: 'actions'; readonly contribution: readonly ActionDescriptor[] }
+  | { readonly kind: 'extension'; readonly contribution: ExtensionDescriptors }
 )
 
 export const canTogglePlugin = (entry: PluginEntry) =>
-  !entry.error && (!!entry.contentId || entry.kind === 'actions')
+  !entry.error && (!!entry.contentId || entry.kind === 'extension')
 
 export const isLocalPlugin = (plugin: Pick<PluginEntry, 'contentId' | 'npmIntegrity'>) =>
   plugin.contentId !== undefined && plugin.npmIntegrity === undefined
 
-export const pluginMenuActions = (plugin: PluginEntry) =>
-  plugin.kind === 'actions' && !plugin.disabled && !plugin.error
-    ? plugin.contribution.filter(({ ui }) => !ui)
+export const pluginCommands = (plugin: PluginEntry) =>
+  plugin.kind === 'extension' && !plugin.disabled && !plugin.error
+    ? plugin.contribution.commands
     : []
 
 export function createPluginRegistry() {
@@ -45,8 +45,8 @@ export function createPluginRegistry() {
           { path: 'registry', message: 'Duplicate package identity' },
         ])
       packages.add(entry.id)
-      for (const contribution of entry.kind === 'actions'
-        ? entry.contribution
+      for (const contribution of entry.kind === 'extension'
+        ? [...entry.contribution.commands, ...entry.contribution.panels]
         : entry.contribution
           ? [entry.contribution]
           : []) {

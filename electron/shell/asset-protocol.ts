@@ -1,7 +1,7 @@
 import { net } from 'electron'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { actionRunnerCsp, panelRunnerCsp, desktopHostCsp } from '../../shared/plugin-policy.ts'
+import { commandRunnerCsp, panelRunnerCsp, desktopHostCsp } from '../../shared/plugin-policy.ts'
 
 export async function serveAppAsset(root: string, request: Request): Promise<Response> {
   const url = new URL(request.url)
@@ -14,8 +14,8 @@ export async function serveAppAsset(root: string, request: Request): Promise<Res
   const response = await net.fetch(pathToFileURL(file).href)
   response.headers.set(
     'Content-Security-Policy',
-    url.pathname === '/plugin-runner/actions.html'
-      ? actionRunnerCsp
+    url.pathname === '/plugin-runner/commands.html'
+      ? commandRunnerCsp
       : url.pathname === '/plugin-runner/panel.html'
         ? panelRunnerCsp
         : desktopHostCsp,

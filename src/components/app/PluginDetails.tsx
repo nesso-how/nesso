@@ -8,8 +8,8 @@ import {
   pluginMetadata,
   removeExternalPlugin,
   setPluginEnabled,
-  stopActionsForPlugin,
-  usePluginActionsRunning,
+  stopContributionsForPlugin,
+  usePluginContributionsRunning,
 } from '@/plugins'
 import { canTogglePlugin, isLocalPlugin, type PluginEntry } from '@/plugins/registry'
 import type { createPluginInstaller } from '@/plugins/installer'
@@ -91,19 +91,22 @@ function DeclaredAccess({ access }: { access: Access }) {
 function Contributions({ entry }: { entry: PluginEntry }) {
   const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale)
   const t = translate(locale)
-  if (entry.kind === 'actions' && entry.contribution.length)
-    return (
-      <section className="settings-section">
-        <h3 className="settings-section-title">{t('commands')}</h3>
-        <ul className="mt-3 space-y-2">
-          {entry.contribution.map((action) => (
-            <li key={action.id} className="flex items-center gap-2 text-xs">
-              <Check className="size-3 text-muted-foreground" aria-hidden="true" />
-              {action.label[locale] ?? action.label.en}
-            </li>
-          ))}
-        </ul>
-      </section>
+  if (entry.kind === 'extension')
+    return (['commands', 'panels'] as const).map(
+      (group) =>
+        entry.contribution[group].length > 0 && (
+          <section key={group} className="settings-section">
+            <h3 className="settings-section-title">{t(group)}</h3>
+            <ul className="mt-3 space-y-2">
+              {entry.contribution[group].map((contribution) => (
+                <li key={contribution.id} className="flex items-center gap-2 text-xs">
+                  <Check className="size-3 text-muted-foreground" aria-hidden="true" />
+                  {contribution.label[locale] ?? contribution.label.en}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ),
     )
   const vocab = entry.kind === 'vocab' ? entry.contribution : undefined
   if (vocab)
@@ -171,7 +174,8 @@ function UseControl({ entry }: { entry: PluginEntry }) {
   const preferences = useNessoStore((state) => state.preferences)
   const locale = preferences.locale ?? defaultLocale
   const t = translate(locale)
-  if (entry.kind === 'actions' || !entry.contribution || entry.disabled || entry.error) return null
+  if (entry.kind === 'extension' || !entry.contribution || entry.disabled || entry.error)
+    return null
   const id = entry.contribution.id
   const key = entry.kind === 'theme' ? 'activeThemeId' : 'activeVocabId'
   const select = entry.kind === 'theme' ? host.store.setActiveTheme : host.store.setActiveVocab
@@ -226,7 +230,7 @@ function LifecycleControls({
   onLifecycle: (action: LifecycleAction) => void
 }) {
   const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale)
-  const running = usePluginActionsRunning(entry.id)
+  const running = usePluginContributionsRunning(entry.id)
   const t = translate(locale)
   const [confirming, setConfirming] = useState<'disable' | 'remove'>()
   const [working, setWorking] = useState(false)
@@ -242,7 +246,7 @@ function LifecycleControls({
       onCancel()
     try {
       if (action === 'stop') {
-        stopActionsForPlugin(entry.id)
+        stopContributionsForPlugin(entry.id)
         onLifecycle(action)
         return
       }
@@ -325,12 +329,12 @@ function detailModel(
   const active = installation.attempt?.name === info.name ? installation.attempt : undefined
   const inUse =
     !!installed &&
-    installed.kind !== 'actions' &&
+    installed.kind !== 'extension' &&
     installed.contribution?.id ===
       (installed.kind === 'theme' ? preferences.activeThemeId : preferences.activeVocabId)
   const useAvailable =
     !!installed &&
-    installed.kind !== 'actions' &&
+    installed.kind !== 'extension' &&
     !!installed.contribution &&
     !installed.disabled &&
     !installed.error
@@ -428,7 +432,7 @@ function DetailBody({
           {metadata.documentation}
         </p>
       </section>
-      {info.kind === 'actions' && access && <DeclaredAccess access={access} />}
+      {info.kind === 'extension' && access && <DeclaredAccess access={access} />}
       {installed?.contentId && (
         <section className="settings-section">
           <h3 className="settings-section-title">{t('pluginContentIdentity')}</h3>
@@ -454,7 +458,8 @@ function DetailFooter({
   useAvailable: boolean
   controls: ReactNode
 }) {
-  const lifecycleAvailable = !!installed && (!!installed.contentId || installed.kind === 'actions')
+  const lifecycleAvailable =
+    !!installed && (!!installed.contentId || installed.kind === 'extension')
   if (!useAvailable && !lifecycleAvailable && !(target && window.nessoPlugins)) return null
   return (
     <footer className="plugin-detail-footer">

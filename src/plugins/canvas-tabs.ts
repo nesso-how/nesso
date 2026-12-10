@@ -1,7 +1,7 @@
-import type { ActionDescriptor } from '@nesso-how/plugin/runtime'
+import type { ContributionDescriptor } from '@nesso-how/plugin/runtime'
 import type { PluginEntry } from './registry.ts'
 
-export type CanvasTab = ActionDescriptor & { readonly key: string; readonly pluginId: string }
+export type CanvasTab = ContributionDescriptor & { readonly key: string; readonly pluginId: string }
 export type CanvasTabLayout = {
   readonly available: number
   readonly gap: number
@@ -45,10 +45,12 @@ export function canvasTabs(
   const rank = new Map(order.map((key, index) => [key, index]))
   return plugins
     .flatMap((plugin) =>
-      plugin.kind === 'actions' && !plugin.disabled && !plugin.error
-        ? plugin.contribution
-            .filter(({ ui }) => ui)
-            .map((action) => ({ ...action, pluginId: plugin.id, key: `${plugin.id}:${action.id}` }))
+      plugin.kind === 'extension' && !plugin.disabled && !plugin.error
+        ? plugin.contribution.panels.map((panel) => ({
+            ...panel,
+            pluginId: plugin.id,
+            key: `${plugin.id}:${panel.id}`,
+          }))
         : [],
     )
     .sort((a, b) => (rank.get(a.key) ?? order.length) - (rank.get(b.key) ?? order.length))

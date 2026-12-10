@@ -1,22 +1,26 @@
 import { defaultLocale } from '@nesso-how/i18n'
-import { PluginError, resolvePluginText, type ActionDescriptor } from '@nesso-how/plugin/runtime'
+import {
+  PluginError,
+  resolvePluginText,
+  type ExtensionDescriptors,
+} from '@nesso-how/plugin/runtime'
 import type { Notifications } from '@nesso-how/core'
 import type { FileBridge } from '../../shared/files.ts'
 import type { HostStore } from '../store/types.ts'
-import { loadActions, type ActionPackage } from './actions.ts'
+import { loadExtension, type ExtensionPackage } from './extensions.ts'
 import { createPluginFrame } from './frame.ts'
 
 const retainedPlugins = ['@nesso-how/review']
 
 type Invocation = {
-  readonly actionId: string
+  readonly contributionId: string
   readonly mapId: string | null
-  readonly descriptors: readonly ActionDescriptor[]
+  readonly descriptors: ExtensionDescriptors
 }
 type Panel = {
   readonly id: string
   readonly frameId: string
-  readonly actionId: string
+  readonly contributionId: string
   readonly pluginName: string
   readonly title: string
   readonly mapName: string | null
@@ -24,7 +28,7 @@ type Panel = {
 }
 type Frame = {
   id: string
-  source: ActionPackage
+  source: ExtensionPackage
   ready: Promise<void>
   warmed: () => void
   runtime?: ReturnType<typeof createPluginFrame>
@@ -35,10 +39,10 @@ export function createPluginPanel(
   notifications: Notifications,
   bridge?: FileBridge,
   terminate?: (url: string) => void,
-  failed?: (source: ActionPackage, actionId: string, error: unknown) => void,
+  failed?: (source: ExtensionPackage, contributionId: string, error: unknown) => void,
 ) {
   let current: Panel | null = null
-  let session: { source: ActionPackage; start: () => void; close: () => void } | undefined
+  let session: { source: ExtensionPackage; start: () => void; close: () => void } | undefined
   let frames: Frame[] = []
   const listeners = new Set<() => void>()
   const publish = () => {
@@ -56,7 +60,7 @@ export function createPluginPanel(
     if (!name || session?.source.name === name) close()
     for (const frame of frames) if (!name || frame.source.name === name) remove(frame)
   }
-  const prepare = (source: ActionPackage) => {
+  const prepare = (source: ExtensionPackage) => {
     const existing = frames.find((frame) => frame.source.name === source.name)
     if (existing?.source === source) return existing
     if (existing) remove(existing)
@@ -114,19 +118,21 @@ export function createPluginPanel(
         ])
       return frame.runtime.element
     },
-    preload: (sources: readonly ActionPackage[]) =>
+    preload: (sources: readonly ExtensionPackage[]) =>
       Promise.all(
         sources
           .filter(({ name }) => retainedPlugins.includes(name))
           .map((source) => prepare(source).ready),
       ),
-    open: (source: ActionPackage, invocation: Invocation, signal: AbortSignal) => {
+    open: (source: ExtensionPackage, invocation: Invocation, signal: AbortSignal) => {
       close()
       if (signal.aborted) return Promise.resolve()
       const state = store.getState()
-      const action = invocation.descriptors.find(({ id }) => id === invocation.actionId)
-      if (!source.manifest.capabilities.includes('ui') || !action?.ui)
-        throw new PluginError('denied', [{ path: 'ui', message: 'UI not authorized' }])
+      const contribution = invocation.descriptors.panels.find(
+        ({ id }) => id === invocation.contributionId,
+      )
+      if (!source.manifest.capabilities.includes('panels') || !contribution)
+        throw new PluginError('denied', [{ path: 'panel', message: 'Panel not authorized' }])
       if (
         invocation.mapId !== null &&
         !state.workspace.maps.some(({ id }) => id === invocation.mapId)
@@ -160,9 +166,9 @@ export function createPluginPanel(
           current = {
             id,
             frameId: frame.id,
-            actionId: target.actionId,
+            contributionId: target.contributionId,
             pluginName: resolvePluginText(source.i18n.metadata.name, locale),
-            title: resolvePluginText(action.label, locale),
+            title: resolvePluginText(contribution.label, locale),
             mapName: next.workspace.maps.find(({ id }) => id === target.mapId)?.name ?? null,
             status: 'loading',
           }
@@ -176,7 +182,7 @@ export function createPluginPanel(
             publish()
           }
           detach = () => controller.abort()
-          void loadActions(store, source, notifications, bridge, target, controller.signal, {
+          void loadExtension(store, source, notifications, bridge, target, controller.signal, {
             frame: runtime,
             ready: () => update('ready'),
             unresponsive:
@@ -188,7 +194,7 @@ export function createPluginPanel(
           }).catch((error: unknown) => {
             if (controller.signal.aborted || current?.id !== id) return
             update('failed')
-            failed?.(source, target.actionId, error)
+            failed?.(source, target.contributionId, error)
           })
         }
         const unsubscribe = store.subscribe(() => {

@@ -9,7 +9,7 @@ const manifest = {
   version: '1.0.0',
   nesso: {
     apiVersion: pluginApiVersion,
-    kind: 'actions',
+    kind: 'extension',
     entry: 'index.js',
     writes: ['concept.label'],
     capabilities: [],
@@ -33,7 +33,7 @@ test('package identity binds normalized metadata, declarations, paths and exact 
   })
   assert.match(prepared.contentId, /^[a-f0-9]{64}$/)
   assert.deepEqual(await verifyPluginPackage(prepared), prepared)
-  if (prepared.nesso.kind !== 'actions') assert.fail('Expected actions')
+  if (prepared.nesso.kind !== 'extension') assert.fail('Expected an extension')
   assert.equal(
     (
       await preparePluginPackage({

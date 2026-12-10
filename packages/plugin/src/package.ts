@@ -144,7 +144,7 @@ export async function preparePluginPackage(input: PluginPackageInput): Promise<P
       { path: 'files', message: 'Expected UTF-8 entry text' },
     ])
   }
-  if (nesso.kind !== 'actions') {
+  if (nesso.kind !== 'extension') {
     let raw: unknown
     try {
       raw = JSON.parse(code)

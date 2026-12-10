@@ -2,20 +2,20 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createNessoStore } from '../store/create.ts'
 import { createPluginPanel } from './panel.ts'
-import type { ActionPackage } from './actions.ts'
+import type { ExtensionPackage } from './extensions.ts'
 import { createPluginEntry } from './entry.ts'
 import { PluginError, pluginApiVersion } from '@nesso-how/plugin/runtime'
 
-const source: ActionPackage = {
+const source: ExtensionPackage = {
   name: 'nesso-plugin-panel',
   local: false,
   entry: createPluginEntry(new Uint8Array([1])),
   manifest: {
     apiVersion: pluginApiVersion,
-    kind: 'actions',
+    kind: 'extension',
     entry: 'index.js',
     writes: [],
-    capabilities: ['ui'],
+    capabilities: ['panels'],
   },
   i18n: {
     metadata: {
@@ -36,8 +36,8 @@ test('central sessions are revoked by replacement, cancellation, reset or target
     )
     const invocation = {
       mapId,
-      actionId: 'browse',
-      descriptors: [{ id: 'browse', label: { en: 'Browse' }, ui: true as const }],
+      contributionId: 'browse',
+      descriptors: { commands: [], panels: [{ id: 'browse', label: { en: 'Browse' } }] },
     }
     const controller = new AbortController()
     const pending = panel.open(source, invocation, controller.signal)
@@ -69,8 +69,8 @@ test('map navigation reuses panel frames without ending the action or reopening 
       source,
       {
         mapId: first,
-        actionId: 'browse',
-        descriptors: [{ id: 'browse', label: { en: 'Browse' }, ui: true as const }],
+        contributionId: 'browse',
+        descriptors: { commands: [], panels: [{ id: 'browse', label: { en: 'Browse' } }] },
       },
       new AbortController().signal,
     )
@@ -115,13 +115,13 @@ test('panel captures require the open local panel, its exact build and a ready s
       return error instanceof PluginError ? `${error.code}: ${error.issues[0].message}` : 'unknown'
     }
   }
-  const open = (target: ActionPackage) =>
+  const open = (target: ExtensionPackage) =>
     panel.open(
       target,
       {
-        actionId: 'browse',
+        contributionId: 'browse',
         mapId: null,
-        descriptors: [{ id: 'browse', label: { en: 'Browse' }, ui: true }],
+        descriptors: { commands: [], panels: [{ id: 'browse', label: { en: 'Browse' } }] },
       },
       new AbortController().signal,
     )
@@ -153,13 +153,13 @@ test('only Review is preloaded and retained until invalidation', async () => {
     initial.map(({ source }) => source.name),
     [review.name],
   )
-  const open = async (source: ActionPackage) => {
+  const open = async (source: ExtensionPackage) => {
     const pending = panel.open(
       source,
       {
-        actionId: 'browse',
+        contributionId: 'browse',
         mapId: null,
-        descriptors: [{ id: 'browse', label: { en: 'Browse' }, ui: true }],
+        descriptors: { commands: [], panels: [{ id: 'browse', label: { en: 'Browse' } }] },
       },
       new AbortController().signal,
     )

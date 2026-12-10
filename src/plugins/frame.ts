@@ -101,7 +101,7 @@ export function createPluginFrame(
   )
   const ready = initialized.finally(() => clearTimeout(deadline))
   void ready.catch(() => {})
-  const url = new URL(`plugin-runner/${panel ? 'panel' : 'actions'}.html`, document.baseURI)
+  const url = new URL(`plugin-runner/${panel ? 'panel' : 'commands'}.html`, document.baseURI)
   url.hash = guard
   element.src = url.href
   return {

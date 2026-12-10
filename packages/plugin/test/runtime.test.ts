@@ -15,7 +15,7 @@ import { failureMessage, pluginErrorCode } from '../src/errors.ts'
 
 const manifest = {
   apiVersion: pluginApiVersion,
-  kind: 'actions',
+  kind: 'extension',
   entry: 'dist/index.js',
   writes: ['selection.set'],
   capabilities: [],
@@ -33,12 +33,14 @@ test('plugin API compatibility accepts the same major up to the supported minor'
   for (const value of ['9.3', '8.2', '10.0']) assert.ok(!supportsPluginApi(value, '9.2'), value)
 })
 
-test('manifests and action descriptors reject unknown authority, duplicates and oversized labels', () => {
-  assert.equal(parsePluginManifest(manifest).kind, 'actions')
+test('manifests and contribution descriptors reject unknown authority, duplicates and oversized labels', () => {
+  assert.equal(parsePluginManifest(manifest).kind, 'extension')
   assert.deepEqual(
-    parsePluginManifest({ ...manifest, capabilities: ['files', 'notifications', 'storage', 'ui'] })
-      .capabilities,
-    ['files', 'notifications', 'storage', 'ui'],
+    parsePluginManifest({
+      ...manifest,
+      capabilities: ['files', 'notifications', 'panels', 'storage'],
+    }).capabilities,
+    ['files', 'notifications', 'panels', 'storage'],
   )
   assert.deepEqual(
     parsePluginManifest({
@@ -105,23 +107,25 @@ test('manifests and action descriptors reject unknown authority, duplicates and 
   ])
     assert.throws(() => parsePluginManifest(value), PluginError)
   const descriptor = { id: 'example', label: { en: 'Example' } }
-  assert.deepEqual(parseContribution('actions', [descriptor]), [descriptor])
-  assert.deepEqual(parseContribution('actions', [{ ...descriptor, icon: 'download' }]), [
-    { ...descriptor, icon: 'download' },
-  ])
-  assert.deepEqual(parseContribution('actions', [{ ...descriptor, ui: true }]), [
-    { ...descriptor, ui: true },
-  ])
+  const panel = { id: 'panel', label: { en: 'Panel' }, icon: 'download' }
   for (const value of [
-    [],
-    [descriptor, descriptor],
-    [{ ...descriptor, icon: 'Download' }],
-    [{ ...descriptor, run: true }],
-    [{ ...descriptor, ui: false }],
-    [{ ...descriptor, ui: 'sidebar' }],
-    [{ ...descriptor, ui: () => null }],
+    { commands: [descriptor], panels: [] },
+    { commands: [], panels: [panel] },
+    { commands: [descriptor], panels: [panel] },
   ])
-    assert.throws(() => parseContribution('actions', value), PluginError)
+    assert.deepEqual(parseContribution('extension', value), value)
+  for (const value of [
+    [descriptor],
+    { commands: [] },
+    { commands: [], panels: [] },
+    { commands: [descriptor, descriptor], panels: [] },
+    { commands: [descriptor], panels: [descriptor] },
+    { commands: [{ ...descriptor, icon: 'Download' }], panels: [] },
+    { commands: [{ ...descriptor, run: true }], panels: [] },
+    { commands: [], panels: [{ ...panel, ui: true }] },
+    { commands: [descriptor], panels: [], badges: [] },
+  ])
+    assert.throws(() => parseContribution('extension', value), PluginError)
   for (const kind of ['theme', 'vocab']) {
     const definition = { ...manifest, kind, entry: 'definition.json', writes: [] }
     assert.equal(parsePluginManifest(definition).kind, kind)
@@ -133,7 +137,7 @@ test('manifests and action descriptors reject unknown authority, duplicates and 
       { capabilities: ['files'] },
       { capabilities: ['notifications'] },
       { capabilities: ['storage'] },
-      { capabilities: ['ui'] },
+      { capabilities: ['panels'] },
       { styles: [] },
       { styles: ['dist/index.css'] },
     ])

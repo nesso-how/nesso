@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   themeTokens,
-  type ActionContext,
-  type ActionState,
+  type ExtensionContext,
+  type ExtensionState,
   type FileSaveOptions,
 } from '@nesso-how/plugin/runtime'
 import { createWriteCommands } from '@nesso-how/core'
@@ -11,7 +11,7 @@ import { parseGraph } from '@nesso-how/schema'
 import { create } from './index.ts'
 
 test('export uses only the supplied target graph and notifies after accepted saves, not cancellation or failure', async (context) => {
-  const state: ActionState = {
+  const state: ExtensionState = {
     locale: 'it',
     theme: Object.fromEntries(themeTokens.map((token) => [token, ''])),
     colorScheme: 'light',
@@ -41,10 +41,10 @@ test('export uses only the supplied target graph and notifies after accepted sav
       }),
   )
   const notify = context.mock.fn(
-    async (_value: Parameters<ActionContext['notifications']['notify']>[0]) => {},
+    async (_value: Parameters<ExtensionContext['notifications']['notify']>[0]) => {},
   )
   const noStorage = async () => assert.fail('Export must not access plugin storage')
-  const api: ActionContext = {
+  const api: ExtensionContext = {
     document: {
       ...createWriteCommands(
         async () => assert.fail('Export must not write'),
@@ -64,11 +64,11 @@ test('export uses only the supplied target graph and notifies after accepted sav
     notifications: { notify },
     signal: new AbortController().signal,
   }
-  const [action] = create()
-  assert.ok(action.run)
+  const [command] = create().commands ?? []
+  assert.ok(command)
   assert.equal(save.mock.callCount(), 0)
-  assert.equal(action.label.en, 'Export json')
-  const exporting = action.run(api)
+  assert.equal(command.label.en, 'Export json')
+  const exporting = command.run(api)
   await Promise.resolve()
   assert.equal(save.mock.callCount(), 1)
   assert.equal(notify.mock.callCount(), 0)
@@ -91,11 +91,11 @@ test('export uses only the supplied target graph and notifies after accepted sav
     'zh-CN': '导图已导出',
   })
   save.mock.mockImplementationOnce(async () => ({ saved: false }))
-  await action.run(api)
+  await command.run(api)
   assert.equal(notify.mock.callCount(), 1)
   save.mock.mockImplementationOnce(async () => {
     throw new Error('Unavailable')
   })
-  await assert.rejects(async () => action.run(api))
+  await assert.rejects(async () => command.run(api))
   assert.equal(notify.mock.callCount(), 1)
 })

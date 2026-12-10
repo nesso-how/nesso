@@ -2,11 +2,11 @@ import {
   createPluginClient,
   parseContribution,
   PluginError,
-  type ActionContribution,
+  type ExtensionContributions,
 } from './runtime.ts'
 import { failureMessage, pluginErrorCode } from './errors.ts'
 import { localizedText } from './i18n.ts'
-import { validateActions } from './module.ts'
+import { describeExtension, validateExtension } from './module.ts'
 
 const structuredIssues = (error: unknown) =>
   error instanceof Error &&
@@ -24,25 +24,25 @@ const bootstrap = async (event: MessageEvent) => {
   const port = event.ports[0]
   try {
     const module: {
-      create: () => readonly ActionContribution[] | Promise<readonly ActionContribution[]>
+      create: () => ExtensionContributions | Promise<ExtensionContributions>
     } = await import(event.data.entry)
-    const actions = await module.create()
-    validateActions(actions)
+    const contributions = await module.create()
+    validateExtension(contributions)
     const invoke = async ({ data }: MessageEvent) => {
       if (data?.type !== 'invoke') return
       port.removeEventListener('message', invoke)
       try {
-        const action = actions.find(({ id }) => id === data.actionId)
+        const command = contributions.commands?.find(({ id }) => id === data.contributionId)
         const client = createPluginClient(port, data)
-        if (!action || action.ui) {
+        if (!command) {
           client.close()
           return
         }
-        await action.run(client.context)
+        await command.run(client.context)
         port.postMessage({ type: 'complete', ok: true })
       } catch (error) {
         const issues = structuredIssues(error) ?? [
-          { path: 'action', message: 'Action execution failed' },
+          { path: 'command', message: 'Command execution failed' },
         ]
         const display = localizedText(2048).safeParse(
           error instanceof Error && 'displayMessage' in error ? error.displayMessage : undefined,
@@ -67,15 +67,7 @@ const bootstrap = async (event: MessageEvent) => {
     port.start()
     port.postMessage({
       type: 'contribution',
-      value: parseContribution(
-        'actions',
-        actions.map(({ id, label, icon, ui }) => ({
-          id,
-          label,
-          ...(icon !== undefined ? { icon } : {}),
-          ...(ui ? { ui: true } : {}),
-        })),
-      ),
+      value: parseContribution('extension', describeExtension(contributions)),
     })
   } catch (error) {
     const issues = structuredIssues(error)
@@ -83,7 +75,7 @@ const bootstrap = async (event: MessageEvent) => {
       type: 'close',
       reason: issues
         ? new PluginError('invalid-input', issues).message.slice(0, 2048)
-        : failureMessage(error, 'Action initialization failed'),
+        : failureMessage(error, 'Extension initialization failed'),
     })
     port.close()
   }

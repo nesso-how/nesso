@@ -7,7 +7,7 @@
     "electron/preload.cts",
     "packages/plugin/src/guard.ts",
     "packages/plugin/src/worker.ts",
-    "packages/plugin/src/action-relay.ts",
+    "packages/plugin/src/command-relay.ts",
     "packages/plugin/src/panel.ts",
     "packages/plugin/src/react.ts"
   ],
@@ -52,7 +52,7 @@
       },
       {
         "name": "plugin-runtime",
-        "patterns": ["packages/plugin/src/{guard,worker,action-relay,panel,react}.ts"]
+        "patterns": ["packages/plugin/src/{guard,worker,command-relay,panel,react}.ts"]
       },
       {
         "name": "sdk",

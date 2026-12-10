@@ -1,7 +1,7 @@
 import type { PluginEntry } from '@/plugins/registry'
 
 export const pluginKindLabels = {
-  actions: 'actions',
+  extension: 'pluginExtensions',
   theme: 'pluginThemes',
   vocab: 'pluginVocabularies',
 } as const satisfies Record<PluginEntry['kind'], string>
