@@ -446,38 +446,19 @@
   display: flex;
   min-height: 100%;
   flex-direction: column;
-  padding: 11px 0 0;
-}
-.about-release {
-  display: flex;
-  min-height: 28px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 14px;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.about-version,
-.about-update,
-.about-update > span {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 .about-version {
+  display: flex;
+  align-self: flex-start;
+  align-items: center;
   gap: 4px;
+  margin-top: 8px;
+  color: var(--muted-foreground);
   font-family: var(--font-mono);
   font-size: 11px;
 }
 .about-version:hover {
   color: var(--foreground);
-}
-.about-update > span svg {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
 }
 .about-description {
   margin-top: 18px;
@@ -1101,6 +1082,17 @@
   padding: 28px 32px;
   overscroll-behavior: contain;
   scroll-padding-block: 24px;
+}
+.settings-content:has(> .about),
+.plugin-settings > .plugin-scroll {
+  scrollbar-gutter: stable;
+}
+.settings-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .settings-page-title {
   margin: 0;
