@@ -4,7 +4,7 @@ See [README.md](README.md) for the product overview and [docs/architecture.md](d
 
 ## Code
 
-- Leave changes uncommitted and unpushed unless the user explicitly requests a commit or push.
+- Leave changes uncommitted and unpushed unless the user explicitly requests a commit or push. When asked to organize work into commits, split it only where each commit can be reviewed on its own, keeping tests with the behavior they cover.
 - Before opening a PR, run `pnpm pr:check`. Resolve or report blockers before proceeding. Squash merges turn PR titles into the `CHANGELOG.md` entries.
 - Complete applicable sections of `.github/pull_request_template.md` for PRs and the matching `.github/ISSUE_TEMPLATE/` template for issues, created with `pnpm issue`.
 - Before implementing an issue, resolve its open decisions with the user and record them in the issue body. During implementation, stop and ask before choices that are costly to reverse or outside the agreed scope, such as persisted formats, compatibility, plugin API, dependencies, security, or user-visible behavior the issue leaves open, and record the answers; settle other choices with the simplest option consistent with the issue.
