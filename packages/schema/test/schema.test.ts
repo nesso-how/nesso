@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import fc from 'fast-check'
 import { NessoError } from '@nesso-how/errors'
 import {
   parseGraph,
@@ -8,7 +9,10 @@ import {
   schemaContext,
   serializeGraph,
   validateGraph,
+  type Graph,
 } from '../src/index.ts'
+import { migrateGraph } from '../src/migrations.ts'
+import { graphArbitrary, mapsArbitrary } from './arbitraries.ts'
 
 const predicate = 'https://example.org/relation/connects'
 const subject = 'https://example.org/concept/one'
@@ -57,6 +61,32 @@ test('a graph with compact and custom predicates survives a JSON-LD round trip',
   assert.deepEqual(
     restored.relations.map(relationKey).sort(),
     graph.relations.map(relationKey).sort(),
+  )
+})
+
+test('generated graphs and maps survive a JSON-LD round trip and need no migration', () => {
+  fc.assert(
+    fc.property(
+      graphArbitrary.chain((graph) => fc.tuple(fc.constant(graph), mapsArbitrary(graph))),
+      ([expectedGraph, expectedMaps]) => {
+        const { graph, maps } = structuredClone({ graph: expectedGraph, maps: expectedMaps })
+        const serialized = serializeGraph(graph, maps)
+        assert.deepEqual(graph, expectedGraph)
+        assert.deepEqual(maps, expectedMaps)
+        const expectedDocument = structuredClone(serialized)
+        assert.deepEqual(migrateGraph(serialized), expectedDocument)
+        assert.deepEqual(serialized, expectedDocument)
+        const restored = parseGraph(serialized)
+        const byRelationKey = (graph: Graph) => ({
+          ...graph,
+          relations: graph.relations.toSorted((a, b) =>
+            relationKey(a).localeCompare(relationKey(b)),
+          ),
+        })
+        assert.deepEqual(byRelationKey(restored.graph), byRelationKey(expectedGraph))
+        assert.deepEqual(restored.maps, expectedMaps)
+      },
+    ),
   )
 })
 
