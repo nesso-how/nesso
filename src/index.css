@@ -415,13 +415,15 @@
   padding: 24px;
   background: Canvas;
   color: CanvasText;
-  font: 14px system-ui;
+  font: 14px var(--font-sans);
   text-align: center;
 }
 .startup-recovery button {
-  padding: 8px 16px;
+  min-height: 36px;
+  padding: 0 10px;
   border: 1px solid color-mix(in srgb, CanvasText 15%, Canvas);
-  border-radius: 3px;
+  border-radius: var(--radius-control, 8px);
+  font: 13px/20px var(--font-sans);
   cursor: pointer;
 }
 @keyframes splash-stroke-in {

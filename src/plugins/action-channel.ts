@@ -196,7 +196,7 @@ export function connectActionChannel(
     () =>
       failed(
         new PluginError('timeout', [
-          { path: 'action', message: 'Action initialization timed out' },
+          { path: 'action', message: `Action initialization timed out (${grant.pluginId})` },
         ]),
       ),
     runtimeLimits.initialization,

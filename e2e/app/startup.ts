@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { ipcMain } from 'electron'
-import { waitFor, type CheckContext } from '../helpers.ts'
+import reviewPackage from '../../plugins/review/package.json' with { type: 'json' }
+import { rendererLog } from '../../shared/logs.ts'
+import { connectFixtureStorage, waitFor, type CheckContext } from '../helpers.ts'
 
 export async function verifyStartup({ window, url }: CheckContext) {
   let release = () => {}
@@ -12,23 +14,32 @@ export async function verifyStartup({ window, url }: CheckContext) {
     })
   let listing = hold()
   ipcMain.handle('plugins:list', () => listing)
-  ipcMain.handle('storage:session', () => 0)
-  ipcMain.handle('storage:read', () => ({ value: undefined }))
-  ipcMain.handle('storage:write', () => ({ value: null }))
+  connectFixtureStorage()
+  window.setContentSize(1280, 800)
+  const reload = async () => {
+    const loaded = once(window.webContents, 'did-finish-load')
+    window.webContents.reload()
+    await loaded
+  }
   const inspect = () =>
     window.webContents.executeJavaScript(`({
     splash: !!document.querySelector('.splash'),
     playing: !!document.querySelector('.splash.is-playing'),
     busy: document.querySelector('.splash')?.getAttribute('aria-busy'),
     intro: !!document.querySelector('.intro') && !document.querySelector('.intro').closest('[inert]'),
-    warnings: document.querySelectorAll('[data-slot="toast"][data-tone="warning"]').length,
+    warnings: [...document.querySelectorAll('[data-slot="toast"][data-tone="warning"]')]
+      .map(toast => toast.textContent.trim()),
+    tabs: [...document.querySelectorAll('#canvas [role="tab"]')]
+      .filter(tab => tab.getClientRects().length && !tab.closest('[inert]'))
+      .map(tab => tab.textContent.trim()),
     recovery: !!document.querySelector('.startup-recovery')
   })`) as Promise<{
       splash: boolean
       playing: boolean
       busy: string | null
       intro: boolean
-      warnings: number
+      warnings: string[]
+      tabs: string[]
       recovery: boolean
     }>
 
@@ -54,18 +65,51 @@ export async function verifyStartup({ window, url }: CheckContext) {
   assert.equal((await inspect()).intro, false)
   const recovered = await waitFor(inspect, (state) => state.intro)
   assert.equal(recovered.splash, false)
-  assert.equal(recovered.warnings, 1)
+  assert.equal(recovered.warnings.length, 1)
   assert.equal(recovered.recovery, false)
   release()
 
   listing = hold()
-  const reloaded = once(window.webContents, 'did-finish-load')
-  window.webContents.reload()
-  await reloaded
+  await reload()
   const refreshing = await waitFor(inspect, (state) => state.busy === 'true')
   assert.equal(refreshing.playing, false)
   release()
   const ready = await waitFor(inspect, (state) => state.intro)
   assert.equal(ready.splash, false)
-  assert.equal(ready.warnings, 0)
+  assert.equal(ready.warnings.length, 0)
+
+  listing = Promise.resolve({
+    value: { safeMode: false, packages: [], incompatible: [], issues: [] },
+  })
+  const failures: unknown[] = []
+  ipcMain.on('logs:error', (_event, input: unknown) => {
+    const log = rendererLog.parse(input)
+    if (log.event === 'plugin-failed') failures.push(log.details)
+  })
+  window.webContents.session.webRequest.onBeforeRequest((request, callback) =>
+    callback({ cancel: request.url.endsWith('/preinstalled/review/index.js') }),
+  )
+  await reload()
+  const degraded = await waitFor(inspect, (state) => state.intro || state.recovery)
+  assert.equal(degraded.recovery, false)
+  assert.equal(degraded.warnings.length, 1)
+  const reviewName = Object.values(reviewPackage.i18n.metadata.name).find((name) =>
+    degraded.warnings[0].includes(`• ${name}`),
+  )
+  assert.ok(reviewName, 'The warning should name Review')
+  assert.deepEqual(failures, [{ plugin: reviewPackage.name, code: 'failed', stage: 'frame' }])
+
+  await window.webContents.executeJavaScript(`document.querySelector('.intro-skip').click()`)
+  const degradedWorkspace = await waitFor(inspect, ({ tabs }) => tabs.length > 0)
+  assert.ok(!degradedWorkspace.tabs.some((label) => label.startsWith(reviewName)))
+
+  window.webContents.session.webRequest.onBeforeRequest(null)
+  await reload()
+  const restored = await waitFor(inspect, (state) => state.intro || state.tabs.length > 0)
+  if (restored.intro)
+    await window.webContents.executeJavaScript(`document.querySelector('.intro-skip').click()`)
+  const restoredWorkspace = await waitFor(inspect, ({ tabs }) =>
+    tabs.some((label) => label.startsWith(reviewName)),
+  )
+  assert.equal(restoredWorkspace.warnings.length, 0)
 }

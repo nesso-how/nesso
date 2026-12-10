@@ -333,6 +333,11 @@ async function capture() {
     else listPlugins()
   }
   const { window, url, close } = await openAppWindow(options.platform, options.profile)
+  const { blockedAsset } = scene
+  if (blockedAsset)
+    window.webContents.session.webRequest.onBeforeRequest((request, callback) =>
+      callback({ cancel: new URL(request.url).pathname === blockedAsset }),
+    )
   window.setContentSize(options.width, options.height)
   await window.loadURL('about:blank')
   const cdp = connectDebugger(window)
@@ -364,9 +369,15 @@ async function capture() {
         ),
       Boolean,
     )
-    if (await evaluate<boolean>(`!!document.querySelector('.startup-recovery')`))
+    const recovery = await evaluate<boolean>(`!!document.querySelector('.startup-recovery')`)
+    if (recovery !== !!scene.startupRecovery)
       throw new NessoError([
-        { path: 'startup', message: 'The app opened a startup recovery screen' },
+        {
+          path: 'startup',
+          message: recovery
+            ? 'The app opened a startup recovery screen'
+            : 'The app did not open the expected startup recovery screen',
+        },
       ])
     for (const step of steps) {
       if (step.kind === 'wait') await cdp.find(step)

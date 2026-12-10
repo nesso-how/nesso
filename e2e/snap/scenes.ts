@@ -18,6 +18,8 @@ export type Scene = {
   readonly fixture?: (state: HostState) => readonly HostOperation[]
   readonly records?: Partial<Record<PersistenceSection, unknown>>
   readonly examplePlugin?: true
+  readonly blockedAsset?: string
+  readonly startupRecovery?: true
   readonly settings?: FixtureSettings
   readonly updater?: 'ready' | 'checking' | 'error'
   readonly steps?: (labels: Labels, compact: boolean) => readonly Step[]
@@ -42,8 +44,11 @@ export function labels(lang: Locale) {
     details: t('details'),
     quiz: 'Concept Quiz',
     reviewTab: `${review}, ${t('actionBadgeCount', { count: coffee.members.length })}`,
+    unavailableReview: `${review} ${reviewPackage.name}@${reviewPackage.version} ${t('pluginOriginBuiltIn')} ${t('pluginUnavailable')}`,
+    pluginUnavailableDescription: t('pluginUnavailableDescription'),
     start: reviewMessages[lang].start,
     settings: t('settings'),
+    plugins: t('plugins'),
     shortcuts: t('shortcuts'),
     about: t('about'),
     ai: t('ai'),
@@ -135,6 +140,16 @@ export const scenes: Record<string, Scene> = {
     examplePlugin: true,
     steps: openPanel('quiz'),
   },
+  'plugin-unavailable': {
+    ...desktopSettings,
+    blockedAsset: '/preinstalled/review/index.js',
+    steps: (labels) => [
+      click('button', labels.settings),
+      click('button', labels.plugins),
+      click('button', labels.unavailableReview),
+      wait('StaticText', labels.pluginUnavailableDescription),
+    ],
+  },
   review: {
     fixture: () => [seen],
     steps: (labels, compact) => [
@@ -216,4 +231,8 @@ export const scenes: Record<string, Scene> = {
     ],
   },
   'storage-error': { fixture: () => [seen], records: { 'plugin-storage': 'unreadable' } },
+  'startup-recovery': {
+    blockedAsset: '/preinstalled/kernel-theme/definition.json',
+    startupRecovery: true,
+  },
 }
