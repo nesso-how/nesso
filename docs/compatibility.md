@@ -30,7 +30,7 @@ AI connections, installed packages, and data-location configuration are device-l
 
 A format gets its own version when its meaning must be preserved and it can outlive the code that wrote it or pass between components that update independently. That version changes whenever the format's structure or meaning requires an explicit conversion. Structures that always change together can share a version, while disposable state such as window geometry can stay unversioned if falling back to defaults is an acceptable recovery.
 
-Each module validates and converts the formats it uses, and the table below links to that code. "No migrations yet" means the format is versioned but has no conversion steps. "Not versioned" means the format has no version field.
+Each module validates and converts the formats it uses, and the table below links to that code. "No migrations yet" means the format is versioned but has no conversion steps. "Not versioned" means the format has no version field. Keep retired formats in the index, marked as retired, so their file or record names are never reused for a different format.
 
 | Format or contract                                        | Current schema                                                                                                          | Migrations                                                                             |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |

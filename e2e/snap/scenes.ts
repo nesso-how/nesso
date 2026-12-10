@@ -1,4 +1,5 @@
 import { createTranslator, type Locale } from '@nesso-how/i18n'
+import { aiProviders } from '@nesso-how/ai/providers'
 import reviewPackage from '../../plugins/review/package.json' with { type: 'json' }
 import { messages as reviewMessages } from '../../plugins/review/src/i18n.ts'
 import { createSeedDocument } from '../../src/data/seed.ts'
@@ -7,6 +8,7 @@ import it from '../../src/i18n/it.json' with { type: 'json' }
 import zhCN from '../../src/i18n/zh-CN.json' with { type: 'json' }
 import type { HostOperation, HostState } from '../../src/store/types.ts'
 import type { PersistenceSection } from '../../shared/persistence.ts'
+import type { FixtureSettings } from '../helpers.ts'
 import type { Platform } from '../shell.ts'
 import type { Step } from './steps.ts'
 
@@ -16,11 +18,14 @@ export type Scene = {
   readonly fixture?: (state: HostState) => readonly HostOperation[]
   readonly records?: Partial<Record<PersistenceSection, unknown>>
   readonly examplePlugin?: true
+  readonly settings?: FixtureSettings
+  readonly updater?: 'ready' | 'checking' | 'error'
   readonly steps?: (labels: Labels, compact: boolean) => readonly Step[]
   readonly compact?: false
 }
 
 const translate = createTranslator(en, { it, 'zh-CN': zhCN })
+const exampleConnection = 'Example connection'
 
 export function labels(lang: Locale) {
   const t = translate(lang)
@@ -42,10 +47,17 @@ export function labels(lang: Locale) {
     shortcuts: t('shortcuts'),
     about: t('about'),
     ai: t('ai'),
+    aiConnection: t('aiActiveConnection', { name: exampleConnection }),
+    mcpStart: t('mcpStart'),
+    updateAction: t('updateActionLabel'),
+    updateCheck: t('updateCheck'),
+    updateChecking: t('updateChecking'),
+    updateRetry: t('updateRetry'),
   }
 }
 
 const click = (role: string, name: string): Step => ({ kind: 'click', role, name })
+const wait = (role: string, name: string): Step => ({ kind: 'wait', role, name })
 const openCoffee = (labels: Labels, compact: boolean) =>
   compact ? [click('button', labels.coffeeMap)] : []
 const openMenuItem = (labels: Labels, name: string) => [
@@ -56,6 +68,11 @@ const openMenuItem = (labels: Labels, name: string) => [
 const openPanel = (panel: 'quiz') => (labels: Labels, compact: boolean) =>
   compact ? openMenuItem(labels, labels[panel]) : [click('tab', labels[panel])]
 const seen: HostOperation = { kind: 'preferences.intro-seen' }
+const openAbout = (labels: Labels) => [
+  click('button', labels.settings),
+  click('button', labels.about),
+]
+const desktopSettings = { platforms: ['desktop'], compact: false, fixture: () => [seen] } as const
 const notes = `# Why coffee keeps me awake
 
 Caffeine blocks **adenosine**, the signal that builds *sleep pressure* during the day.
@@ -83,7 +100,7 @@ export const scenes: Record<string, Scene> = {
     fixture: () => [seen],
     steps: (labels) => [
       { kind: 'click', role: 'tab', name: labels.reviewTab, button: 'right' },
-      { kind: 'wait', role: 'menuitem', name: labels.details },
+      wait('menuitem', labels.details),
     ],
   },
   graph: {
@@ -140,16 +157,63 @@ export const scenes: Record<string, Scene> = {
     compact: false,
   },
   mcp: {
-    platforms: ['desktop'],
-    fixture: () => [seen],
-    steps: (labels) => [click('button', labels.settings), click('button', labels.ai)],
-    compact: false,
+    ...desktopSettings,
+    settings: {
+      ai: {
+        accounts: [],
+        activeId: 'example',
+        connections: [
+          {
+            id: 'example',
+            name: exampleConnection,
+            endpoint: aiProviders.openai.endpoint,
+            provider: 'openai',
+            model: 'gpt-5.4-mini',
+            hasKey: true,
+          },
+        ],
+      },
+      mcp: {
+        url: 'http://127.0.0.1:3210/mcp',
+        token: 'example-token',
+        running: false,
+        changing: false,
+        configFiles: { codex: '~/.codex/config.toml' },
+      },
+    },
+    steps: (labels) => [
+      click('button', labels.settings),
+      click('button', labels.ai),
+      wait('radio', labels.aiConnection),
+      wait('button', labels.mcpStart),
+    ],
   },
   about: {
-    platforms: ['desktop'],
-    fixture: () => [seen],
-    steps: (labels) => [click('button', labels.settings), click('button', labels.about)],
-    compact: false,
+    ...desktopSettings,
+    steps: openAbout,
+  },
+  'update-ready': {
+    ...desktopSettings,
+    updater: 'ready',
+    steps: (labels) => [wait('button', labels.updateAction)],
+  },
+  'update-checking': {
+    ...desktopSettings,
+    updater: 'checking',
+    steps: (labels) => [
+      ...openAbout(labels),
+      click('button', labels.updateCheck),
+      wait('button', labels.updateChecking),
+    ],
+  },
+  'update-error': {
+    ...desktopSettings,
+    updater: 'error',
+    steps: (labels) => [
+      ...openAbout(labels),
+      click('button', labels.updateCheck),
+      wait('button', labels.updateRetry),
+    ],
   },
   'storage-error': { fixture: () => [seen], records: { 'plugin-storage': 'unreadable' } },
 }

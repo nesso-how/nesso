@@ -25,6 +25,8 @@ Process, per session and as window medians: typed prompts after the first,
 quoted replies, diff comments, agent questions, compactions, tool errors,
 failed shell commands, model switches, files edited three or more times,
 tokens, and PRs created.
+Standout: up to 5 current sessions to investigate, ordered by tokens with
+sessions linked to counted fix PRs first if fix-after-feature rose.
 
 --sessions N  Sessions per window.
 --help, -h    Show this help without measuring.`
@@ -191,21 +193,23 @@ function outcomeMetrics(base: string, head: string) {
     /^feat(\([^)]*\))?!?:/.test(commit.subject),
   )
   const prs = window.filter((commit) => /\(#\d+\)$/.test(commit.subject))
+  const fixes = window.filter(
+    (fix) =>
+      /^fix(\([^)]*\))?!?:/.test(fix.subject) &&
+      feats.some(
+        (feat) =>
+          feat.time < fix.time &&
+          fix.time - feat.time <= 14 * day &&
+          [...fix.files.keys()].some((file) => feat.files.has(file)),
+      ),
+  )
   return {
     mergedPRs: prs.length,
     medianPRSize: median(
       prs.map((commit) => [...commit.files.values()].reduce((total, lines) => total + lines, 0)),
     ),
-    fixAfterFeat: window.filter(
-      (fix) =>
-        /^fix(\([^)]*\))?!?:/.test(fix.subject) &&
-        feats.some(
-          (feat) =>
-            feat.time < fix.time &&
-            fix.time - feat.time <= 14 * day &&
-            [...fix.files.keys()].some((file) => feat.files.has(file)),
-        ),
-    ).length,
+    fixAfterFeat: fixes.length,
+    fixPRs: fixes.flatMap((fix) => /\(#(\d+)\)$/.exec(fix.subject)?.slice(1).map(Number) ?? []),
     reverts: window.filter((commit) => /^revert/i.test(commit.subject)).length,
   }
 }
@@ -258,23 +262,38 @@ function codeMetrics(base: string, head: string) {
   }
 }
 
+export function standout(
+  sessions: Pick<Session, 'id' | 'tokens' | 'prs'>[],
+  fixPRs: number[],
+): string[] {
+  const byTokens = sessions
+    .filter((session) => session.tokens > 0)
+    .sort((a, b) => b.tokens - a.tokens)
+  const fixing = byTokens.filter((session) => session.prs.some((pr) => fixPRs.includes(pr)))
+  return [...new Set([...fixing, ...byTokens])].slice(0, 5).map((session) => session.id)
+}
+
 function measure(sessions: Session[], head: string) {
   const from = new Date(Math.min(...sessions.map((session) => session.created))).toISOString()
   const base = run('git', ['rev-list', '-1', '--first-parent', `--before=${from}`, head]).trim()
   if (!base) fail('git', `no ${head} commit before ${from}`)
+  const { fixPRs, ...outcome } = outcomeMetrics(base, head)
   return {
-    from,
-    base,
-    head,
-    code: codeMetrics(base, head),
-    outcome: outcomeMetrics(base, head),
-    process: {
-      ...Object.fromEntries(
-        counts.map((key) => [key, median(sessions.map((session) => session[key]))]),
-      ),
-      withoutPR: sessions.filter((session) => session.prs.length === 0).length,
+    fixPRs,
+    metrics: {
+      from,
+      base,
+      head,
+      code: codeMetrics(base, head),
+      outcome,
+      process: {
+        ...Object.fromEntries(
+          counts.map((key) => [key, median(sessions.map((session) => session[key]))]),
+        ),
+        withoutPR: sessions.filter((session) => session.prs.length === 0).length,
+      },
+      sessions,
     },
-    sessions,
   }
 }
 
@@ -301,10 +320,17 @@ function main(): void {
     .sort((a, b) => b.created - a.created)
   if (sessions.length === 0) fail('opencode session list', 'no sessions in this project')
   const head = run('git', ['rev-parse', 'origin/main']).trim()
-  const current = measure(sessions.slice(0, count), head)
+  const { metrics: current, fixPRs } = measure(sessions.slice(0, count), head)
   const previous =
-    sessions.length > count ? measure(sessions.slice(count), current.base) : undefined
-  console.log(JSON.stringify({ current, previous }, null, 2))
+    sessions.length > count ? measure(sessions.slice(count), current.base).metrics : undefined
+  const moreFixes = previous && current.outcome.fixAfterFeat > previous.outcome.fixAfterFeat
+  console.log(
+    JSON.stringify(
+      { standout: standout(current.sessions, moreFixes ? fixPRs : []), current, previous },
+      null,
+      2,
+    ),
+  )
 }
 
 if (import.meta.main) {

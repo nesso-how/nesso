@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { sessionMetrics } from './entropy.ts'
+import { sessionMetrics, standout } from './entropy.ts'
 
 const tool = (name: string, input: object, extra: object = {}) => ({
   type: 'tool',
@@ -74,4 +74,18 @@ test('sessionMetrics counts interventions, failures, edits, and created PRs', ()
     prs: [12],
   })
   assert.throws(() => sessionMetrics({ info: {}, messages: [] }), /unexpected export format/)
+})
+
+test('standout prioritizes linked fixes and fills up to five places by tokens', () => {
+  const sessions = [
+    { id: 'a', tokens: 1, prs: [1] },
+    { id: 'b', tokens: 2, prs: [2] },
+    { id: 'c', tokens: 3, prs: [3] },
+    { id: 'd', tokens: 9, prs: [] },
+    { id: 'e', tokens: 8, prs: [] },
+    { id: 'f', tokens: 7, prs: [] },
+    { id: 'g', tokens: 0, prs: [] },
+  ]
+  assert.deepEqual(standout(sessions, [1, 2, 3]), ['c', 'b', 'a', 'd', 'e'])
+  assert.deepEqual(standout(sessions.slice(3), []), ['d', 'e', 'f'])
 })

@@ -4,6 +4,8 @@ import { preparePluginPackage } from '@nesso-how/plugin/package'
 import example from '../packages/plugin/example/package.json' with { type: 'json' }
 import type { Platform } from './shell.ts'
 import { themeTokens, type ActionState } from '@nesso-how/plugin/runtime'
+import type { AiConnections } from '@nesso-how/ai'
+import type { McpState } from '../electron/mcp/bridge.ts'
 import { createBackup } from '../src/store/backup.ts'
 
 export type CheckContext = {
@@ -13,7 +15,9 @@ export type CheckContext = {
   attempted: readonly string[]
 }
 
-export function connectFixtureStorage() {
+export type FixtureSettings = { readonly ai?: AiConnections; readonly mcp?: McpState }
+
+export function connectFixtureStorage(settings: FixtureSettings = {}) {
   const saved = new Map<string, unknown>()
   ipcMain.handle('storage:session', () => 0)
   ipcMain.handle('storage:read', (_event, section: string) => ({ value: saved.get(section) }))
@@ -42,16 +46,22 @@ export function connectFixtureStorage() {
       configurationFailed: false,
     },
   }))
-  ipcMain.handle('ai:list', () => ({ value: { connections: [], activeId: null, accounts: [] } }))
-  ipcMain.handle('mcp:state', () => ({
-    value: {
-      url: 'http://127.0.0.1/mcp',
-      token: '',
-      running: false,
-      changing: false,
-      configFiles: { codex: '~/.codex/config.toml' },
-    },
+  ipcMain.handle('ai:list', () => ({
+    value: settings.ai ?? { connections: [], activeId: null, accounts: [] },
   }))
+  let mcp = settings.mcp ?? {
+    url: 'http://127.0.0.1/mcp',
+    token: '',
+    running: false,
+    changing: false,
+    configFiles: { codex: '~/.codex/config.toml' },
+  }
+  ipcMain.handle('mcp:state', () => ({ value: mcp }))
+  if (settings.mcp)
+    ipcMain.handle('mcp:enabled', (_event, running: boolean) => {
+      mcp = { ...mcp, running }
+      return { value: mcp }
+    })
   return saved
 }
 
