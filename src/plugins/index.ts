@@ -382,7 +382,7 @@ export async function initializeExternalPlugins(signal: AbortSignal) {
     if (failed.length || stored.issues.length)
       notifications.api.notify({
         tone: 'warning',
-        title: t('pluginExternalFailed'),
+        title: t('pluginLoadFailed'),
         description: [
           t('pluginExternalFailedDescription'),
           failed.map((name) => `• ${name}`).join('\n'),
@@ -396,7 +396,7 @@ export async function initializeExternalPlugins(signal: AbortSignal) {
   } catch {
     notifications.api.notify({
       tone: 'warning',
-      title: t('pluginExternalFailed'),
+      title: t('pluginLoadFailed'),
       description: t('pluginExternalFailedDescription'),
     })
   }
@@ -502,7 +502,7 @@ export async function setPluginEnabled(target: PluginEntry, enabled: boolean) {
       const record = result(await bridge.setEnabled(entry.contentId, enabled))
       discovered = loaded ?? { entry: externalEntry(record) }
     } else {
-      discovered = await discoverBundledActions(bundled!, enabled)
+      discovered = await discoverBundledActions(bundledActionPackage(bundled!), enabled)
       registry.check(
         registry
           .getSnapshot()
@@ -619,16 +619,14 @@ export async function proposeLocalPlugin(
   }
 }
 
-async function discoverBundledActions(
-  { source, id }: (typeof bundledActions)[number],
-  enabled: boolean,
-): Promise<DiscoveredPlugin> {
+function bundledActionPackage({ source, id }: (typeof bundledActions)[number]) {
   const manifest = parsePluginManifest(source.nesso)
   if (manifest.kind !== 'actions')
     throw new PluginError('invalid-input', [
       { path: 'manifest.kind', message: 'Expected an action package' },
     ])
   const i18n = parsePluginI18n(source.i18n)
+  const { author, repository } = parsePackageIdentity(source)
   const packageEntry: ActionPackage = {
     name: source.name,
     local: false,
@@ -636,20 +634,25 @@ async function discoverBundledActions(
     manifest,
     i18n,
   }
+  const entry = {
+    id: source.name,
+    version: source.version,
+    author,
+    repository,
+    kind: 'actions' as const,
+    i18n,
+    access: { writes: manifest.writes, capabilities: manifest.capabilities },
+  }
+  return { packageEntry, entry }
+}
+
+async function discoverBundledActions(
+  { packageEntry, entry }: ReturnType<typeof bundledActionPackage>,
+  enabled: boolean,
+): Promise<DiscoveredPlugin> {
   const contribution = enabled ? await loadActions(nessoStore, packageEntry, notifications.api) : []
-  const { author, repository } = parsePackageIdentity(source)
   return {
-    entry: {
-      id: source.name,
-      version: source.version,
-      author,
-      repository,
-      kind: 'actions',
-      i18n,
-      access: { writes: manifest.writes, capabilities: manifest.capabilities },
-      disabled: !enabled,
-      contribution,
-    },
+    entry: { ...entry, disabled: !enabled, contribution },
     source: enabled ? packageEntry : undefined,
   }
 }
@@ -698,14 +701,46 @@ export async function initializeBundledPlugins() {
     if (entry.kind === 'theme' && entry.contribution) registerTheme(entry.contribution)
     if (entry.kind === 'vocab' && entry.contribution) registerVocab(entry.contribution)
   }
-  const disabled = nessoStore.getState().preferences.disabledBundledActionPlugins ?? []
-  const commands = await Promise.all(
-    bundledActions.map((bundled) =>
-      discoverBundledActions(bundled, !disabled.includes(bundled.source.name)),
-    ),
-  )
+  const commands = await initializeBundledActions()
   for (const { entry, source } of commands) if (source) actions.set(entry.id, source)
   registry.replace([...entries, ...commands.map(({ entry }) => entry)])
+}
+
+async function initializeBundledActions() {
+  const { disabledBundledActionPlugins = [], locale = defaultLocale } =
+    nessoStore.getState().preferences
+  const t = getTranslation()
+  const commands = await Promise.all(
+    bundledActions.map(async (bundled): Promise<DiscoveredPlugin> => {
+      const prepared = bundledActionPackage(bundled)
+      const { entry } = prepared
+      try {
+        return await discoverBundledActions(
+          prepared,
+          !disabledBundledActionPlugins.includes(entry.id),
+        )
+      } catch (error) {
+        reportPluginFailure(
+          entry.id,
+          error,
+          error instanceof ActionFailure ? error.stage : undefined,
+        )
+        return { entry: { ...entry, contribution: [], error: t('pluginUnavailable') } }
+      }
+    }),
+  )
+  const failed = commands.filter(({ entry }) => entry.error)
+  if (failed.length) {
+    notifications.api.notify({
+      tone: 'warning',
+      title: t('pluginLoadFailed'),
+      description: [
+        t('pluginBundledFailedDescription'),
+        failed.map(({ entry }) => `• ${pluginMetadata(entry, locale).name}`).join('\n'),
+      ].join('\n\n'),
+    })
+  }
+  return commands
 }
 
 export const preloadPluginPanels = () => pluginPanel.preload([...actions.values()])

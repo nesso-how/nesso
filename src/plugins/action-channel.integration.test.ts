@@ -691,6 +691,16 @@ test('pending file work survives navigation but target deletion revokes it and p
   assert.equal(instance.host.store.getState().graph.concepts[0].label, 'A')
 })
 
+test('initialization timeout identifies the plugin and closes its action channel', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const instance = fixture(true)
+  t.after(instance.close)
+  t.mock.timers.tick(runtimeLimits.initialization)
+  assert.equal(instance.runtime.signal.aborted, true)
+  assert.equal(instance.failures[0].code, 'timeout')
+  assert.match(instance.failures[0].message, /nesso-plugin-example/)
+})
+
 test('host deadlines revoke running actions and pause only within the bounded file interaction budget', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const running = fixture()

@@ -27,9 +27,11 @@ export type ActionPackage = {
 
 export class ActionFailure extends PluginError {
   readonly phase: 'load' | 'mount' | 'runtime'
-  constructor(error: PluginError, phase: ActionFailure['phase']) {
+  readonly stage: 'frame' | 'action-channel'
+  constructor(error: PluginError, phase: ActionFailure['phase'], stage: ActionFailure['stage']) {
     super(error.code, error.issues, error.displayMessage)
     this.phase = phase
+    this.stage = stage
   }
 }
 
@@ -156,7 +158,13 @@ export function loadActions(
       },
       (error) => {
         cleanup()
-        reject(new ActionFailure(error, channel?.phase() ?? 'load'))
+        reject(
+          new ActionFailure(
+            error,
+            channel?.phase() ?? 'load',
+            channel ? 'action-channel' : 'frame',
+          ),
+        )
       },
     )
     signal?.addEventListener('abort', cancel, { once: true })
