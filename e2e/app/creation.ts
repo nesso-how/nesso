@@ -220,7 +220,7 @@ export async function verifyCreation(context: CheckContext) {
     key('Enter')
   }
   await ready(
-    `[...document.querySelectorAll('#canvas .react-flow__edge[aria-label]')].some(edge=>edge.getAttribute('aria-label').includes('Relation from Energy to'))`,
+    `(labels => ${JSON.stringify(linked)}.every(text => labels.includes(text)))([...document.querySelectorAll('#canvas .react-flow__edge[aria-label]')].flatMap(edge=>edge.getAttribute('aria-label').split('; ')))`,
   )
   assert.deepEqual(
     (await relations()).filter((text) => !grouped.includes(text)),
