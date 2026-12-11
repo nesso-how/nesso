@@ -1,0 +1,17 @@
+{
+  "en": [
+    "Connect a concept to a whole **group of connections** in one gesture: drag from its circle at the top right to the group’s outline. To connect the other way, select the group and drag from the circle at its top-right corner.",
+    "The built-in AI chat has been removed. Connect the assistant you already use, such as Claude or ChatGPT, in **Settings → AI**. If you signed in with ChatGPT, disconnect Nesso in your ChatGPT settings.",
+    "Edits from your AI assistant that you can see on the map now apply right away, with an **Undo** notification. Assistants can also curve connections to untangle crossings."
+  ],
+  "it": [
+    "Collega un concetto a un intero **gruppo di collegamenti** con un solo gesto: trascina dal suo cerchio in alto a destra fino al contorno del gruppo. Per collegare nell’altra direzione, seleziona il gruppo e trascina dal cerchio nel suo angolo in alto a destra.",
+    "La chat con l’IA integrata è stata rimossa. Collega l’assistente che usi già, come Claude o ChatGPT, da **Impostazioni → AI**. Se avevi effettuato l’accesso con ChatGPT, scollega Nesso dalle impostazioni di ChatGPT.",
+    "Le modifiche del tuo assistente IA che vedi sulla mappa ora si applicano subito, con una notifica per **annullarle**. Gli assistenti possono anche curvare i collegamenti per sciogliere gli incroci."
+  ],
+  "zh-CN": [
+    "现在只需一步即可将概念连接到整个**连线组**：从概念右上角的圆点拖到组的轮廓上。要反向连接，请选中该组，然后从其右上角的圆点拖出。",
+    "内置 AI 聊天已移除。请在**设置 → AI** 中连接你已在使用的助手，例如 Claude 或 ChatGPT。如果你曾用 ChatGPT 登录，请在 ChatGPT 设置中断开 Nesso。",
+    "你在导图上能看到的 AI 助手修改现在会立即生效，并通过通知提供**撤销**选项。助手还可以弯曲连线，理清交叉。"
+  ]
+}

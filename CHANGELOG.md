@@ -1,5 +1,62 @@
 # Changelog
 
+## 1.0.0-beta.41 — 2026-12-11
+
+### Breaking Changes
+
+- **plugin:** Ship plugin API 9.0 (#495)
+  plugins must declare `nesso.apiVersion` as `"9.0"`,
+  `nesso.kind` as `"extension"` and the `panels` capability instead of
+  `ui`. `create()` returns `{ commands, panels }` instead of an array of
+  actions. `ActionContext`, `ActionState`, `ActionContribution` and
+  `ActionIconName` become `ExtensionContext`, `ExtensionState`,
+  `Command`/`Panel`/`ExtensionContributions` and `IconName`.
+  `NessoOperation` becomes `PluginOperation`. `GraphSnapshot` and
+  `WorkspaceMap` are replaced by `MapGraphSnapshot`, `MapSnapshot`,
+  `ConceptSnapshot`, `RelationSnapshot` and `RelationTypeSnapshot`.
+  Badges, `state.contextId`, `state.revision`,
+  `state.conceptPlacementOffset`, `state.history` and `context.mapId` are
+  removed, and `notifications.notify` resolves to undefined. The MCP
+  plugins result reports `lastError.contributionId` instead of `actionId`.
+  `removeConcept` and the `concept.remove` write are removed in favor of
+  `deleteConcept` and `concept.delete`, which follow the Delete key on the
+  invoked map. New concepts from plugins no longer link to the selected
+  concept, and without a position they go below and to the right of the
+  lowest concept on the map instead of next to the selected one, and
+  `setSelection` takes a `SelectionUpdate` limited to concepts and
+  relations.
+- **ai:** Remove built-in AI chat (#501)
+  the Inspector chat and its provider connections (API
+  keys, local models and ChatGPT sign-in) are removed. At startup Nesso
+  deletes the saved connections and the conversation, but it doesn't
+  revoke access remotely: if you signed in with ChatGPT, disconnect Nesso
+  in your ChatGPT settings. Connect an assistant through Settings → AI
+  instead. Backups, restore journals and the data-location configuration
+  move to version 2 and preferences to version 8, which earlier app
+  versions can't read.
+
+### Documentation
+
+- Clarify how to split implementation commits (#492)
+- **agents:** Update auto-merge PRs that fall behind main (#500)
+- **agents:** Drop trim step from pr command (#502)
+- Refresh the site and guides for current features (#514)
+
+### Features
+
+- **ai:** Let MCP read and set relation bends (#506)
+- **ai:** Apply visible MCP edits behind an undo toast (#508)
+- **concept-map:** Connect concepts to and from relation groups (#511)
+
+### Fixes
+
+- **e2e:** Stabilize notes selection and map actions focus (#489)
+- **settings:** Align app and plugin update buttons (#491)
+- **plugins:** Keep startup usable when bundled actions fail (#493)
+- **store:** Reject duplicate map ids in edit batches (#499)
+- **snap:** Avoid waiting on hidden frame paints (#507)
+- **e2e:** Wait for all keyboard group relations (#513)
+
 ## 1.0.0-beta.40 — 2026-12-10
 
 ### Features
