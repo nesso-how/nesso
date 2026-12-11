@@ -4,9 +4,11 @@ import { z } from 'zod'
 import { persistenceSections, type PersistenceSection } from '../../shared/persistence.ts'
 import { ElectronError } from '../errors.ts'
 import { syncDirectory, writeFileData } from '../file-system.ts'
+import { migrateRestoreJournal } from './migrations.ts'
 
+const journalVersion = 2
 const journalSchema = z.strictObject({
-  version: z.literal(1),
+  version: z.literal(journalVersion),
   records: z.record(z.enum(persistenceSections), z.string().nullable()),
 })
 
@@ -47,7 +49,7 @@ export function createRecordReplacement(directory: () => string) {
       await cleanup(base)
       return
     }
-    const { records } = journalSchema.parse(JSON.parse(text))
+    const { records } = journalSchema.parse(migrateRestoreJournal(JSON.parse(text)))
     for (const section of persistenceSections) {
       const file = path.join(base, `${section}.json`)
       await write(file, records[section])
@@ -83,7 +85,7 @@ export function createRecordReplacement(directory: () => string) {
       })
       let committed = false
       try {
-        await write(journal, JSON.stringify({ version: 1, records: originals }))
+        await write(journal, JSON.stringify({ version: journalVersion, records: originals }))
         await syncDirectory(base)
         for (const { section, text } of prepared)
           await write(path.join(base, `${section}.json`), text)

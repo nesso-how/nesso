@@ -16,31 +16,26 @@ import { persistenceSections, type PersistenceSection } from '../../../shared/pe
 const labels = {
   document: 'persistenceDocument',
   preferences: 'persistencePreferences',
-  conversation: 'persistenceConversation',
   'plugin-storage': 'persistencePluginStorage',
 } as const
 const failureLabels = {
   document: 'persistenceFailureDocument',
   preferences: 'persistenceFailurePreferences',
-  conversation: 'persistenceFailureConversation',
   'plugin-storage': 'persistenceFailurePluginStorage',
 } as const
 const replaceActions = {
   document: 'persistenceReplaceDocument',
   preferences: 'persistenceReplacePreferences',
-  conversation: 'persistenceReplaceConversation',
   'plugin-storage': 'persistenceReplacePluginStorage',
 } as const
 const retryActions = {
   document: 'persistenceRetryDocument',
   preferences: 'persistenceRetryPreferences',
-  conversation: 'persistenceRetryConversation',
   'plugin-storage': 'persistenceRetryPluginStorage',
 } as const
 const replaceTitles = {
   document: 'persistenceReplaceTitleDocument',
   preferences: 'persistenceReplaceTitlePreferences',
-  conversation: 'persistenceReplaceTitleConversation',
   'plugin-storage': 'persistenceReplaceTitlePluginStorage',
 } as const
 

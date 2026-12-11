@@ -112,7 +112,6 @@ const savedStorage = () => {
   const storage = memoryStorage()
   const host = registeredHost(fixture(), { workspace: workspace() })
   host.store.setLocale('it')
-  host.store.setChatMessages([{ id: 'user', role: 'user', content: 'Hello' }])
   const state = host.store.getState()
   storage.records.set('document', {
     version: 10,
@@ -120,13 +119,12 @@ const savedStorage = () => {
     graph: serializeGraph(state.graph as Graph),
     workspace: state.workspace,
   })
-  storage.records.set('preferences', { version: 7, preferences: state.preferences })
-  storage.records.set('conversation', { version: 2, messages: state.conversation.messages })
+  storage.records.set('preferences', { version: 8, preferences: state.preferences })
   return storage
 }
 
 test('startup writes only missing records', async () => {
-  for (const section of ['document', 'preferences', 'conversation'] as const) {
+  for (const section of ['document', 'preferences'] as const) {
     const storage = savedStorage()
     storage.records.delete(section)
     const loaded = await loadPersistence(storage)
@@ -153,7 +151,6 @@ test('a failed pre-migration backup protects every section and retries before sa
   }
   const persistence = connectPersistence(host, storage, loaded)
   host.store.setLocale('en')
-  host.store.setChatMessages([{ id: 'new', role: 'user', content: 'Unsaved' }])
   assert.equal(await persistence.flush(), false)
   assert.deepEqual(storage.records, originals)
   assert.deepEqual(storage.writes, [])
@@ -164,7 +161,6 @@ test('a failed pre-migration backup protects every section and retries before sa
   assert.deepEqual(storage.backups[0], originals)
   const restored = await loadPersistence(storage)
   assert.equal(restored.preferences?.locale, 'en')
-  assert.equal(restored.conversation?.messages[0].content, 'Unsaved')
   assert.deepEqual(host.store.getState().persistenceIssues, [])
   await persistence.dispose()
 })
@@ -407,7 +403,7 @@ test('each map and the graph retain their viewport across navigation and reopeni
   await persistence.dispose()
 })
 
-test('MCP intent round-trips in preferences without touching document or conversation records', async () => {
+test('MCP intent round-trips in preferences without touching the document record', async () => {
   const storage = savedStorage()
   const loaded = await loadPersistence(storage)
   const host = registeredHost(loaded.graph!, loaded)
@@ -451,7 +447,7 @@ test('earlier preferences migrate losslessly and seed the tab order after preser
     assert.deepEqual(storage.writes, ['preferences'])
     assert.equal(storage.backups.length, 1)
     assert.deepEqual(storage.backups[0].get('preferences'), original)
-    assert.deepEqual(storage.records.get('preferences'), { version: 7, preferences: expected })
+    assert.deepEqual(storage.records.get('preferences'), { version: 8, preferences: expected })
     await persistence.dispose()
   }
 })
@@ -471,7 +467,7 @@ test('version 5 preferences drop rearrange and merge canvas tab shortcuts', asyn
   const expected = { ...preferences, shortcuts: { search: 'Alt+K', canvasTabs: 'Alt+Meta+1' } }
   assert.deepEqual(loaded.blocked, [])
   assert.deepEqual(loaded.preferences, expected)
-  assert.deepEqual(loaded.upgrades?.preferences, { version: 7, preferences: expected })
+  assert.deepEqual(loaded.upgrades?.preferences, { version: 8, preferences: expected })
 })
 
 test('version 6 preferences rename disabled bundled action plugins to extensions', async () => {
@@ -485,46 +481,28 @@ test('version 6 preferences rename disabled bundled action plugins to extensions
   const expected = { ...preferences, disabledBundledExtensions: ['@nesso-how/review'] }
   assert.deepEqual(loaded.blocked, [])
   assert.deepEqual(loaded.preferences, expected)
-  assert.deepEqual(loaded.upgrades?.preferences, { version: 7, preferences: expected })
+  assert.deepEqual(loaded.upgrades?.preferences, { version: 8, preferences: expected })
 })
 
-test('earlier conversations migrate losslessly before saving message statistics', async () => {
-  const original = {
-    version: 1,
-    messages: [
-      { id: 'user', role: 'user', content: 'Hello' },
-      {
-        id: 'assistant',
-        role: 'assistant',
-        content: 'Applied.',
-        outcome: 'applied',
-        summary: { added: 1, updated: 0, removed: 0, memberships: 0 },
-      },
-    ],
-  }
+test('version 7 preferences drop the retired inspector tab', async () => {
   const storage = savedStorage()
-  storage.records.set('conversation', original)
-  const loaded = await loadPersistence(storage)
-  assert.deepEqual(loaded.conversation?.messages, original.messages)
-  assert.deepEqual(loaded.upgrades?.conversation, { version: 2, messages: original.messages })
-  const host = registeredHost(loaded.graph!, loaded)
-  const persistence = connectPersistence(host, storage, loaded)
-  assert.equal(await persistence.flush(), true)
-  assert.deepEqual(storage.writes, ['conversation'])
-  assert.equal(storage.backups.length, 1)
-  assert.deepEqual(storage.backups[0].get('conversation'), original)
-  assert.deepEqual(storage.records.get('conversation'), {
-    version: 2,
-    messages: original.messages,
-  })
-  await persistence.dispose()
+  const { preferences } = storage.records.get('preferences') as { preferences: Preferences }
+  for (const inspectorTab of ['details', 'chat']) {
+    storage.records.set('preferences', {
+      version: 7,
+      preferences: { ...preferences, inspectorTab },
+    })
+    const loaded = await loadPersistence(storage)
+    assert.deepEqual(loaded.blocked, [])
+    assert.deepEqual(loaded.upgrades?.preferences, { version: 8, preferences })
+  }
 })
 
 test('plugin resolution saves corrected preferences without rewriting other records', async () => {
   const storage = savedStorage()
   const original = await loadPersistence(storage)
   storage.records.set('preferences', {
-    version: 7,
+    version: 8,
     preferences: {
       ...original.preferences,
       activeVocabId: 'unavailable-vocab',
@@ -565,15 +543,9 @@ test('startup saves durable changes made before autosave connects', async () => 
       },
     },
     {
-      section: 'conversation',
-      apply: (host) => {
-        host.store.clearChat()
-      },
-    },
-    {
       section: 'preferences',
       apply: (host) => {
-        host.store.applyOperations([{ kind: 'preferences.inspectorTab', value: 'chat' }])
+        host.store.applyOperations([{ kind: 'preferences.relationGroups', value: false }])
       },
     },
   ]
@@ -586,7 +558,7 @@ test('startup saves durable changes made before autosave connects', async () => 
     await persistence.flush()
     assert.deepEqual(storage.writes, [section])
     const restored = await loadPersistence(storage)
-    for (const key of ['graph', 'workspace', 'preferences', 'conversation'] as const) {
+    for (const key of ['graph', 'workspace', 'preferences'] as const) {
       assert.deepEqual(restored[key], host.store.getState()[key])
     }
     await persistence.dispose()
@@ -607,25 +579,24 @@ test('record reads start in parallel and isolate failures in section order', asy
         completions.set(section, { resolve, reject })
       }),
   })
-  assert.deepEqual(started, ['document', 'preferences', 'conversation', 'plugin-storage'])
-  completions.get('plugin-storage')!.resolve(undefined)
-  completions.get('conversation')!.resolve({ version: 3, messages: [] })
+  assert.deepEqual(started, ['document', 'preferences', 'plugin-storage'])
+  completions.get('plugin-storage')!.resolve({ version: 99 })
   completions.get('preferences')!.reject(new Error('Access denied'))
   completions.get('document')!.resolve(storage.records.get('document'))
   const loaded = await loading
   assert.deepEqual(loaded.graph, fixture())
-  assert.deepEqual(loaded.blocked, ['preferences', 'conversation'])
+  assert.deepEqual(loaded.blocked, ['preferences', 'plugin-storage'])
   assert.equal(loaded.issues.length, 2)
   assert.equal(loaded.issues[0].path, 'preferences')
   assert.match(loaded.issues[0].message, /Access denied/)
-  assert.equal(loaded.issues[1].path, 'conversation.version')
+  assert.equal(loaded.issues[1].path, 'plugin-storage.version')
   assert.equal(loaded.preferences, undefined)
-  assert.equal(loaded.conversation, undefined)
+  assert.equal(loaded.pluginStorage, undefined)
   assert.deepEqual(
     loaded.issues.map(({ section, operation }) => ({ section, operation })),
     [
       { section: 'preferences', operation: 'read' },
-      { section: 'conversation', operation: 'read' },
+      { section: 'plugin-storage', operation: 'read' },
     ],
   )
 })
@@ -646,21 +617,11 @@ test('durable state round-trips without rewriting restored records or persisting
   host.store.applyOperations([{ kind: 'preferences.shortcut', action: 'search', value: 'Alt+K' }])
   host.store.applyOperations([{ kind: 'preferences.intro-seen' }])
   for (const id of sectionIds) host.store.setSectionOpen(id, false)
-  host.store.applyOperations([{ kind: 'preferences.inspectorTab', value: 'chat' }])
   host.store.applyOperations([
     { kind: 'preferences.disabledBundledExtensions', value: ['@nesso-how/notes'] },
   ])
   host.store.setViewport('graph', { x: 100, y: 200, zoom: 0.75 })
   host.store.setConceptLabel('urn:one', 'Renamed')
-  host.store.setChatMessages([
-    {
-      id: 'assistant',
-      role: 'assistant',
-      content: 'Proposed rename.',
-      outcome: 'applied',
-      stats: { durationMs: 1234, totalTokens: 56 },
-    },
-  ])
   host.store.setSelection([{ kind: 'concept', id: 'urn:one' }])
   const persistence = connectPersistence(host, storage, await loadPersistence(storage))
   host.store.renameMap(mapId, 'Renamed pair')
@@ -671,11 +632,10 @@ test('durable state round-trips without rewriting restored records or persisting
   const restored = await loadPersistence(storage)
   const reopenedHost = registeredHost(restored.graph!, restored)
   const reopened = reopenedHost.store.getState()
-  for (const key of ['graph', 'workspace', 'preferences', 'conversation'] as const) {
+  for (const key of ['graph', 'workspace', 'preferences'] as const) {
     assert.deepEqual(reopened[key], host.store.getState()[key])
   }
   assert.deepEqual(reopened.selected, [])
-  assert.equal(reopened.preferences.inspectorTab, 'chat')
   assert.equal(reopened.preferences.relationGroups, false)
   assert.deepEqual(reopened.preferences.shortcuts, { search: 'Alt+K' })
   assert.deepEqual(reopened.history, { canUndo: false, canRedo: false })
@@ -684,10 +644,6 @@ test('durable state round-trips without rewriting restored records or persisting
     reopened.mapGraph.concepts.map(({ id }) => id),
     ['urn:one', 'urn:two'],
   )
-  assert.deepEqual(Object.keys(storage.records.get('conversation') as object), [
-    'version',
-    'messages',
-  ])
   assert.equal('themes' in (storage.records.get('preferences') as object), false)
   storage.writes.length = 0
   const reopenedPersistence = connectPersistence(reopenedHost, storage, restored)
@@ -713,7 +669,6 @@ test('durable state round-trips without rewriting restored records or persisting
     viewports: {},
   })
   assert.deepEqual(reset.preferences, preferences)
-  assert.deepEqual(reset.conversation?.messages, [])
   storage.records.set('document', {
     version: 2,
     documentId: 'urn:deleted',
@@ -791,17 +746,6 @@ test('autosave debounces durable sections and drains edits on shutdown', async (
   await persistence.flush()
   assert.deepEqual(storage.writes, ['preferences'])
   assert.equal((await loadPersistence(storage)).preferences?.introSeen, true)
-  storage.writes.length = 0
-  host.store.applyOperations([{ kind: 'preferences.inspectorTab', value: 'chat' }])
-  await persistence.flush()
-  assert.deepEqual(storage.writes, ['preferences'])
-  assert.equal((await loadPersistence(storage)).preferences?.inspectorTab, 'chat')
-  storage.writes.length = 0
-  host.store.setChatMessages([
-    { id: 'assistant', role: 'assistant', content: 'Complete', outcome: 'complete' },
-  ])
-  await persistence.flush()
-  assert.deepEqual(storage.writes, ['conversation'])
   host.store.setConceptLabel('urn:one', 'Before closing')
   await persistence.dispose()
   assert.equal((await loadPersistence(storage)).graph?.concepts[0].label, 'Before closing')
@@ -821,12 +765,6 @@ test('malformed records stay protected while the other sections save', async () 
   const invalid: [PersistenceSection, unknown, string?][] = [
     ['document', null],
     ['preferences', null],
-    ['conversation', null],
-    ['conversation', { version: 3, messages: [] }],
-    [
-      'conversation',
-      { version: 1, messages: [{ id: 'invalid', role: 'system', content: 'Invalid' }] },
-    ],
     ['document', { version: 2 }],
     [
       'document',
@@ -945,7 +883,7 @@ test('malformed records stay protected while the other sections save', async () 
         workspace: state.workspace,
       },
     ],
-    ['preferences', { version: 7, preferences: { ...state.preferences, activeThemeId: null } }],
+    ['preferences', { version: 8, preferences: { ...state.preferences, activeThemeId: null } }],
     ...[null, 'invalid', 1].map((inspectorTab): [PersistenceSection, unknown] => [
       'preferences',
       { version: 7, preferences: { ...state.preferences, inspectorTab } },
@@ -953,18 +891,19 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'preferences',
       {
-        version: 7,
+        version: 8,
         preferences: { ...state.preferences, panels: { explorerWidth: 0, inspectorWidth: 280 } },
       },
     ],
     ...[null, ['missing'], ['sidebar', 'sidebar']].map(
       (collapsedSections): [PersistenceSection, unknown] => [
         'preferences',
-        { version: 7, preferences: { ...state.preferences, collapsedSections } },
+        { version: 8, preferences: { ...state.preferences, collapsedSections } },
       ],
     ),
-    ['preferences', { version: 7, preferences: { ...state.preferences, locale: 'fr' } }],
-    ['preferences', { version: 7, preferences: { ...state.preferences, introSeen: 'true' } }],
+    ['preferences', { version: 8, preferences: { ...state.preferences, locale: 'fr' } }],
+    ['preferences', { version: 8, preferences: { ...state.preferences, introSeen: 'true' } }],
+    ['preferences', { version: 8, preferences: { ...state.preferences, inspectorTab: 'details' } }],
     [
       'preferences',
       { version: 7, preferences: { ...state.preferences, inspectorTab: 'content' } },
@@ -988,7 +927,7 @@ test('malformed records stay protected while the other sections save', async () 
     assert.equal(await persistence.flush(), true)
     host.store.setConceptLabel('urn:one', 'Memory only')
     host.store.setPanelSizes({ explorerWidth: 300, inspectorWidth: 350 })
-    assert.equal(await persistence.flush(), section === 'conversation')
+    assert.equal(await persistence.flush(), false)
     assert.deepEqual(storage.records.get(section), value)
     assert.equal(storage.writes.includes(section), false)
     assert.deepEqual(host.store.getState().persistenceIssues, loaded.issues)
@@ -999,34 +938,13 @@ test('malformed records stay protected while the other sections save', async () 
   }
 })
 
-test('an unreadable conversation is overwritten only after explicit clear', async () => {
-  const storage = memoryStorage()
-  storage.records.set('conversation', 'unreadable')
-  const loaded = await loadPersistence(storage)
-  const host = registeredHost(fixture(), loaded)
-  const persistence = connectPersistence(host, storage, loaded)
-  host.store.setChatMessages([{ id: 'user', role: 'user', content: 'Hello' }])
-  assert.equal(await persistence.flush(), false)
-  assert.equal(storage.records.get('conversation'), 'unreadable')
-  host.store.resetGraph()
-  assert.deepEqual(host.store.getState().conversation.messages, [])
-  assert.equal(await persistence.flush(), true)
-  assert.equal(storage.records.get('conversation'), 'unreadable')
-  assert.ok(host.store.getState().persistenceIssues.some(({ path }) => path === 'conversation'))
-  host.store.clearChat()
-  assert.equal(await persistence.flush(), true)
-  assert.deepEqual(storage.records.get('conversation'), { version: 2, messages: [] })
-  assert.deepEqual(host.store.getState().persistenceIssues, [])
-  await persistence.dispose()
-})
-
 test('storage failures preserve records and allow retrying the latest edits', async () => {
   const denied = await loadPersistence(
     createIndexedDbStorage(() => {
       throw new Error('Access denied')
     }),
   )
-  assert.deepEqual(denied.blocked, ['document', 'preferences', 'conversation', 'plugin-storage'])
+  assert.deepEqual(denied.blocked, ['document', 'preferences', 'plugin-storage'])
   assert.match(denied.issues[0].message, /Access denied/)
   const storage = memoryStorage()
   let deniedWrite = false
@@ -1086,14 +1004,12 @@ test('flush serializes overlapping writes and drains changes made during a save'
   host.store.setConceptLabel('urn:one', 'Latest')
   setPluginData(host, 'Latest', 1)
   host.store.setLocale('it')
-  host.store.setChatMessages([{ id: 'user', role: 'user', content: 'Latest' }])
   const overlapping = persistence.flush()
   release()
   await Promise.all([saving, overlapping])
   const restored = await loadPersistence(storage)
   assert.equal(restored.graph?.concepts[0].label, 'Latest')
   assert.equal(restored.preferences?.locale, 'it')
-  assert.equal(restored.conversation?.messages[0].content, 'Latest')
   assert.deepEqual(restored.pluginStorage, host.store.getState().pluginStorage)
   await persistence.dispose()
 })
@@ -1101,7 +1017,6 @@ test('flush serializes overlapping writes and drains changes made during a save'
 test('explicit recovery replaces only the chosen record and keeps failed replacements protected', async () => {
   const storage = savedStorage()
   storage.records.set('preferences', 'unreadable')
-  storage.records.set('conversation', 'unreadable')
   storage.records.set('plugin-storage', 'unreadable')
   const loaded = await loadPersistence(storage)
   const host = registeredHost(loaded.graph!, loaded)
@@ -1119,7 +1034,7 @@ test('explicit recovery replaces only the chosen record and keeps failed replace
   assert.deepEqual(storage.writes, [])
   assert.equal(await persistence.recover('preferences'), true)
   assert.deepEqual(storage.writes, ['preferences'])
-  assert.deepEqual((await loadPersistence(storage)).blocked, ['conversation', 'plugin-storage'])
+  assert.deepEqual((await loadPersistence(storage)).blocked, ['plugin-storage'])
   assert.equal(
     host.store.getState().persistenceIssues.some((issue) => issue.section === 'preferences'),
     false,
@@ -1132,7 +1047,7 @@ test('explicit recovery replaces only the chosen record and keeps failed replace
   assert.equal(storage.records.get('plugin-storage'), 'unreadable')
   assert.equal(await persistence.recover('plugin-storage'), true)
   const restored = await loadPersistence(storage)
-  assert.deepEqual(restored.blocked, ['conversation'])
+  assert.deepEqual(restored.blocked, [])
   assert.deepEqual(restored.pluginStorage, host.store.getState().pluginStorage)
   assert.deepEqual(storage.writes, ['preferences', 'preferences', 'plugin-storage'])
   await persistence.dispose()

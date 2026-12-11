@@ -41,7 +41,7 @@ export function createAiTurn(
   let operations: readonly HostOperation[] = []
   let history: 'undo' | 'redo' | undefined
   let staged: ReturnType<Boundary['previewOperations']> | undefined
-  let status: 'staging' | 'committing' | 'closed' = 'staging'
+  let status: 'ready' | 'executed' | 'committing' | 'closed' = 'ready'
   const cancel = () => {
     status = 'closed'
     operations = []
@@ -72,7 +72,8 @@ export function createAiTurn(
     cancel,
     execute: (name: string, input: unknown): AiToolResults[keyof AiToolResults] => {
       try {
-        if (status !== 'staging') fail('turn', 'Turn is closed or applying')
+        if (status !== 'ready') fail('turn', 'Turn is closed or applying')
+        status = 'executed'
         requireCurrent()
         if (name === 'read_docs') {
           const { topic } = aiTools.read_docs.inputSchema.parse(input)
@@ -82,25 +83,18 @@ export function createAiTurn(
           }
         }
         if (name === 'edit') {
-          if (history) fail('operations', 'History must be the only write in a turn')
-          const batch = aiTools.edit.inputSchema.parse(input).operations
-          if (operations.length + batch.length > 1000)
-            fail('operations', 'Turn exceeds 1000 operations')
-          const next = [...operations, ...batch]
-          staged = boundary.previewOperations(base, next, editOptions)
-          operations = next
+          operations = aiTools.edit.inputSchema.parse(input).operations
+          staged = boundary.previewOperations(base, operations, editOptions)
           return summarizeEffects(staged)
         }
         if (name === 'history') {
-          if (operations.length || history)
-            fail('operations', 'History must be the only write in a turn')
           history = aiTools.history.inputSchema.parse(input).action
           return {
             action: history,
             available: base.history[history === 'undo' ? 'canUndo' : 'canRedo'],
           }
         }
-        const result = readAiTool(staged?.next ?? base, name, input)
+        const result = readAiTool(base, name, input)
         if (result === undefined) return fail('tool', 'Unknown tool or map')
         return structuredClone(result)
       } catch (error) {
@@ -113,7 +107,7 @@ export function createAiTurn(
       { recheckEdit = false } = {},
     ) => {
       try {
-        if (status !== 'staging') fail('turn', 'Turn is closed or applying')
+        if (status !== 'executed') fail('turn', 'Turn is closed or applying')
         status = 'committing'
         requireCurrent()
         const preview = staged ?? boundary.previewOperations(base, operations, editOptions)

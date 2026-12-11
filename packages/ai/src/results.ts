@@ -91,3 +91,7 @@ export type AiToolResults = {
         readonly issues: readonly { readonly path: string; readonly message: string }[]
       }
 }
+
+export type AiResult<T> =
+  | { readonly value: T }
+  | { readonly issues: readonly { readonly path: string; readonly message: string }[] }

@@ -4,7 +4,6 @@ import { preparePluginPackage } from '@nesso-how/plugin/package'
 import example from '../packages/plugin/example/package.json' with { type: 'json' }
 import type { Platform } from './shell.ts'
 import { themeTokens, type ExtensionState } from '@nesso-how/plugin/runtime'
-import type { AiConnections } from '@nesso-how/ai'
 import type { McpState } from '../electron/mcp/bridge.ts'
 import { createBackup } from '../src/store/backup.ts'
 
@@ -15,7 +14,7 @@ export type CheckContext = {
   attempted: readonly string[]
 }
 
-export type FixtureSettings = { readonly ai?: AiConnections; readonly mcp?: McpState }
+export type FixtureSettings = { readonly mcp?: McpState }
 
 export function connectFixtureStorage(settings: FixtureSettings = {}) {
   const saved = new Map<string, unknown>()
@@ -45,9 +44,6 @@ export function connectFixtureStorage(settings: FixtureSettings = {}) {
       failed: false,
       configurationFailed: false,
     },
-  }))
-  ipcMain.handle('ai:list', () => ({
-    value: settings.ai ?? { connections: [], activeId: null, accounts: [] },
   }))
   let mcp = settings.mcp ?? {
     url: 'http://127.0.0.1/mcp',

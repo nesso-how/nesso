@@ -22,7 +22,6 @@ test('manual backups round-trip every record, exclude device secrets and bind co
   const storage = createFileStorage(directory)
   const host = createNessoStore(null)
   host.store.setLocale('it')
-  host.store.setChatMessages([{ id: 'question', role: 'user', content: 'Remember this' }])
   const initial = host.store.getState()
   host.store.applyOperations([
     { kind: 'map-group.create', id: 'urn:group', name: 'Work' },
@@ -45,8 +44,7 @@ test('manual backups round-trip every record, exclude device secrets and bind co
   const persistence = connectPersistence(host, storage, await loadPersistence(storage))
   assert.equal(await persistence.flush(), true)
   await persistence.dispose()
-  await writeFile(path.join(directory, 'ai-connections.enc'), 'secret')
-  await writeFile(path.join(directory, `ai-connections.enc.backup-${'a'.repeat(64)}`), 'old secret')
+  await writeFile(path.join(directory, 'mcp-access.enc'), 'secret')
   const backups = createBackups(() => directory, '1.0.0-alpha.33')
   const file = path.join(root, 'backup.json')
   await backups.save(file)
@@ -63,7 +61,7 @@ test('manual backups round-trip every record, exclude device secrets and bind co
   assert.throws(() => backups.take(1, candidate.id), /backupInvalid/)
   for (const value of [
     { ...backup, format: 'nesso-backup-prototype' },
-    { ...backup, version: 2 },
+    { ...backup, version: 3 },
     { ...backup, records: { ...backup.records, preferences: undefined } },
     { ...backup, records: { ...backup.records, document: { version: 99 } } },
     {
@@ -83,6 +81,9 @@ test('manual backups round-trip every record, exclude device secrets and bind co
   }
   orphan.records['plugin-storage'].plugins[0].records[0].scope.id = 'urn:missing'
   assert.deepEqual(await parseBackup(orphan), orphan)
+  const conversation = { version: 2, messages: [{ id: 'user', role: 'user', content: 'Hi' }] }
+  const legacy = { ...backup, version: 1, records: { ...backup.records, conversation } }
+  assert.deepEqual(await parseBackup(legacy), backup)
   await writeFile(path.join(directory, 'preferences.json'), 'unreadable')
   await writeFile(file, 'keep existing export')
   await assert.rejects(backups.save(file), /backupInvalid|File read failed|Unexpected token/)
@@ -112,7 +113,6 @@ test('migration backups preserve all original records and restore through the ma
   const storage = createFileStorage(directory)
   const host = createNessoStore(null)
   host.store.setLocale('it')
-  host.store.setChatMessages([{ id: 'old', role: 'user', content: 'Original conversation' }])
   const persistence = connectPersistence(host, storage, await loadPersistence(storage))
   assert.equal(await persistence.flush(), true)
   await persistence.dispose()
@@ -160,7 +160,6 @@ test('migration backups preserve all original records and restore through the ma
   const reopened = createNessoStore(loaded.graph!, loaded)
   const autosave = connectPersistence(reopened, storage, loaded)
   reopened.store.setLocale('en')
-  reopened.store.setChatMessages([{ id: 'new', role: 'user', content: 'After migration' }])
   assert.equal(await autosave.flush(), true)
   await autosave.dispose()
   assert.deepEqual(await storage.read('document'), {
@@ -183,7 +182,7 @@ test('migration backups preserve all original records and restore through the ma
   const candidate = await manual.choose(1, file)
   const restored = manual.take(1, candidate.id)
   assert.deepEqual(restored.records.preferences, {
-    version: 7,
+    version: 8,
     preferences: preferences.preferences,
   })
   await storage.write('plugin-storage', { version: 1, documentId: loaded.documentId, plugins: [] })
@@ -193,7 +192,6 @@ test('migration backups preserve all original records and restore through the ma
   assert.deepEqual(result.graph, loaded.graph)
   assert.deepEqual(result.workspace, loaded.workspace)
   assert.deepEqual(result.preferences, loaded.preferences)
-  assert.deepEqual(result.conversation, loaded.conversation)
   assert.equal(await storage.read('plugin-storage'), undefined)
   assert.equal(await readFile(file, 'utf8'), text)
 })

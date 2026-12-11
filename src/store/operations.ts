@@ -17,8 +17,7 @@ import {
   type Relation,
   type RelationType,
 } from '@nesso-how/schema'
-import { aiChatLimits } from '@nesso-how/ai'
-import { fail, parseConversation, parsePreferences } from './settings.ts'
+import { fail, parsePreferences } from './settings.ts'
 import { checkGraphChanges, checkWorkspaceChanges, type GraphChanges } from './validation.ts'
 import type { HostOperation, HostState, MapVisibility } from './types.ts'
 import {
@@ -411,7 +410,6 @@ export const samePreferences = (left: Preferences, right: Preferences): boolean 
   left.activeThemeId === right.activeThemeId &&
   left.panels.explorerWidth === right.panels.explorerWidth &&
   left.panels.inspectorWidth === right.panels.inspectorWidth &&
-  (left.inspectorTab ?? 'details') === (right.inspectorTab ?? 'details') &&
   (left.appearance ?? 'system') === (right.appearance ?? 'system') &&
   (left.relationGroups ?? true) === (right.relationGroups ?? true) &&
   shortcutActions.every((action) => left.shortcuts?.[action] === right.shortcuts?.[action]) &&
@@ -451,8 +449,6 @@ export const applyStateOperations = (
     )
   let workspace = state.workspace
   let preferences = state.preferences
-  let conversation = state.conversation
-  let conversationReplaced = false
   let documentId = state.documentId
   let pluginStorage = state.pluginStorage
   let selected = state.selected
@@ -719,31 +715,6 @@ export const applyStateOperations = (
           new Set(maps.items.map(({ id }) => id)),
         )
         break
-      case 'conversation.messages':
-        conversation = parseConversation({ version: 2, messages: operation.value })
-        conversationReplaced = true
-        break
-      case 'conversation.append': {
-        if (typeof operation.text !== 'string') fail('conversation.text', 'Expected a string')
-        const position = conversation.messages.findIndex((message) => message.id === operation.id)
-        if (position < 0) fail('conversation.id', 'Unknown message')
-        if (operation.text === '') break
-        const message = conversation.messages[position]
-        const content = message.content + operation.text
-        if (content.length > aiChatLimits.messageLength)
-          fail(
-            'conversation.content',
-            `Message must not exceed ${aiChatLimits.messageLength} characters`,
-          )
-        const messages = [...conversation.messages]
-        messages[position] = { ...message, content }
-        conversation = { messages }
-        break
-      }
-      case 'conversation.clear':
-        conversation = { messages: [] }
-        conversationReplaced = true
-        break
       case 'concept.label':
         updateConcept(operation.id, (concept) =>
           concept.label === operation.value ? concept : { ...concept, label: operation.value },
@@ -905,8 +876,6 @@ export const applyStateOperations = (
           sameMapGroup,
         )
         workspace = document.workspace
-        conversation = { messages: [] }
-        conversationReplaced = true
         selected = []
         explicitSelection = selected
         hiddenMapGroupIds = []
@@ -1144,13 +1113,6 @@ export const applyStateOperations = (
   const visibility = pruneMapVisibility({ hiddenMapGroupIds, hiddenMapIds }, workspace, state)
   const mapGraph = materialize(candidate, workspace, state, visibility, changes)
   selected = reconcileSelection(mapGraph, selected)
-  if (
-    conversationReplaced &&
-    conversation !== state.conversation &&
-    JSON.stringify(conversation) === JSON.stringify(state.conversation) &&
-    !state.persistenceIssues.some(({ path }) => path.startsWith('conversation'))
-  )
-    conversation = state.conversation
   if (sameItems(selected, state.selected, (a, b) => a.kind === b.kind && a.id === b.id))
     selected = state.selected
   if (
@@ -1163,7 +1125,6 @@ export const applyStateOperations = (
     workspace === state.workspace &&
     preferences === state.preferences &&
     selected === state.selected &&
-    conversation === state.conversation &&
     documentId === state.documentId &&
     pluginStorage === state.pluginStorage &&
     visibility.hiddenMapGroupIds === state.hiddenMapGroupIds &&
@@ -1175,7 +1136,6 @@ export const applyStateOperations = (
         graph: candidate,
         workspace,
         preferences,
-        conversation,
         documentId,
         pluginStorage,
         selected,

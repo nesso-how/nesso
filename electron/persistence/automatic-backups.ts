@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { backupSchema, type AutomaticBackupState } from '../../shared/backup.ts'
 import type { PersistenceStorage } from '../../shared/persistence.ts'
 import { createBackup } from '../../src/store/backup.ts'
+import { migrateBackup } from '../../src/store/migrations.ts'
 import type { DataLocation } from './data-location/index.ts'
 import { ElectronError } from '../errors.ts'
 import { containsPath, syncDirectory, writeFileData } from '../file-system.ts'
@@ -86,7 +87,7 @@ export async function createAutomaticBackups(
       if (customDirectory) await checkCustomDirectory(customDirectory)
       const [newest] = await copies()
       if (newest) {
-        const backup = backupSchema.parse(
+        const backup = migrateBackup(
           JSON.parse(await readFile(path.join(state.directory, newest), 'utf8')),
         )
         records = JSON.stringify(backup.records)

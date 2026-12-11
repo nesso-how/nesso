@@ -16,7 +16,6 @@ import electronUpdater from 'electron-updater'
 import path from 'node:path'
 import { connectLogs, logError } from './logs.ts'
 import { connectUpdates } from './updates.ts'
-import { connectAi } from './ai/ai.ts'
 import { connectMcp } from './mcp/mcp.ts'
 import { connectNotesLinks, connectExternalLinks } from './shell/links.ts'
 import { connectDesktopPersistence } from './persistence/persistence.ts'
@@ -36,6 +35,7 @@ import { connectMenu, connectTabShortcuts } from './shell/menu.ts'
 import { connectReleaseLaunch } from './shell/release-launch.ts'
 import { createAutomaticBackups } from './persistence/automatic-backups.ts'
 import { createFileStorage } from './persistence/file-storage.ts'
+import { removeChatData } from './persistence/chat-cleanup.ts'
 import { releasesUrl } from '../shared/link-policy.ts'
 
 const dev = !app.isPackaged && process.argv.includes('--dev')
@@ -133,13 +133,14 @@ app
     connectPluginTermination(ipcMain, trusted, () => webContents.getAllWebContents())
     const location = await createDataLocation(app.getPath('userData'))
     await createRecordReplacement(() => location.directory()).recover()
+    for (const error of await removeChatData(app.getPath('userData'), () => location.directory()))
+      logError(error)
     connectReleaseLaunch(
       ipcMain,
       (event) => !dev && trusted(event),
       app.getPath('userData'),
       app.getVersion(),
     )
-    const ai = connectAi(trusted, location)
     const mcp = connectMcp(trusted, location)
     let installingUpdate = false
     const automatic = await createAutomaticBackups(
@@ -151,7 +152,7 @@ app
     const dataLocation = connectDataLocation(
       trusted,
       location,
-      () => installingUpdate || ai.busy() || mcp.busy(),
+      () => installingUpdate || mcp.busy(),
       automatic,
     )
     const connectPersistence = connectDesktopPersistence(

@@ -33,9 +33,9 @@ test('staged edits stay private and apply as one undoable document edit', async 
   let publications = 0
   host.store.subscribe(() => publications++)
   const turn = createAiTurn(host)
-  turn.execute('edit', { operations: [{ kind: 'concept.add', id: 'urn:new' }] })
   turn.execute('edit', {
     operations: [
+      { kind: 'concept.add', id: 'urn:new' },
       { kind: 'concept.label', id: 'urn:new', value: 'New concept' },
       { kind: 'concept.notes', id: 'urn:new', value: 'Definition\nExample' },
       { kind: 'map.rename', id: map, name: 'Renamed' },
@@ -43,18 +43,21 @@ test('staged edits stay private and apply as one undoable document edit', async 
     ],
   })
   assert.equal(host.store.getState(), before)
-  const staged = turn.execute('concepts', { ids: ['urn:new'] }) as AiToolResults['concepts']
-  assert.equal(staged.items[0].label, 'New concept')
-  assert.equal(staged.items[0].notes, 'Definition\nExample')
-  assert.equal((turn.execute('maps', { id: map }) as { notes?: string }).notes, '- [ ] Compare')
   assert.equal((await turn.commit()).status, 'applied')
   assert.equal(publications, 1)
+  const added = createAiTurn(host).execute('concepts', {
+    ids: ['urn:new'],
+  }) as AiToolResults['concepts']
+  assert.equal(added.items[0].label, 'New concept')
+  assert.equal(added.items[0].notes, 'Definition\nExample')
+  const renamed = createAiTurn(host).execute('maps', { id: map }) as { notes?: string }
+  assert.equal(renamed.notes, '- [ ] Compare')
   host.store.undo()
   assert.deepEqual(host.store.getState().graph, before.graph)
   assert.deepEqual(host.store.getState().workspace.maps, before.workspace.maps)
 })
 
-test('invalid operations and cancellation discard all staged writes', async () => {
+test('invalid operations, extra calls and cancellation discard all staged writes', async () => {
   const host = fixture()
   const before = host.store.getState()
   for (const operation of [
@@ -62,17 +65,24 @@ test('invalid operations and cancellation discard all staged writes', async () =
     { kind: 'relation.connect', source: 'urn:n0', target: 'urn:missing' },
   ]) {
     const turn = createAiTurn(host)
-    turn.execute('edit', { operations: [{ kind: 'concept.label', id: 'urn:n0', value: 'Staged' }] })
-    assert.throws(() => turn.execute('edit', { operations: [operation] }), NessoError)
+    assert.throws(
+      () =>
+        turn.execute('edit', {
+          operations: [{ kind: 'concept.label', id: 'urn:n0', value: 'Staged' }, operation],
+        }),
+      NessoError,
+    )
     await assert.rejects(turn.commit(), NessoError)
     assert.equal(host.store.getState(), before)
   }
-  const mixed = createAiTurn(host)
-  mixed.execute('history', { action: 'undo' })
+  const repeated = createAiTurn(host)
+  repeated.execute('history', { action: 'undo' })
   assert.throws(
-    () => mixed.execute('edit', { operations: [{ kind: 'concept.remove', id: 'urn:n0' }] }),
-    /only write/,
+    () => repeated.execute('edit', { operations: [{ kind: 'concept.remove', id: 'urn:n0' }] }),
+    /closed/,
   )
+  await assert.rejects(repeated.commit(), /closed/)
+  assert.equal(host.store.getState(), before)
   const controller = new AbortController()
   const cancelled = createAiTurn(host, controller.signal)
   cancelled.execute('edit', {
@@ -83,7 +93,7 @@ test('invalid operations and cancellation discard all staged writes', async () =
   assert.equal(host.store.getState(), before)
 })
 
-test('AI group reads include staged assignments, pinned maps and empty groups', async () => {
+test('AI group reads include assignments, pinned maps and empty groups', async () => {
   const host = fixture()
   host.store.createMap('Loose', [])
   const mapId = host.store.createMap('Pair', ['urn:n0', 'urn:n1'])
@@ -100,7 +110,8 @@ test('AI group reads include staged assignments, pinned maps and empty groups', 
   }) as AiEffects
   assert.equal(effects.mapGroups.added, 2)
   assert.deepEqual(host.store.getState().workspace.mapGroups, [])
-  assert.deepEqual(turn.execute('map_groups', {}), {
+  assert.equal((await turn.commit()).status, 'applied')
+  assert.deepEqual(createAiTurn(host).execute('map_groups', {}), {
     items: [
       { id: groupId, name: 'Study', maps: 1 },
       { id: 'urn:empty', name: 'Empty', maps: 0 },
@@ -108,12 +119,11 @@ test('AI group reads include staged assignments, pinned maps and empty groups', 
     nextOffset: null,
     total: 2,
   })
-  assert.deepEqual(turn.execute('maps', { groupId }), {
+  assert.deepEqual(createAiTurn(host).execute('maps', { groupId }), {
     items: [{ id: mapId, name: 'Pair', groupId, concepts: 2, pinned: true }],
     nextOffset: null,
     total: 1,
   })
-  assert.equal((await turn.commit()).status, 'applied')
 })
 
 test('AI presentation edits are staged, map-local, resettable and undoable', async () => {
@@ -132,19 +142,21 @@ test('AI presentation edits are staged, map-local, resettable and undoable', asy
   }) as AiEffects
   assert.equal(effects.maps.updated, 1)
   assert.equal(host.store.getState(), before)
-  const staged = turn.execute('concepts', { ids: ['urn:n0'] }) as AiToolResults['concepts']
-  assert.deepEqual(staged.items[0], {
+  assert.equal((await turn.commit()).status, 'applied')
+  const styled = host.store.getState()
+  assert.equal(styled.graph, before.graph)
+  assert.equal(styled.workspace.maps[0], before.workspace.maps[0])
+  const read = createAiTurn(host).execute('concepts', {
+    ids: ['urn:n0'],
+  }) as AiToolResults['concepts']
+  assert.deepEqual(read.items[0], {
     ...before.mapGraph.concepts[0],
     color: '#e1ecde',
     bold: true,
     italic: true,
     strikethrough: true,
   })
-  assert.equal((await turn.commit()).status, 'applied')
-  const styled = host.store.getState()
-  assert.equal(styled.graph, before.graph)
-  assert.equal(styled.workspace.maps[0], before.workspace.maps[0])
-  assert.deepEqual(styled.mapGraph.concepts[0], staged.items[0])
+  assert.deepEqual(styled.mapGraph.concepts[0], read.items[0])
   const reset = createAiTurn(host)
   reset.execute('edit', {
     operations: [
@@ -240,15 +252,16 @@ test('selection reads page through the full selection', () => {
     { kind: 'concept', id: 'urn:n3' },
     { kind: 'concept', id: 'urn:n4' },
   ])
-  const turn = createAiTurn(host)
-  const first = turn.execute('selection', { offset: 0, limit: 2 }) as AiToolResults['selection']
+  const read = (offset: number, limit: number) =>
+    createAiTurn(host).execute('selection', { offset, limit }) as AiToolResults['selection']
+  const first = read(0, 2)
   assert.deepEqual(
     first.items.map(({ id }) => id),
     ['urn:n0', 'urn:n1'],
   )
   assert.equal(first.total, 5)
   assert.equal(first.nextOffset, 2)
-  const rest = turn.execute('selection', { offset: 2, limit: 10 }) as AiToolResults['selection']
+  const rest = read(2, 10)
   assert.deepEqual(
     rest.items.map(({ id }) => id),
     ['urn:n2', 'urn:n3', 'urn:n4'],

@@ -107,7 +107,6 @@ export function connectMcpHost(
   boundary: Parameters<typeof createAiTurn>[0],
   approve: (effects: AiToolResults['edit'], signal: AbortSignal) => Promise<boolean>,
   approveHistory: (action: 'undo' | 'redo', signal: AbortSignal) => Promise<boolean>,
-  busy: () => boolean,
   documentation: AiDocumentation,
   reportError: (message: string) => void,
   plugins: AiPlugins,
@@ -119,7 +118,7 @@ export function connectMcpHost(
       if (active?.id === event.id) active.controller.abort()
       return
     }
-    if (active || busy()) {
+    if (active) {
       bridge.reply(event.id, {
         issues: [{ path: 'mcp', message: 'Another AI request is running' }],
       })

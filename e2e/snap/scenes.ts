@@ -1,5 +1,4 @@
 import { createTranslator, type Locale } from '@nesso-how/i18n'
-import { aiProviders } from '@nesso-how/ai/providers'
 import reviewPackage from '../../plugins/review/package.json' with { type: 'json' }
 import { messages as reviewMessages } from '../../plugins/review/src/i18n.ts'
 import { createSeedDocument } from '../../src/data/seed.ts'
@@ -27,7 +26,6 @@ export type Scene = {
 }
 
 const translate = createTranslator(en, { it, 'zh-CN': zhCN })
-const exampleConnection = 'Example connection'
 
 export function labels(lang: Locale) {
   const t = translate(lang)
@@ -52,7 +50,6 @@ export function labels(lang: Locale) {
     shortcuts: t('shortcuts'),
     about: t('about'),
     ai: t('ai'),
-    aiConnection: t('aiActiveConnection', { name: exampleConnection }),
     mcpStart: t('mcpStart'),
     updateAction: t('updateActionLabel'),
     updateCheck: t('updateCheck'),
@@ -174,20 +171,6 @@ export const scenes: Record<string, Scene> = {
   mcp: {
     ...desktopSettings,
     settings: {
-      ai: {
-        accounts: [],
-        activeId: 'example',
-        connections: [
-          {
-            id: 'example',
-            name: exampleConnection,
-            endpoint: aiProviders.openai.endpoint,
-            provider: 'openai',
-            model: 'gpt-5.4-mini',
-            hasKey: true,
-          },
-        ],
-      },
       mcp: {
         url: 'http://127.0.0.1:3210/mcp',
         token: 'example-token',
@@ -199,7 +182,6 @@ export const scenes: Record<string, Scene> = {
     steps: (labels) => [
       click('button', labels.settings),
       click('button', labels.ai),
-      wait('radio', labels.aiConnection),
       wait('button', labels.mcpStart),
     ],
   },

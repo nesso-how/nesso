@@ -96,10 +96,7 @@ test('opening search results is atomic navigation, preserves document history an
       (item) => item.kind === 'concept' && item.label === name,
     )!
   store.setMap('energy')
-  store.applyOperations([
-    { kind: 'preferences.inspectorTab', value: 'chat' },
-    { kind: 'map-group.setVisible', id: null, visible: false },
-  ])
+  store.applyOperations([{ kind: 'map-group.setVisible', id: null, visible: false }])
   const before = store.getState()
   let publications = 0
   const unsubscribe = store.subscribe(() => publications++)
@@ -108,7 +105,6 @@ test('opening search results is atomic navigation, preserves document history an
   assert.equal(publications, 1)
   assert.equal(store.getState().workspace.activeMapId, 'energy')
   assert.deepEqual(store.getState().selected, [{ kind: 'concept', id: 'urn:nesso:example:energy' }])
-  assert.equal(store.getState().preferences.inspectorTab, 'details')
   openSearchResult(store, conceptResult('Sleep'))
   const after = store.getState()
   assert.equal(after.workspace.activeMapId, null)

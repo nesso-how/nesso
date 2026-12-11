@@ -18,7 +18,6 @@ const fixture = (enabled = false, failure?: 'result' | 'reject') => {
   })
   if (enabled) host.store.applyOperations([{ kind: 'preferences.mcpEnabled', value: true }])
   let listener: (event: McpEvent) => void = () => {}
-  let busy = false
   const replies = new Map<string, AiResult<unknown>>()
   const attempts: boolean[] = []
   const errors: string[] = []
@@ -91,7 +90,6 @@ const fixture = (enabled = false, failure?: 'result' | 'reject') => {
     host,
     approve,
     approve,
-    () => busy,
     documentation,
     (message) => {
       errors.push(message)
@@ -119,9 +117,6 @@ const fixture = (enabled = false, failure?: 'result' | 'reject') => {
       assert.ok(proposal)
       if (installed instanceof Error) proposal.reject(installed)
       else proposal.resolve(installed)
-    },
-    setBusy: () => {
-      busy = true
     },
   }
 }
@@ -224,7 +219,6 @@ test('MCP reads are immediate; edits and shared history require consent and reje
   assert.deepEqual(f.host.store.getState().graph.relations, [
     { source: 'urn:one', predicate: 'urn:links', target: 'urn:linked' },
   ])
-  assert.equal(f.host.store.getState().conversation, before.conversation)
   const staleUndo = f.emit({
     type: 'tool',
     id: 'stale-undo',
@@ -253,9 +247,6 @@ test('MCP reads are immediate; edits and shared history require consent and reje
   f.decide(true)
   await emptyUndo
   assert.equal((f.replies.get('empty') as { value: { status: string } }).value.status, 'unchanged')
-  f.setBusy()
-  await f.emit({ type: 'tool', id: 'chat', name: 'context', input: {} })
-  assert.ok('issues' in f.replies.get('chat')!)
   f.dispose()
 })
 

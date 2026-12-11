@@ -5,10 +5,10 @@ import {
   type PanelSizes,
   type Preferences,
   type ShortcutAction,
+  textLimits,
   type WorkspaceState,
 } from '@nesso-how/core'
 import { isLocale } from '@nesso-how/i18n'
-import { aiConversation, aiTextLimits } from '@nesso-how/ai'
 import { NessoError, validationIssues } from '@nesso-how/errors'
 import { relationBendSchema, conceptMapMemberSchema } from '@nesso-how/schema'
 import { sectionIds } from './types.ts'
@@ -20,14 +20,9 @@ export const panelLimits = {
   explorerWidth: { min: 180, max: 480 },
   inspectorWidth: { min: 200 },
 } as const
-export const maxMapNameLength = aiTextLimits.mapName
-export const maxConceptLabelLength = aiTextLimits.conceptLabel
-export const maxRelationLabelLength = aiTextLimits.relationLabel
-
-export const resolveInspector = (panels: PanelSizes, hasChat: boolean) => ({
-  width: hasChat && panels.inspectorWidth < 300 ? 360 : panels.inspectorWidth,
-  minWidth: hasChat ? 300 : panelLimits.inspectorWidth.min,
-})
+export const maxMapNameLength = textLimits.mapName
+export const maxConceptLabelLength = textLimits.conceptLabel
+export const maxRelationLabelLength = textLimits.relationLabel
 
 export const fail = (path: string, message: string): never => {
   throw new NessoError([{ path, message }])
@@ -42,10 +37,6 @@ export function parseSettings<T extends z.ZodType>(
   if (!parsed.success) throw new NessoError(validationIssues(parsed.error.issues, prefix))
   return parsed.data
 }
-
-export const parseConversation = (value: unknown) => ({
-  messages: parseSettings(aiConversation, value).messages,
-})
 
 const viewportSchema = z.strictObject({ x: z.number(), y: z.number(), zoom: z.number().positive() })
 const mapSchema = z.strictObject({
@@ -134,7 +125,6 @@ export const preferencesSchema = z.strictObject({
     explorerWidth: z.number().min(panelLimits.explorerWidth.min).max(panelLimits.explorerWidth.max),
     inspectorWidth: z.number().min(panelLimits.inspectorWidth.min),
   }),
-  inspectorTab: z.enum(['details', 'chat']).optional(),
   appearance: z.enum(appearances).optional(),
   relationGroups: z.boolean().optional(),
   collapsedSections: z

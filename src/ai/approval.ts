@@ -39,14 +39,13 @@ const confirm = (
 export function createAiApproval(
   notifications: Notifications,
   getTranslation: () => ReturnType<typeof translate>,
-  title: 'mcpApproval' | 'aiRemovalApproval',
 ) {
   return (effects: AiEffects, signal: AbortSignal) => {
     const t = getTranslation()
     return confirm(
       notifications,
       signal,
-      t(title),
+      t('mcpApproval'),
       t('aiEditApproval', summarizeAiEffects(effects)),
       t,
     )

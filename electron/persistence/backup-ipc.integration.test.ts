@@ -131,15 +131,19 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
   assert.equal(location.state().moving, false)
   saved = true
   const candidate = await choose()
-  await storage.write('conversation', {
-    version: 1,
-    messages: [{ id: 'new', role: 'user', content: 'not in backup' }],
+  const current = (await storage.read('preferences')) as {
+    preferences: { panels: { explorerWidth: number } }
+  }
+  const panels = { ...current.preferences.panels, explorerWidth: 300 }
+  await storage.write('preferences', {
+    ...current,
+    preferences: { ...current.preferences, panels },
   })
   assert.equal((await call('backup:restore', candidate.id)).value, null)
   assert.equal(reloads, 2)
   assert.equal(transfer.generation(), 1)
   assert.equal(transfer.locked(), false)
-  assert.ok((await call('storage:write', 'conversation', { stale: true }, 0)).issues)
+  assert.ok((await call('storage:write', 'preferences', { stale: true }, 0)).issues)
   assert.ok((await call('storage:backup', 0)).issues)
   assert.ok((await call('storage:snapshot', 0)).issues)
   for (const section of Object.keys(backup.records))
@@ -149,7 +153,7 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
     )
   const [safetyCopy] = await readdir(copies)
   const preserved = JSON.parse(await readFile(path.join(copies, safetyCopy), 'utf8'))
-  assert.equal(preserved.records.conversation.messages[0].content, 'not in backup')
+  assert.equal(preserved.records.preferences.preferences.panels.explorerWidth, 300)
   nextFile = undefined
   assert.equal((await call('backup:directory')).value, null)
   nextFile = path.join(root, 'cloud')
@@ -172,7 +176,7 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
     ((await call('data-location:state')).value as { recoveryRequired: boolean }).recoveryRequired,
     true,
   )
-  assert.ok((await call('storage:write', 'conversation', { stale: true }, 1)).issues)
+  assert.ok((await call('storage:write', 'preferences', { stale: true }, 1)).issues)
   assert.ok((await call('storage:backup', 1)).issues)
   assert.equal((await call('backup:default-directory')).issues?.[0].message, 'storageBusy')
 })

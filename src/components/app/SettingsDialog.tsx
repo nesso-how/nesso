@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { shortcutDefaults } from '@nesso-how/core'
 import { defaultLocale, isLocale, localeNames, locales } from '@nesso-how/i18n'
 import {
@@ -13,26 +13,13 @@ import { Info, Keyboard, MessageCircle, Package, Settings2, X } from 'lucide-rea
 import { pluginMetadata, usePlugins } from '@/plugins'
 import { host, useNessoStore } from '@/store'
 import { translate } from '@/i18n'
-import { AiSettings } from './AiSettings'
 import { McpSettings } from './McpSettings'
 import { About } from './About'
 import { ShortcutSettings } from './ShortcutSettings'
 import { LocalDataSettings } from './LocalDataSettings'
 import { PluginSettings } from './PluginSettings'
 import { ToastsHost } from './Toasts'
-import type { AiBridge } from '../../../electron/ai/bridge'
-import type { McpBridge } from '../../../electron/mcp/bridge'
 import { appearances } from '../../../shared/appearance'
-
-function AiPage({ ai, mcp }: { ai: AiBridge; mcp: McpBridge | undefined }) {
-  const [editing, setEditing] = useState(false)
-  return (
-    <>
-      <AiSettings bridge={ai} onEditorChange={setEditing} />
-      {mcp && !editing && <McpSettings bridge={mcp} />}
-    </>
-  )
-}
 
 function PluginPreference({ kind }: { kind: 'theme' | 'vocab' }) {
   const preferences = useNessoStore((state) => state.preferences)
@@ -160,7 +147,7 @@ export function SettingsDialog({
             <Package />
             {t('plugins')}
           </Button>
-          {window.nessoAi && (
+          {window.nessoMcp && (
             <Button
               variant="ghost"
               className="settings-nav w-full justify-start"
@@ -207,7 +194,15 @@ export function SettingsDialog({
               update={update}
             />
           )}
-          {page === 'ai' && window.nessoAi && <AiPage ai={window.nessoAi} mcp={window.nessoMcp} />}
+          {page === 'ai' && window.nessoMcp && (
+            <>
+              <h2 ref={pageTitle} tabIndex={-1} className="settings-page-title outline-none">
+                {t('ai')}
+              </h2>
+              <p className="settings-page-description">{t('aiDescription')}</p>
+              <McpSettings bridge={window.nessoMcp} />
+            </>
+          )}
           {page === 'general' && (
             <>
               <h2 ref={pageTitle} tabIndex={-1} className="settings-page-title outline-none">

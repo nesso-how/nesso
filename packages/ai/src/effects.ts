@@ -1,7 +1,6 @@
-import type { AiChatMessage } from './chat.ts'
 import type { AiEffects } from './results.ts'
 
-export function summarizeAiEffects(effects: AiEffects): NonNullable<AiChatMessage['summary']> {
+export function summarizeAiEffects(effects: AiEffects) {
   const groups = [
     effects.concepts,
     effects.relations,

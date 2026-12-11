@@ -7,6 +7,7 @@ Shared application contracts for the host, trusted renderers, and the plugin SDK
 - `GraphSnapshot`, `Selection`, `WorkspaceMap`, `Viewport`, and `WorkspaceState` describe readonly graph and workspace data. Each map owns the presentation of its members.
 - `viewportKey(rendererId, mapId)` identifies a viewport in `workspace.viewports` by renderer and map, where a `null` map identifies the graph. `viewport.set` and `setViewport` accept a `mapId` and default to the active map when it is omitted.
 - `NessoState`, `Preferences`, and `VocabDefinition` describe application snapshots and configuration.
+- `textLimits` sets the maximum length of concept labels, relation labels, and map names. The host enforces them, and editors and MCP tool schemas reuse them.
 - `NessoOperation` describes ordered edits submitted through `applyOperations`. Position and style operations edit the active map.
 - `NessoStore` is the synchronous API injected into trusted renderers, while the host keeps the concrete store, validation, editing policy, persistence, and history.
 - `Notification`, `NotificationAction`, and `Notifications` describe local host notifications, including confirmations that use callbacks, and are separate from channel messages.

@@ -8,14 +8,14 @@ import { persistenceSections } from '../../../shared/persistence.ts'
 import { ElectronError } from '../../errors.ts'
 import { containsPath, syncDirectory, writeFileData } from '../../file-system.ts'
 import { automaticBackupName } from '../../../shared/backup.ts'
-import { migrateDataLocation } from './migrations.ts'
+import { migrateDataLocation, type RetiredFile } from './migrations.ts'
 
 const marker = '.nesso-data-id'
 const names = [...persistenceSections.map((section) => `${section}.json` as const), marker] as const
 const ownedName = z.union([z.enum(names), z.string().regex(automaticBackupName)])
 const fileSchema = z.strictObject({ name: ownedName, hash: z.string().regex(/^[0-9a-f]{64}$/) })
 const configSchema = z.strictObject({
-  version: z.literal(1),
+  version: z.literal(2),
   directory: z.string(),
   identity: z.uuid(),
   transfer: z
@@ -44,18 +44,20 @@ export async function createDataLocation(userData: string) {
   const bootstrap = path.join(defaultDirectory, 'data-location.json')
   let config: Config
   let original: Buffer | undefined
+  let retired: readonly RetiredFile[] = []
   let moving = false
   try {
     const bytes = await readFile(bootstrap)
     const migrated = migrateDataLocation(JSON.parse(bytes.toString('utf8')))
     config = configSchema.parse(migrated.config)
     if (migrated.upgraded) original = bytes
+    retired = migrated.retired
   } catch (error) {
     if (!missing(error)) fail('storageConfig')
     const identity = await readFileData(path.join(defaultDirectory, marker))
     const parsed = z.uuid().safeParse(identity?.toString() ?? randomUUID())
     if (!parsed.success) return fail('storageConfig')
-    config = { version: 1, directory: defaultDirectory, identity: parsed.data }
+    config = { version: 2, directory: defaultDirectory, identity: parsed.data }
     if (!identity) {
       await writeFileData(path.join(defaultDirectory, marker), config.identity)
       await syncDirectory(defaultDirectory)
@@ -106,19 +108,26 @@ export async function createDataLocation(userData: string) {
     const originalIdentity = committed ? await readFileData(path.join(source, marker)) : undefined
     if (originalIdentity && originalIdentity.toString() !== config.identity) fail('storageCleanup')
     await syncDirectory(defaultDirectory)
-    for (const { name, hash } of files) {
-      const file = path.join(committed ? source : destination, name)
+    const inactive = committed ? source : destination
+    const removeCopy = async (entry: { name: string; hash: string }) => {
+      const file = path.join(inactive, entry.name)
       const data = await readFileData(file)
-      if (!data) continue
-      if (digest(data) !== hash || (committed && !originalIdentity)) fail('storageCleanup')
-      if (committed) {
-        const active = await readFileData(path.join(destination, name))
-        if (!active || digest(active) !== hash) fail('storageCleanup')
+      if (!data) return
+      if (digest(data) !== entry.hash || (committed && !originalIdentity)) fail('storageCleanup')
+      if (committed && !retired.some(({ name }) => name === entry.name)) {
+        const active = await readFileData(path.join(destination, entry.name))
+        if (!active || digest(active) !== entry.hash) fail('storageCleanup')
       }
       await unlink(file)
     }
-    await syncDirectory(committed ? source : destination)
-    await persist({ version: 1, directory: config.directory, identity: config.identity })
+    let conflict = false
+    for (const entry of [...files.slice(0, -1), ...retired])
+      await removeCopy(entry).catch(() => (conflict = true))
+    if (conflict) fail('storageCleanup')
+    for (const entry of files.slice(-1)) await removeCopy(entry)
+    await syncDirectory(inactive)
+    await persist({ version: 2, directory: config.directory, identity: config.identity })
+    retired = []
   }
   if (config.transfer) {
     try {
