@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { preparePluginPackage, verifyPluginPackage } from '../src/package.ts'
+import { pluginApiVersion } from '../src/runtime.ts'
 import themeFixture from './theme.json' with { type: 'json' }
 
 const manifest = {
   name: 'nesso-plugin-test',
   version: '1.0.0',
   nesso: {
-    apiVersion: 8,
-    kind: 'actions',
+    apiVersion: pluginApiVersion,
+    kind: 'extension',
     entry: 'index.js',
     writes: ['concept.label'],
     capabilities: [],
@@ -32,7 +33,7 @@ test('package identity binds normalized metadata, declarations, paths and exact 
   })
   assert.match(prepared.contentId, /^[a-f0-9]{64}$/)
   assert.deepEqual(await verifyPluginPackage(prepared), prepared)
-  if (prepared.nesso.kind !== 'actions') assert.fail('Expected actions')
+  if (prepared.nesso.kind !== 'extension') assert.fail('Expected an extension')
   assert.equal(
     (
       await preparePluginPackage({

@@ -10,15 +10,16 @@ import { appUrl, createTrustedRequest } from '../../electron/ipc.ts'
 import { preparePluginPackage } from '@nesso-how/plugin/package'
 import theme from '../../packages/plugin/test/theme.json' with { type: 'json' }
 import { openFixtureWorkspace, waitFor, type CheckContext } from '../helpers.ts'
+import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 
 export async function verifyCorruptRecords({ window, url }: CheckContext) {
   const directory = path.join(app.getPath('userData'), 'plugins')
   const storage = createPluginStorage(directory)
-  for (const kind of ['actions', 'theme', 'vocab'] as const) {
-    const entry = kind === 'actions' ? 'index.js' : 'definition.json'
+  for (const kind of ['extension', 'theme', 'vocab'] as const) {
+    const entry = kind === 'extension' ? 'index.js' : 'definition.json'
     const content =
-      kind === 'actions'
-        ? 'export const create=()=>[{id:"restored-action",label:{en:"Restored action"},run(){}}]'
+      kind === 'extension'
+        ? 'export const create=()=>({commands:[{id:"restored-command",label:{en:"Restored command"},run(){}}]})'
         : JSON.stringify(
             kind === 'theme'
               ? { ...theme, id: 'restored-theme' }
@@ -33,7 +34,7 @@ export async function verifyCorruptRecords({ window, url }: CheckContext) {
         manifest: {
           name: `test-restored-${kind}`,
           version: '1.0.0',
-          nesso: { apiVersion: 8, kind, entry, writes: [], capabilities: [] },
+          nesso: { apiVersion: pluginApiVersion, kind, entry, writes: [], capabilities: [] },
           i18n: {
             metadata: {
               name: { en: `Restored ${kind}` },
@@ -88,7 +89,7 @@ export async function verifyCorruptRecords({ window, url }: CheckContext) {
     `[...document.querySelectorAll('.plugin-row')].filter(row => row.getClientRects().length).map(row => row.innerText)`,
   )
   assert.equal(rows.length, 10)
-  for (const kind of ['actions', 'theme', 'vocab'])
+  for (const kind of ['extension', 'theme', 'vocab'])
     assert.ok(
       rows.some((text) => text.includes(`test-restored-${kind}`) && text.includes('Enabled')),
     )
@@ -99,7 +100,7 @@ export async function verifyCorruptRecords({ window, url }: CheckContext) {
     true,
   )
   await evaluate(
-    `[...document.querySelectorAll('.plugin-row button')].find(button => button.textContent.includes('test-restored-actions')).click()`,
+    `[...document.querySelectorAll('.plugin-row button')].find(button => button.textContent.includes('test-restored-extension')).click()`,
   )
   await evaluate(
     `[...document.querySelectorAll('.plugin-detail-footer button')].find(button => button.textContent === 'Disable').click()`,
@@ -110,7 +111,7 @@ export async function verifyCorruptRecords({ window, url }: CheckContext) {
   await waitFor(
     () =>
       evaluate<boolean>(
-        `[...document.querySelectorAll('[data-slot="toast"]')].some(toast => toast.querySelector('.toast-title')?.textContent === 'Could not disable plugin' && toast.querySelector('.toast-description')?.textContent === 'Restored actions could not be disabled. Try again.')`,
+        `[...document.querySelectorAll('[data-slot="toast"]')].some(toast => toast.querySelector('.toast-title')?.textContent === 'Could not disable plugin' && toast.querySelector('.toast-description')?.textContent === 'Restored extension could not be disabled. Try again.')`,
       ),
     Boolean,
   )
@@ -123,7 +124,7 @@ export async function verifyCorruptRecords({ window, url }: CheckContext) {
   await waitFor(
     () =>
       evaluate<boolean>(
-        `[...document.querySelectorAll('[data-slot="toast"]')].some(toast => toast.querySelector('.toast-title')?.textContent === 'Could not remove plugin' && toast.querySelector('.toast-description')?.textContent === 'Could not remove Restored actions from this device. Try again.')`,
+        `[...document.querySelectorAll('[data-slot="toast"]')].some(toast => toast.querySelector('.toast-title')?.textContent === 'Could not remove plugin' && toast.querySelector('.toast-description')?.textContent === 'Could not remove Restored extension from this device. Try again.')`,
       ),
     Boolean,
   )

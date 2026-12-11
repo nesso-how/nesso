@@ -542,6 +542,71 @@ test('maps materialize shared subsets, reconcile membership and never change the
   assert.equal(host.store.getState().mapGraph, host.store.getState().graph)
 })
 
+test('concept.delete leaves a shared concept in other maps and deletes the rest', () => {
+  const host = createNessoStore(fixture())
+  const other = host.store.createMap('Other', ['urn:n1'])
+  const pair = host.store.createMap('Pair', ['urn:n1', 'urn:n2'])
+  const members = (id: string) =>
+    host.store
+      .getState()
+      .workspace.maps.find((map) => map.id === id)!
+      .members.map(({ id }) => id)
+  host.store.applyOperations([
+    { kind: 'concept.delete', id: 'urn:n1' },
+    { kind: 'concept.delete', id: 'urn:n2' },
+  ])
+  assert.deepEqual(
+    host.store.getState().graph.concepts.map(({ id }) => id),
+    ['urn:n1', 'urn:n3'],
+  )
+  assert.deepEqual(members(pair), [])
+  assert.deepEqual(members(other), ['urn:n1'])
+  assert.throws(
+    () => host.store.applyOperations([{ kind: 'concept.delete', id: 'urn:n3' }]),
+    /Concept is not in the active map/,
+  )
+  host.store.undo()
+  assert.deepEqual(members(pair), ['urn:n1', 'urn:n2'])
+  host.store.applyOperations([
+    { kind: 'concept.delete', id: 'urn:n1' },
+    { kind: 'concept.delete', id: 'urn:n1' },
+    { kind: 'concept.delete', id: 'urn:n2' },
+    { kind: 'concept.remove', id: 'urn:n3' },
+    { kind: 'concept.delete', id: 'urn:n3' },
+  ])
+  assert.deepEqual(
+    host.store.getState().graph.concepts.map(({ id }) => id),
+    ['urn:n1'],
+  )
+  assert.deepEqual(members(pair), [])
+  assert.deepEqual(members(other), ['urn:n1'])
+  host.store.undo()
+  host.store.applyOperations([
+    { kind: 'concept.delete', id: 'urn:n1' },
+    { kind: 'concept.remove', id: 'urn:n1' },
+  ])
+  assert.deepEqual(members(other), [])
+  host.store.undo()
+  assert.deepEqual(members(pair), ['urn:n1', 'urn:n2'])
+  host.store.applyOperations([
+    { kind: 'concept.delete', id: 'urn:n1' },
+    { kind: 'selection.set', value: [] },
+    { kind: 'concept.delete', id: 'urn:n1' },
+    { kind: 'map.membership', mapId: pair, conceptId: 'urn:n1', included: true },
+    { kind: 'concept.delete', id: 'urn:n1' },
+  ])
+  assert.deepEqual(members(pair), ['urn:n2'])
+  assert.deepEqual(members(other), ['urn:n1'])
+  host.store.undo()
+  host.store.setMap(null)
+  host.store.applyOperations([{ kind: 'concept.delete', id: 'urn:n1' }])
+  assert.deepEqual(members(other), [])
+  assert.equal(
+    host.store.getState().graph.concepts.some(({ id }) => id === 'urn:n1'),
+    false,
+  )
+})
+
 test('switching maps preserves visible selections, including every selection in the complete graph', () => {
   const host = createNessoStore(fixture())
   const pair = host.store.createMap('Pair', ['urn:n1', 'urn:n2'])
@@ -1071,9 +1136,9 @@ test('invalid state batches reject every preceding change without notification',
     { kind: 'preferences.locale', value: 'fr' as never },
     { kind: 'preferences.mcpEnabled', value: 'true' as never },
     { kind: 'preferences.mcpEnabled', value: undefined as never },
-    { kind: 'preferences.disabledBundledActionPlugins', value: 'notes' as never },
-    { kind: 'preferences.disabledBundledActionPlugins', value: [''] },
-    { kind: 'preferences.disabledBundledActionPlugins', value: ['notes', 'notes'] },
+    { kind: 'preferences.disabledBundledExtensions', value: 'notes' as never },
+    { kind: 'preferences.disabledBundledExtensions', value: [''] },
+    { kind: 'preferences.disabledBundledExtensions', value: ['notes', 'notes'] },
     { kind: 'preferences.unknown' as never },
     { kind: 'document.reset', id: '' },
     { kind: 'concept.position', id: 'urn:n1', value: { x: NaN, y: 0 } },
@@ -1597,9 +1662,7 @@ test('UI and viewport writes own their inputs, ignore no-ops and reject invalid 
   const mapId = host.store.createMap('Pair', conceptIds)
   host.store.setPanelSizes(panels)
   host.store.setViewport('graph', viewport)
-  host.store.applyOperations([
-    { kind: 'preferences.disabledBundledActionPlugins', value: disabled },
-  ])
+  host.store.applyOperations([{ kind: 'preferences.disabledBundledExtensions', value: disabled }])
   conceptIds.push('urn:n3')
   panels.explorerWidth = NaN
   viewport.x = NaN
@@ -1616,7 +1679,7 @@ test('UI and viewport writes own their inputs, ignore no-ops and reject invalid 
     zoom: 0.8,
   })
   assert.deepEqual(state.preferences.panels, { explorerWidth: 300, inspectorWidth: 350 })
-  assert.deepEqual(state.preferences.disabledBundledActionPlugins, ['@nesso-how/notes'])
+  assert.deepEqual(state.preferences.disabledBundledExtensions, ['@nesso-how/notes'])
   let notifications = 0
   host.store.subscribe(() => notifications++)
   host.store.setMapMembership(mapId, 'urn:n1', true)
@@ -1625,7 +1688,7 @@ test('UI and viewport writes own their inputs, ignore no-ops and reject invalid 
   host.store.setPanelSizes({ explorerWidth: 300, inspectorWidth: 350 })
   host.store.setViewport('graph', { x: 100, y: -200, zoom: 0.8 })
   host.store.applyOperations([
-    { kind: 'preferences.disabledBundledActionPlugins', value: ['@nesso-how/notes'] },
+    { kind: 'preferences.disabledBundledExtensions', value: ['@nesso-how/notes'] },
   ])
   assert.equal(host.store.getState(), state)
   assert.equal(notifications, 0)

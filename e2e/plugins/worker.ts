@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
-import { actionState, countWorkers, waitFor, type CheckContext } from '../helpers.ts'
+import { contributionInvocation, countWorkers, waitFor, type CheckContext } from '../helpers.ts'
 
 export async function verifyWorker({ window, url, name, attempted }: CheckContext) {
   const code = `export const create=(...args)=>{
-    if(args.length)throw new Error('Discovery must not receive context');return [{
+    if(args.length)throw new Error('Discovery must not receive context');return {commands:[{
     id:'probe',label:{en:'Probe'},
     run:async({document,notifications,clipboard,mapId})=>{
       if(clipboard!==undefined||navigator.clipboard!==undefined)throw new Error('Unexpected clipboard access');
-      if(mapId!==null||!document.getState().mapGraph)throw new Error('Missing execution state');
+      if(mapId!==undefined||document.getState().targetMapId!==null||!document.getState().mapGraph)throw new Error('Missing execution state');
       const id=await document.addConcept({x:12,y:34});
       const result={helper:/^urn:uuid:/.test(id),dom:typeof globalThis.document==='undefined'&&typeof parent==='undefined',bridges:typeof require==='undefined'&&typeof window==='undefined'&&typeof process==='undefined'&&typeof self.nessoPlugins==='undefined',origin:location.origin};
       try{indexedDB.open('worker-probe');result.storage=false}catch{result.storage=true}
@@ -22,20 +22,20 @@ export async function verifyWorker({ window, url, name, attempted }: CheckContex
       await notifications.notify({tone:'info',title:{en:'Busy'}});
       while(true){}
     }
-  }]}`
-  await window.loadURL(`${new URL('plugin-runner/actions.html', url)}#probe`)
+  }]}}`
+  await window.loadURL(`${new URL('plugin-runner/commands.html', url)}#probe`)
   window.webContents.debugger.attach()
   const workers = () => countWorkers(window)
   const before = await workers()
-  const state = actionState()
+  const invocation = contributionInvocation()
   await window.webContents.executeJavaScript(`
     window.__probe=[];window.__complete=false;
     const channel=new MessageChannel();window.__port=channel.port1;
     channel.port1.onmessage=({data})=>{
-      if(data.type==='contribution')channel.port1.postMessage({type:'invoke',actionId:'probe',state:${JSON.stringify(state)}});
+      if(data.type==='contribution')channel.port1.postMessage({type:'invoke',contributionId:'probe',...${JSON.stringify(invocation)}});
       if(data.type==='request'){
         window.__probe.push(data.params);
-        channel.port1.postMessage({type:'response',id:data.id,ok:true,value:data.method==='document.applyOperations'?{revision:0,changed:true}:'notification'});
+        channel.port1.postMessage({type:'response',id:data.id,ok:true,value:data.method==='document.applyOperations'?{revision:0,changed:true}:null});
       }
       if(data.type==='complete')window.__complete=true;
     };

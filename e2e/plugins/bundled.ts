@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict'
 import { parseGraph, serializeGraph } from '@nesso-how/schema'
-import {
-  parseContribution,
-  parseDefinition,
-  type ActionBadgeResult,
-  type ActionState,
-} from '@nesso-how/plugin/runtime'
-import { actionState, waitFor, type CheckContext } from '../helpers.ts'
+import { parseContribution, parseDefinition, type ExtensionState } from '@nesso-how/plugin/runtime'
+import { contributionInvocation, extensionState, waitFor, type CheckContext } from '../helpers.ts'
 
 type Probe = {
   done: boolean
@@ -14,7 +9,6 @@ type Probe = {
   discoveryRequests: number
   requests: { method: string; params: { name?: string; text?: string } }[]
   complete?: { ok: boolean; error?: { code: string } }
-  badge?: ActionBadgeResult
   error?: string
 }
 
@@ -25,7 +19,7 @@ export async function verifyBundled({ window, url }: CheckContext) {
     relations: [],
     relationTypes: [],
   }
-  const state: ActionState = { ...actionState(), mapGraph: graph }
+  const state: ExtensionState = { ...extensionState(), mapGraph: graph }
   const file = {
     name: 'graph.jsonld',
     mediaType: 'application/ld+json',
@@ -37,11 +31,11 @@ export async function verifyBundled({ window, url }: CheckContext) {
     ['import', 'run'],
     ['export', 'run'],
     ['import', 'conflict'],
-    ['review', 'badge'],
+    ['review', 'discovery'],
   ] as const) {
     const invocation = phase !== 'discovery'
     const conflict = phase === 'conflict'
-    const runner = new URL('plugin-runner/actions.html', url)
+    const runner = new URL('plugin-runner/commands.html', url)
     await window.webContents.executeJavaScript(`(async()=>{
       window.__bundled={done:false,contribution:null,discoveryRequests:0,requests:[]};
       const response=await fetch(${JSON.stringify(new URL(`preinstalled/${name}/index.js`, url).href)});
@@ -55,15 +49,13 @@ export async function verifyBundled({ window, url }: CheckContext) {
         const result=window.__bundled;
         if(data.type==='contribution'){
           result.contribution=data.value;result.discoveryRequests=result.requests.length;
-           if(${phase === 'badge'}){
-             channel.port1.postMessage({type:'badge',actionId:data.value[0].id,input:{mapId:null,mapGraph:${JSON.stringify(graph)},records:[],now:0}});
-           }else if(${invocation}){
-            channel.port1.postMessage({type:'invoke',actionId:data.value[0].id,state:${JSON.stringify(state)}});
+          if(${invocation}){
+            channel.port1.postMessage({type:'invoke',contributionId:data.value.commands[0].id,...${JSON.stringify(contributionInvocation(state))}});
           }else result.done=true;
         }
         if(data.type==='request'){
           result.requests.push({method:data.method,params:data.params});
-          if(data.method==='document.refresh')channel.port1.postMessage({type:'state',state:${JSON.stringify(state)}});
+          if(data.method==='document.refresh')channel.port1.postMessage({type:'state',revision:0,state:${JSON.stringify(state)}});
           if(${conflict}&&data.method==='files.open'){
             channel.port1.postMessage({type:'response',id:data.id,ok:true,value:${JSON.stringify(file)}});return;
           }
@@ -74,7 +66,6 @@ export async function verifyBundled({ window, url }: CheckContext) {
           channel.port1.postMessage({type:'response',id:data.id,ok:allowed,...(allowed?{value:data.method==='files.save'?{saved:false}:null}:{error:{code:'denied',issues:[{path:'probe',message:'Unexpected request'}]}})});
         }
         if(data.type==='complete'){result.complete=data;result.done=true}
-        if(data.type==='badge-result'){result.badge=data.value;result.done=true}
         if(data.type==='close'){result.error=data.reason;result.done=true}
       };
       frame.contentWindow.postMessage({type:'bootstrap',guard:'probe',token:'probe',entry},'*',[channel.port2]);
@@ -86,16 +77,12 @@ export async function verifyBundled({ window, url }: CheckContext) {
       )
       assert.equal(result.error, undefined, name)
       assert.equal(result.discoveryRequests, 0, name)
-      const descriptors = parseContribution('actions', result.contribution)
+      const descriptors = parseContribution('extension', result.contribution)
       assert.deepEqual(
-        descriptors.map(({ id }) => id),
+        [...descriptors.commands, ...descriptors.panels].map(({ id }) => id),
         name === 'export' ? ['export', 'export-png'] : [name],
       )
-      if (phase === 'badge') {
-        assert.equal(descriptors[0].badge, true)
-        assert.deepEqual(result.badge, { value: 1 })
-        assert.deepEqual(result.requests, [])
-      } else if (invocation) {
+      if (invocation) {
         assert.equal(result.complete?.ok, !conflict, name)
         if (conflict) assert.equal(result.complete?.error?.code, 'stale-state')
         assert.deepEqual(

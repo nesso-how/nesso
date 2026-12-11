@@ -47,10 +47,10 @@ export function applyPreferenceOperation(
       return { ...preferences, mcpEnabled: operation.value }
     case 'preferences.panels':
       return { ...preferences, panels: { ...operation.value } }
-    case 'preferences.disabledBundledActionPlugins':
+    case 'preferences.disabledBundledExtensions':
       if (!Array.isArray(operation.value))
-        fail('preferences.disabledBundledActionPlugins', 'Expected an array')
-      return { ...preferences, disabledBundledActionPlugins: [...operation.value] }
+        fail('preferences.disabledBundledExtensions', 'Expected an array')
+      return { ...preferences, disabledBundledExtensions: [...operation.value] }
     case 'preferences.canvasTabOrder.append': {
       if (!Array.isArray(operation.ids)) fail('preferences.canvasTabOrder', 'Expected an array')
       const order = preferences.canvasTabOrder ?? []

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { host, nessoStore, registerTheme, registerVocab, useNessoStore } from '@/store'
 import type { VocabDefinition } from '@nesso-how/core'
 import type { ThemeDefinition } from '@nesso-how/plugin'
@@ -23,10 +23,10 @@ import { prepareTheme, type ThemePresentation } from '../theme/prepare.ts'
 import {
   createPluginRegistry,
   isLocalPlugin,
-  pluginMenuActions,
+  pluginCommands,
   type PluginEntry,
 } from './registry.ts'
-import { ActionFailure, loadActions, type ActionPackage } from './actions.ts'
+import { ExtensionFailure, loadExtension, type ExtensionPackage } from './extensions.ts'
 import { withInitializationTimeout } from './initialization.ts'
 import { translate } from '../i18n/index.ts'
 import { reportPluginFailure } from '../logs.ts'
@@ -39,8 +39,6 @@ import { NessoError } from '@nesso-how/errors'
 import type { AiToolResults } from '@nesso-how/ai'
 import type { IncompatiblePlugin, InstalledPlugin, PluginResult } from '../../shared/plugins.ts'
 import { createPluginPanel } from './panel.ts'
-import { createActionBadges } from './badges.ts'
-import { executeActionBadge } from './badge-execution.ts'
 import { createPluginEntry } from './entry.ts'
 import { canvasTabs } from './canvas-tabs.ts'
 import { visiblePanelBounds } from './capture.ts'
@@ -50,24 +48,29 @@ export const pluginPanel = createPluginPanel(
   notifications.api,
   window.nessoFiles,
   window.nessoPlugins?.terminate,
-  (source, actionId, error) =>
-    recordLocalError(source.name, source.local ? source.contentId : undefined, error, actionId),
+  (source, contributionId, error) =>
+    recordLocalError(
+      source.name,
+      source.local ? source.contentId : undefined,
+      error,
+      contributionId,
+    ),
 )
 export const usePluginPanel = () =>
   useSyncExternalStore(pluginPanel.subscribe, pluginPanel.getSnapshot)
 
 const themes = new Map<string, ThemePresentation>()
-const actions = new Map<string, ActionPackage>()
+const extensions = new Map<string, ExtensionPackage>()
 const active = new Map<AbortController, string>()
-const actionListeners = new Set<() => void>()
-const subscribeActions = (listener: () => void) => {
-  actionListeners.add(listener)
+const contributionListeners = new Set<() => void>()
+const subscribeContributions = (listener: () => void) => {
+  contributionListeners.add(listener)
   return () => {
-    actionListeners.delete(listener)
+    contributionListeners.delete(listener)
   }
 }
-const publishActions = () => {
-  for (const listener of actionListeners) listener()
+const publishContributions = () => {
+  for (const listener of contributionListeners) listener()
 }
 const installations = new Map<string, AbortController>()
 const changing = new Set<string>()
@@ -87,14 +90,14 @@ const recordLocalError = (
   name: string,
   contentId: string | undefined,
   error: unknown,
-  actionId?: string,
+  contributionId?: string,
 ) => {
   reportPluginFailure(name, error)
   if (contentId)
     localErrors.set(name, {
       contentId,
-      ...(actionId ? { actionId } : {}),
-      phase: error instanceof ActionFailure ? error.phase : 'load',
+      ...(contributionId ? { contributionId } : {}),
+      phase: error instanceof ExtensionFailure ? error.phase : 'load',
       message: error instanceof Error ? error.message.slice(0, 512) : 'Plugin failed',
     })
 }
@@ -107,57 +110,30 @@ registry.subscribe(() => {
     nessoStore.applyOperations([{ kind: 'preferences.canvasTabOrder.append', ids }])
   } catch {}
 })
-const bundledActions = [
+const bundledExtensions = [
   { source: exportPackage, id: 'export' },
   { source: importPackage, id: 'import' },
   { source: reviewPackage, id: 'review' },
 ]
-const actionBadges = createActionBadges(nessoStore, registry, (plugin, actionId, input, signal) => {
-  const source = actions.get(plugin.id)
-  if (!source || changing.has(plugin.id))
-    return Promise.reject(
-      new PluginError('unavailable', [{ path: 'badge', message: 'Plugin unavailable' }]),
-    )
-  return executeActionBadge(source, plugin.contribution, actionId, input, signal)
-})
-const refreshBadges = () => actionBadges.setForeground(document.visibilityState === 'visible')
-document.addEventListener('visibilitychange', refreshBadges)
-window.addEventListener('focus', refreshBadges)
-window.addEventListener('pageshow', refreshBadges)
-refreshBadges()
-import.meta.hot?.dispose(() => {
-  document.removeEventListener('visibilitychange', refreshBadges)
-  window.removeEventListener('focus', refreshBadges)
-  window.removeEventListener('pageshow', refreshBadges)
-  actionBadges.dispose()
-})
-export const useMapActionBadge = (actionId: string, mapId: string | null, visible: boolean) =>
-  useSyncExternalStore(
-    useCallback(
-      (listener: () => void) =>
-        visible ? actionBadges.watch(actionId, mapId, listener) : () => {},
-      [actionId, mapId, visible],
-    ),
-    () => (visible ? actionBadges.getValue(actionId, mapId) : null),
-  )
 const getTranslation = () => translate(nessoStore.getState().preferences.locale ?? defaultLocale)
 export const getThemePresentation = (id: string) => themes.get(id)
 export const usePlugins = () => useSyncExternalStore(registry.subscribe, registry.getSnapshot)
 export const useExternalPluginsAvailable = () =>
   useSyncExternalStore(registry.subscribe, registry.getExternalAvailable)
-export const usePluginActionsRunning = (name: string) =>
-  useSyncExternalStore(subscribeActions, () =>
+export const usePluginContributionsRunning = (name: string) =>
+  useSyncExternalStore(subscribeContributions, () =>
     [...active].some(([controller, source]) => source === name && !controller.signal.aborted),
   )
-export const useMapActions = () => usePlugins().flatMap(pluginMenuActions)
+export const useMapCommands = () => usePlugins().flatMap(pluginCommands)
 export const useCanvasTabs = () => {
   const plugins = usePlugins()
   const order = useNessoStore((state) => state.preferences.canvasTabOrder)
   return useMemo(() => canvasTabs(plugins, order), [plugins, order])
 }
-export const openCanvasTab = (actionId: string | null) => {
-  if (actionId === null) pluginPanel.close()
-  else if (pluginPanel.getSnapshot()?.actionId !== actionId) void invokeAction(actionId)
+export const openCanvasTab = (contributionId: string | null) => {
+  if (contributionId === null) pluginPanel.close()
+  else if (pluginPanel.getSnapshot()?.contributionId !== contributionId)
+    void invokeContribution(contributionId)
 }
 export const openCanvasTabAt = (index: number) => {
   if (index === 0) return openCanvasTab(null)
@@ -171,18 +147,16 @@ export const pluginMetadata = (plugin: Pick<PluginEntry, 'i18n'>, locale: Locale
   description: resolvePluginText(plugin.i18n.metadata.description, locale),
   documentation: resolvePluginText(plugin.i18n.metadata.documentation, locale),
 })
-export const stopPluginActions = () => {
+export const stopPluginContributions = () => {
   pluginPanel.invalidate()
-  actionBadges.setForeground(false)
   for (const controller of active.keys()) controller.abort()
   for (const [id, controller] of installations) {
     controller.abort()
     window.nessoPlugins?.cancel(id)
   }
 }
-export const stopActionsForPlugin = (name: string) => {
+export const stopContributionsForPlugin = (name: string) => {
   pluginPanel.invalidate(name)
-  actionBadges.invalidatePlugin(name)
   let stopped = 0
   for (const [controller, source] of active)
     if (source === name && !controller.signal.aborted) {
@@ -219,8 +193,8 @@ const packageEntry = (
     disabled: !plugin.enabled,
     ...details,
   }
-  return plugin.kind === 'actions'
-    ? { ...entry, kind: 'actions', contribution: [] }
+  return plugin.kind === 'extension'
+    ? { ...entry, kind: 'extension', contribution: { commands: [], panels: [] } }
     : { ...entry, kind: plugin.kind }
 }
 const externalEntry = (prepared: InstalledPlugin, error?: string) =>
@@ -233,7 +207,7 @@ const externalEntry = (prepared: InstalledPlugin, error?: string) =>
   )
 type DiscoveredPlugin = {
   entry: PluginEntry
-  source?: ActionPackage
+  source?: ExtensionPackage
   presentation?: ThemePresentation
 }
 const discoverExternal = async (
@@ -246,8 +220,8 @@ const discoverExternal = async (
   signal.throwIfAborted()
   const bytes = new TextEncoder().encode(verified.code)
   let discovered: DiscoveredPlugin
-  if (verified.nesso.kind === 'actions') {
-    const source: ActionPackage = {
+  if (verified.nesso.kind === 'extension') {
+    const source: ExtensionPackage = {
       name: verified.name,
       local: isLocalPlugin(prepared),
       contentId: prepared.contentId,
@@ -255,7 +229,7 @@ const discoverExternal = async (
       manifest: verified.nesso,
       i18n: verified.i18n,
     }
-    const contribution = await loadActions(
+    const contribution = await loadExtension(
       nessoStore,
       source,
       notifications.api,
@@ -263,7 +237,7 @@ const discoverExternal = async (
       undefined,
       signal,
     )
-    discovered = { source, entry: { ...externalEntry(prepared), kind: 'actions', contribution } }
+    discovered = { source, entry: { ...externalEntry(prepared), kind: 'extension', contribution } }
   } else {
     const contribution = parseDefinitionCode(
       verified.nesso.kind,
@@ -295,12 +269,12 @@ const publish = (
 ) => {
   registry.check(next)
   for (const { entry, source, presentation } of staged) {
-    if (source) actions.set(entry.id, source)
+    if (source) extensions.set(entry.id, source)
     if (presentation && entry.kind === 'theme' && entry.contribution)
       themes.set(entry.contribution.id, presentation)
   }
-  const definitions = next.filter((entry) => entry.kind !== 'actions')
-  const previous = registry.getSnapshot().filter((entry) => entry.kind !== 'actions')
+  const definitions = next.filter((entry) => entry.kind !== 'extension')
+  const previous = registry.getSnapshot().filter((entry) => entry.kind !== 'extension')
   if (
     restoring ||
     definitions.length !== previous.length ||
@@ -313,13 +287,14 @@ const publish = (
       restoring,
     )
   }
-  for (const name of actions.keys())
+  for (const name of extensions.keys())
     if (
       !next.some(
-        (entry) => entry.id === name && entry.kind === 'actions' && !entry.disabled && !entry.error,
+        (entry) =>
+          entry.id === name && entry.kind === 'extension' && !entry.disabled && !entry.error,
       )
     )
-      actions.delete(name)
+      extensions.delete(name)
   for (const id of themes.keys())
     if (!next.some((entry) => entry.kind === 'theme' && entry.contribution?.id === id))
       themes.delete(id)
@@ -343,7 +318,7 @@ export async function initializeExternalPlugins(signal: AbortSignal) {
         new NessoError([
           {
             path: 'apiVersion',
-            message: `Targets plugin API ${plugin.apiVersion}; this app supports only API ${pluginApiVersion}`,
+            message: `Targets plugin API ${plugin.apiVersion}; this app supports plugin API ${pluginApiVersion}`,
           },
         ]),
       )
@@ -436,7 +411,7 @@ export async function initializeExternalPlugins(signal: AbortSignal) {
           ])
         changing.add(entry.id)
         locked = true
-        stopActionsForPlugin(entry.id)
+        stopContributionsForPlugin(entry.id)
         result(await bridge.settle(event.id, event.package.contentId, true))
         localErrors.delete(entry.id)
         publish(
@@ -472,11 +447,11 @@ export async function setPluginEnabled(target: PluginEntry, enabled: boolean) {
     .getSnapshot()
     .find((plugin) => plugin.id === target.id && plugin.contentId === target.contentId)
   const bridge = window.nessoPlugins
-  const bundled = bundledActions.find(({ source }) => source.name === target.id)
+  const bundled = bundledExtensions.find(({ source }) => source.name === target.id)
   if (!entry || (entry.contentId ? !bridge : !bundled)) return
   if (changing.size) return notifyBusy(enabled ? 'pluginEnableFailed' : 'pluginDisableFailed')
   changing.add(entry.id)
-  stopActionsForPlugin(entry.id)
+  stopContributionsForPlugin(entry.id)
   const controller = new AbortController()
   try {
     let discovered: DiscoveredPlugin
@@ -502,16 +477,16 @@ export async function setPluginEnabled(target: PluginEntry, enabled: boolean) {
       const record = result(await bridge.setEnabled(entry.contentId, enabled))
       discovered = loaded ?? { entry: externalEntry(record) }
     } else {
-      discovered = await discoverBundledActions(bundledActionPackage(bundled!), enabled)
+      discovered = await discoverBundledExtension(bundledExtensionPackage(bundled!), enabled)
       registry.check(
         registry
           .getSnapshot()
           .map((previous) => (previous.id === entry.id ? discovered.entry : previous)),
       )
-      const disabled = nessoStore.getState().preferences.disabledBundledActionPlugins ?? []
+      const disabled = nessoStore.getState().preferences.disabledBundledExtensions ?? []
       nessoStore.applyOperations([
         {
-          kind: 'preferences.disabledBundledActionPlugins',
+          kind: 'preferences.disabledBundledExtensions',
           value: [...disabled.filter((id) => id !== entry.id), ...(enabled ? [] : [entry.id])],
         },
       ])
@@ -544,7 +519,7 @@ export async function removeExternalPlugin(contentId: string) {
   if (!entry || !window.nessoPlugins) return
   if (changing.size) return notifyBusy('pluginRemoveFailed')
   changing.add(entry.id)
-  stopActionsForPlugin(entry.id)
+  stopContributionsForPlugin(entry.id)
   try {
     result(await window.nessoPlugins.remove(contentId))
     localErrors.delete(entry.id)
@@ -619,15 +594,15 @@ export async function proposeLocalPlugin(
   }
 }
 
-function bundledActionPackage({ source, id }: (typeof bundledActions)[number]) {
+function bundledExtensionPackage({ source, id }: (typeof bundledExtensions)[number]) {
   const manifest = parsePluginManifest(source.nesso)
-  if (manifest.kind !== 'actions')
+  if (manifest.kind !== 'extension')
     throw new PluginError('invalid-input', [
-      { path: 'manifest.kind', message: 'Expected an action package' },
+      { path: 'manifest.kind', message: 'Expected an extension package' },
     ])
   const i18n = parsePluginI18n(source.i18n)
   const { author, repository } = parsePackageIdentity(source)
-  const packageEntry: ActionPackage = {
+  const packageEntry: ExtensionPackage = {
     name: source.name,
     local: false,
     entry: createPluginEntry(`preinstalled/${id}/index.js`),
@@ -639,18 +614,20 @@ function bundledActionPackage({ source, id }: (typeof bundledActions)[number]) {
     version: source.version,
     author,
     repository,
-    kind: 'actions' as const,
+    kind: 'extension' as const,
     i18n,
     access: { writes: manifest.writes, capabilities: manifest.capabilities },
   }
   return { packageEntry, entry }
 }
 
-async function discoverBundledActions(
-  { packageEntry, entry }: ReturnType<typeof bundledActionPackage>,
+async function discoverBundledExtension(
+  { packageEntry, entry }: ReturnType<typeof bundledExtensionPackage>,
   enabled: boolean,
 ): Promise<DiscoveredPlugin> {
-  const contribution = enabled ? await loadActions(nessoStore, packageEntry, notifications.api) : []
+  const contribution = enabled
+    ? await loadExtension(nessoStore, packageEntry, notifications.api)
+    : { commands: [], panels: [] }
   return {
     entry: { ...entry, disabled: !enabled, contribution },
     source: enabled ? packageEntry : undefined,
@@ -701,31 +678,37 @@ export async function initializeBundledPlugins() {
     if (entry.kind === 'theme' && entry.contribution) registerTheme(entry.contribution)
     if (entry.kind === 'vocab' && entry.contribution) registerVocab(entry.contribution)
   }
-  const commands = await initializeBundledActions()
-  for (const { entry, source } of commands) if (source) actions.set(entry.id, source)
+  const commands = await initializeBundledExtensions()
+  for (const { entry, source } of commands) if (source) extensions.set(entry.id, source)
   registry.replace([...entries, ...commands.map(({ entry }) => entry)])
 }
 
-async function initializeBundledActions() {
-  const { disabledBundledActionPlugins = [], locale = defaultLocale } =
+async function initializeBundledExtensions() {
+  const { disabledBundledExtensions = [], locale = defaultLocale } =
     nessoStore.getState().preferences
   const t = getTranslation()
   const commands = await Promise.all(
-    bundledActions.map(async (bundled): Promise<DiscoveredPlugin> => {
-      const prepared = bundledActionPackage(bundled)
+    bundledExtensions.map(async (bundled): Promise<DiscoveredPlugin> => {
+      const prepared = bundledExtensionPackage(bundled)
       const { entry } = prepared
       try {
-        return await discoverBundledActions(
+        return await discoverBundledExtension(
           prepared,
-          !disabledBundledActionPlugins.includes(entry.id),
+          !disabledBundledExtensions.includes(entry.id),
         )
       } catch (error) {
         reportPluginFailure(
           entry.id,
           error,
-          error instanceof ActionFailure ? error.stage : undefined,
+          error instanceof ExtensionFailure ? error.stage : undefined,
         )
-        return { entry: { ...entry, contribution: [], error: t('pluginUnavailable') } }
+        return {
+          entry: {
+            ...entry,
+            contribution: { commands: [], panels: [] },
+            error: t('pluginUnavailable'),
+          },
+        }
       }
     }),
   )
@@ -743,28 +726,32 @@ async function initializeBundledActions() {
   return commands
 }
 
-export const preloadPluginPanels = () => pluginPanel.preload([...actions.values()])
+export const preloadPluginPanels = () => pluginPanel.preload([...extensions.values()])
 
-export async function invokeAction(
-  actionId: string,
+export async function invokeContribution(
+  contributionId: string,
   mapId = nessoStore.getState().workspace.activeMapId,
 ) {
   const plugin = registry
     .getSnapshot()
     .find(
-      (entry) => entry.kind === 'actions' && entry.contribution.some(({ id }) => id === actionId),
+      (entry) =>
+        entry.kind === 'extension' &&
+        [...entry.contribution.commands, ...entry.contribution.panels].some(
+          ({ id }) => id === contributionId,
+        ),
     )
-  const source = plugin && actions.get(plugin.id)
-  if (!source || plugin?.kind !== 'actions' || changing.has(plugin.id)) return
+  const source = plugin && extensions.get(plugin.id)
+  if (!source || plugin?.kind !== 'extension' || changing.has(plugin.id)) return
   const controller = new AbortController()
   active.set(controller, source.name)
-  publishActions()
+  publishContributions()
   try {
-    const invocation = { actionId, mapId, descriptors: plugin.contribution }
-    if (plugin.contribution.find(({ id }) => id === actionId)?.ui)
+    const invocation = { contributionId, mapId, descriptors: plugin.contribution }
+    if (plugin.contribution.panels.some(({ id }) => id === contributionId))
       await pluginPanel.open(source, invocation, controller.signal)
     else
-      await loadActions(
+      await loadExtension(
         nessoStore,
         source,
         notifications.api,
@@ -774,17 +761,17 @@ export async function invokeAction(
       )
   } catch (error) {
     if (error instanceof PluginError && error.code === 'cancelled') return
-    recordLocalError(plugin.id, localContentId(plugin), error, actionId)
+    recordLocalError(plugin.id, localContentId(plugin), error, contributionId)
     const t = getTranslation()
     const locale = nessoStore.getState().preferences.locale ?? defaultLocale
     notifications.api.notify({
       tone: 'warning',
-      title: t('pluginActionFailed'),
+      title: t('pluginExtensionFailed'),
       description:
         error instanceof PluginError && error.code === 'stale-state'
-          ? t('pluginActionConflictDescription', { name: pluginMetadata(plugin, locale).name })
+          ? t('pluginExtensionConflictDescription', { name: pluginMetadata(plugin, locale).name })
           : [
-              t('pluginActionFailedDescription', { name: pluginMetadata(plugin, locale).name }),
+              t('pluginExtensionFailedDescription', { name: pluginMetadata(plugin, locale).name }),
               error instanceof PluginError
                 ? error.displayMessage
                   ? resolvePluginText(error.displayMessage, locale)
@@ -796,6 +783,6 @@ export async function invokeAction(
     })
   } finally {
     active.delete(controller)
-    publishActions()
+    publishContributions()
   }
 }

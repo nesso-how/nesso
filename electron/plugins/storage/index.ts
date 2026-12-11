@@ -9,7 +9,7 @@ import {
   verifyPluginPackage,
   type PreparedPlugin,
 } from '@nesso-how/plugin/package'
-import { parsePluginI18n, pluginApiVersion } from '@nesso-how/plugin/runtime'
+import { isPluginApiVersion, parsePluginI18n, supportsPluginApi } from '@nesso-how/plugin/runtime'
 import {
   npmIntegrity,
   type IncompatiblePlugin,
@@ -40,11 +40,19 @@ const encode = ({ enabled, npmIntegrity, ...prepared }: InstalledPlugin) =>
   JSON.stringify({ version: 1, package: prepared, enabled, npmIntegrity })
 const incompatibleRecord = z.object({
   nesso: z.object({
-    apiVersion: z
-      .number()
-      .int()
-      .refine((value) => value !== pluginApiVersion),
-    kind: z.enum(['actions', 'theme', 'vocab']),
+    apiVersion: z.union([
+      z
+        .number()
+        .int()
+        .transform((value) => String(value)),
+      z
+        .string()
+        .refine(isPluginApiVersion)
+        .refine((value) => !supportsPluginApi(value)),
+    ]),
+    kind: z
+      .enum(['actions', 'extension', 'theme', 'vocab'])
+      .transform((kind) => (kind === 'actions' ? 'extension' : kind)),
   }),
   contentId: z.string().regex(/^[a-f0-9]{64}$/),
   enabled: z.boolean(),

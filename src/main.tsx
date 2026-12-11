@@ -7,7 +7,7 @@ import {
   initializeBundledPlugins,
   initializeExternalPlugins,
   preloadPluginPanels,
-  stopPluginActions,
+  stopPluginContributions,
 } from '@/plugins'
 import { notifications } from '@/notifications'
 import { host, startAutosave } from '@/store'
@@ -49,7 +49,7 @@ root.render(
 
 const framePolicy = document.createElement('meta')
 framePolicy.httpEquiv = 'Content-Security-Policy'
-framePolicy.content = `frame-src ${['actions', 'panel'].map((name) => new URL(`plugin-runner/${name}.html`, document.baseURI).href).join(' ')}`
+framePolicy.content = `frame-src ${['commands', 'panel'].map((name) => new URL(`plugin-runner/${name}.html`, document.baseURI).href).join(' ')}`
 document.head.append(framePolicy)
 
 const showPluginRecovery = (message: string, label: string, action: () => void) => {
@@ -77,7 +77,7 @@ const stopTheme = connectTheme(host, systemDark, (definition, scheme) => {
 })
 const externalStartup = new AbortController()
 const stopExternalPlugins = await initializeExternalPlugins(externalStartup.signal)
-const persistence = startAutosave(stopPluginActions)
+const persistence = startAutosave(stopPluginContributions)
 const stopChat = () => chat?.stop()
 const getTranslation = () => translate(host.store.getState().preferences.locale ?? defaultLocale)
 const stopMcp = window.nessoMcp
@@ -99,7 +99,7 @@ const stopMcp = window.nessoMcp
   : () => {}
 window.addEventListener('pagehide', stopChat)
 window.addEventListener('pagehide', stopMcp)
-window.addEventListener('pagehide', stopPluginActions)
+window.addEventListener('pagehide', stopPluginContributions)
 window.addEventListener('pagehide', stopExternalPlugins)
 import.meta.hot?.dispose(() => {
   stopTheme()
@@ -107,11 +107,11 @@ import.meta.hot?.dispose(() => {
   persistence.dispose()
   chat?.dispose()
   stopMcp()
-  stopPluginActions()
+  stopPluginContributions()
   stopExternalPlugins()
   window.removeEventListener('pagehide', stopChat)
   window.removeEventListener('pagehide', stopMcp)
-  window.removeEventListener('pagehide', stopPluginActions)
+  window.removeEventListener('pagehide', stopPluginContributions)
   window.removeEventListener('pagehide', stopExternalPlugins)
 })
 

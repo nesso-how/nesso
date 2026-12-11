@@ -7,24 +7,40 @@ import {
   parsePluginManifest,
   parsePluginMessage,
   PluginError,
+  pluginApiVersion,
   resolvePluginText,
+  supportsPluginApi,
 } from '../src/runtime.ts'
 import { failureMessage, pluginErrorCode } from '../src/errors.ts'
 
 const manifest = {
-  apiVersion: 8,
-  kind: 'actions',
+  apiVersion: pluginApiVersion,
+  kind: 'extension',
   entry: 'dist/index.js',
   writes: ['selection.set'],
   capabilities: [],
 }
 
-test('manifests and action descriptors reject unknown authority, duplicates and oversized labels', () => {
-  assert.equal(parsePluginManifest(manifest).kind, 'actions')
+test('plugin API compatibility accepts the same major up to the supported minor', () => {
+  const [major, minor] = pluginApiVersion.split('.').map(Number)
+  assert.ok(supportsPluginApi(`${major}.0`))
+  assert.ok(supportsPluginApi(pluginApiVersion))
+  assert.ok(!supportsPluginApi(`${major}.${minor + 1}`))
+  assert.ok(!supportsPluginApi(`${major + 1}.0`))
+  assert.ok(!supportsPluginApi(`${major - 1}.${minor}`))
+  assert.ok(!supportsPluginApi(`${major}`))
+  for (const value of ['9.0', '9.1', '9.2']) assert.ok(supportsPluginApi(value, '9.2'), value)
+  for (const value of ['9.3', '8.2', '10.0']) assert.ok(!supportsPluginApi(value, '9.2'), value)
+})
+
+test('manifests and contribution descriptors reject unknown authority, duplicates and oversized labels', () => {
+  assert.equal(parsePluginManifest(manifest).kind, 'extension')
   assert.deepEqual(
-    parsePluginManifest({ ...manifest, capabilities: ['files', 'notifications', 'storage', 'ui'] })
-      .capabilities,
-    ['files', 'notifications', 'storage', 'ui'],
+    parsePluginManifest({
+      ...manifest,
+      capabilities: ['files', 'notifications', 'panels', 'storage'],
+    }).capabilities,
+    ['files', 'notifications', 'panels', 'storage'],
   )
   assert.deepEqual(
     parsePluginManifest({
@@ -37,7 +53,7 @@ test('manifests and action descriptors reject unknown authority, duplicates and 
         'concept.position',
         'concept.positions',
         'concept.add',
-        'concept.remove',
+        'concept.delete',
         'relation.connect',
         'relation.reconnect',
         'relation.type',
@@ -51,10 +67,14 @@ test('manifests and action descriptors reject unknown authority, duplicates and 
     16,
   )
   for (const value of [
-    { ...manifest, apiVersion: 1 },
-    { ...manifest, apiVersion: 2 },
-    { ...manifest, apiVersion: 3 },
-    { ...manifest, apiVersion: 7 },
+    { ...manifest, apiVersion: 8 },
+    { ...manifest, apiVersion: 9 },
+    { ...manifest, apiVersion: '9' },
+    { ...manifest, apiVersion: '8.0' },
+    { ...manifest, apiVersion: '10.0' },
+    { ...manifest, apiVersion: '9.999' },
+    { ...manifest, apiVersion: '09.0' },
+    { ...manifest, apiVersion: '9.0.0' },
     { ...manifest, network: true },
     { ...manifest, writes: ['selection.set', 'selection.set'] },
     { ...manifest, operations: [] },
@@ -62,6 +82,7 @@ test('manifests and action descriptors reject unknown authority, duplicates and 
     { ...manifest, styles: [] },
     { ...manifest, styles: ['dist/index.css'] },
     { ...manifest, writes: ['viewport.set'] },
+    { ...manifest, writes: ['concept.remove'] },
     { ...manifest, writes: ['preferences.renderer'] },
     { ...manifest, writes: ['document.reset'] },
     { ...manifest, writes: ['history.undo'] },
@@ -87,23 +108,25 @@ test('manifests and action descriptors reject unknown authority, duplicates and 
   ])
     assert.throws(() => parsePluginManifest(value), PluginError)
   const descriptor = { id: 'example', label: { en: 'Example' } }
-  assert.deepEqual(parseContribution('actions', [descriptor]), [descriptor])
-  assert.deepEqual(parseContribution('actions', [{ ...descriptor, icon: 'download' }]), [
-    { ...descriptor, icon: 'download' },
-  ])
-  assert.deepEqual(parseContribution('actions', [{ ...descriptor, ui: true }]), [
-    { ...descriptor, ui: true },
-  ])
+  const panel = { id: 'panel', label: { en: 'Panel' }, icon: 'download' }
   for (const value of [
-    [],
-    [descriptor, descriptor],
-    [{ ...descriptor, icon: 'Download' }],
-    [{ ...descriptor, run: true }],
-    [{ ...descriptor, ui: false }],
-    [{ ...descriptor, ui: 'sidebar' }],
-    [{ ...descriptor, ui: () => null }],
+    { commands: [descriptor], panels: [] },
+    { commands: [], panels: [panel] },
+    { commands: [descriptor], panels: [panel] },
   ])
-    assert.throws(() => parseContribution('actions', value), PluginError)
+    assert.deepEqual(parseContribution('extension', value), value)
+  for (const value of [
+    [descriptor],
+    { commands: [] },
+    { commands: [], panels: [] },
+    { commands: [descriptor, descriptor], panels: [] },
+    { commands: [descriptor], panels: [descriptor] },
+    { commands: [{ ...descriptor, icon: 'Download' }], panels: [] },
+    { commands: [{ ...descriptor, run: true }], panels: [] },
+    { commands: [], panels: [{ ...panel, ui: true }] },
+    { commands: [descriptor], panels: [], badges: [] },
+  ])
+    assert.throws(() => parseContribution('extension', value), PluginError)
   for (const kind of ['theme', 'vocab']) {
     const definition = { ...manifest, kind, entry: 'definition.json', writes: [] }
     assert.equal(parsePluginManifest(definition).kind, kind)
@@ -115,7 +138,7 @@ test('manifests and action descriptors reject unknown authority, duplicates and 
       { capabilities: ['files'] },
       { capabilities: ['notifications'] },
       { capabilities: ['storage'] },
-      { capabilities: ['ui'] },
+      { capabilities: ['panels'] },
       { styles: [] },
       { styles: ['dist/index.css'] },
     ])
@@ -135,6 +158,8 @@ test('package translations require localized metadata and admit only bounded pla
   assert.deepEqual(parsePluginI18n(catalog), catalog)
   assert.equal(resolvePluginText(catalog.action, 'it'), 'Esegui esempio')
   assert.equal(resolvePluginText(catalog.action, 'zh-CN'), 'Run example')
+  assert.equal(resolvePluginText(catalog.action, 'fr'), 'Run example')
+  assert.equal(resolvePluginText(catalog.action, 'toString'), 'Run example')
   assert.equal(resolvePluginText(metadata.description, 'it'), 'Description')
   for (const value of [
     undefined,

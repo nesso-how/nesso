@@ -1,5 +1,4 @@
-import type { MapGraphSnapshot } from '@nesso-how/plugin'
-import type { ActionContribution } from '@nesso-how/plugin/runtime'
+import type { ExtensionContributions, MapGraphSnapshot } from '@nesso-how/plugin'
 import { newIri, serializeGraph, type RelationBend } from '@nesso-how/schema'
 import source from '../package.json' with { type: 'json' }
 
@@ -9,8 +8,9 @@ function serializeMap(graph: MapGraphSnapshot, map?: { name: string; notes?: str
   const members = graph.concepts.flatMap(({ id, position, color, bold, italic, strikethrough }) =>
     position ? [{ id, position: { ...position }, color, bold, italic, strikethrough }] : [],
   )
-  const relationBends = graph.relations.flatMap(({ bend, ...relation }): RelationBend[] =>
-    bend ? [{ ...relation, bend }] : [],
+  const relationBends = graph.relations.flatMap(
+    ({ source, predicate, target, bend }): RelationBend[] =>
+      bend ? [{ source, predicate, target, bend }] : [],
   )
   return serializeGraph(
     {
@@ -26,14 +26,14 @@ function serializeMap(graph: MapGraphSnapshot, map?: { name: string; notes?: str
   )
 }
 
-export const create = (): readonly ActionContribution[] =>
-  (['jsonld', 'png'] as const).map((format) => ({
+export const create = (): ExtensionContributions => ({
+  commands: (['jsonld', 'png'] as const).map((format) => ({
     id: format === 'png' ? 'export-png' : 'export',
     label: format === 'png' ? i18n.pngLabel : i18n.label,
     icon: 'download',
-    run: async ({ document, files, images, notifications, mapId }) => {
+    run: async ({ document, files, images, notifications }) => {
       const state = await document.refresh()
-      const map = state.workspace.maps.find(({ id }) => id === mapId)
+      const map = state.workspace.maps.find(({ id }) => id === state.targetMapId)
       const name = map?.name ?? 'graph'
       const filename =
         name
@@ -57,4 +57,5 @@ export const create = (): readonly ActionContribution[] =>
         description: format === 'png' ? i18n.pngExportedDescription : i18n.mapExportedDescription,
       })
     },
-  }))
+  })),
+})

@@ -14,9 +14,22 @@ Plugins own their private data formats and migrations. When the host migrates st
 
 ## Plugin API
 
-Nesso supports only the current plugin API version. It has no adapters or feature negotiation, and superseded API versions have no promised support period. If a plugin targets an unsupported version, Nesso doesn't load it but keeps its installed record and private data.
+A plugin declares `apiVersion` as a `"major.minor"` string, and one version covers extensions, themes, and vocabularies. Nesso loads a plugin when its major matches the host's and its minor is not newer. It has no adapters or feature negotiation, and earlier majors have no promised support period. If a plugin targets an unsupported version, Nesso doesn't load it but keeps its installed record and private data.
 
-An `apiVersion` describes the complete contract, including behavior and permissions, and a plugin that is compatible with that version stays compatible as the app changes. Any change that requires a newer host therefore gets a new API version, even if it only adds a method. Release notes explain incompatible changes and any plugin updates they require. An API update does not grant extra permissions or migrate private plugin data.
+An `apiVersion` describes the complete contract, including behavior and permissions. Additions, such as optional snapshot fields, operations, capabilities, methods, contribution types, or values in an open list, bump the minor, so existing plugins keep working on newer hosts. Any change that can break an existing plugin bumps the major. Release notes explain incompatible changes and any plugin updates they require. An API update does not grant extra permissions or migrate private plugin data.
+
+The contract covers the public exports of `@nesso-how/plugin`, the manifest, the host behavior and permissions that plugins can observe through them, wherever the host implements them, and the implicit contracts below. A change to any of them bumps `pluginApiVersion` in [the runtime](../packages/plugin/src/runtime.ts) in the same pull request. The host owns the runtime and its message protocol, so changes that plugins cannot observe through the SDK need no bump.
+
+Plugins must tolerate values they don't know in open lists: selection kinds, error codes, and locales. Contracts that aren't in the declarations follow the same version:
+
+| Contract                   | Addition | Removal or change                                                        |
+| -------------------------- | -------- | ------------------------------------------------------------------------ |
+| React supplied by the host | None     | A React major is an API major. React minors and patches are not changes. |
+| Theme tokens               | Minor    | Major, because `@nesso-how/ui` bundled into older panels reads them      |
+| Locales                    | Minor    | Major                                                                    |
+| Icons                      | Minor    | Visual only, because unknown names show a default icon                   |
+
+Concept, relation, relation-type, and map IDs are opaque to plugins, and existing IDs never change format because plugins store them in private data. New kinds of entities may use new formats.
 
 ## Downgrades and backups
 
@@ -40,7 +53,7 @@ Each module validates and converts the formats it uses, and the table below link
 | Conversation record                                       | [Chat schema](../packages/ai/src/chat.ts)                                                                               | [Store migrations](../src/store/migrations.ts)                                         |
 | Plugin data envelope                                      | [Storage schema](../src/store/plugin-storage.ts)                                                                        | [Store migrations](../src/store/migrations.ts)                                         |
 | Backup envelope                                           | [Backup schema](../shared/backup.ts)                                                                                    | No envelope migrations yet. Records use [store migrations](../src/store/migrations.ts) |
-| Plugin API, theme and vocabulary definitions              | [Manifest and runtime schemas](../packages/plugin/src/runtime.ts)                                                       | Not applicable. Unsupported API versions are rejected                                  |
+| Plugin API, theme and vocabulary definitions              | [Manifest and runtime schemas](../packages/plugin/src/runtime.ts)                                                       | Not applicable. Plugins from another major or a newer minor are rejected               |
 | Review private data                                       | [Progress schema](../plugins/review/src/progress.ts)                                                                    | [Review migrations](../plugins/review/src/migrations.ts)                               |
 | Backup folder configuration                               | [Configuration schema](../electron/persistence/automatic-backups.ts)                                                    | No migrations yet                                                                      |
 | Record replacement journal                                | [Journal schema](../electron/persistence/record-replacement.ts)                                                         | No migrations yet                                                                      |

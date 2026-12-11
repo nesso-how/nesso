@@ -1,5 +1,5 @@
-import { createPluginClient, PluginError, type ActionContribution } from './runtime.ts'
-import { validateActions } from './module.ts'
+import { createPluginClient, PluginError, type ExtensionContributions } from './runtime.ts'
+import { validateExtension } from './module.ts'
 import { failureMessage } from './errors.ts'
 
 const runtime: string = JSON.parse(
@@ -8,7 +8,7 @@ const runtime: string = JSON.parse(
 const load = (entry: string) =>
   Promise.all([
     import(entry) as Promise<{
-      create: () => readonly ActionContribution[] | Promise<readonly ActionContribution[]>
+      create: () => ExtensionContributions | Promise<ExtensionContributions>
     }>,
     import(runtime) as Promise<typeof import('./react.ts')>,
   ])
@@ -49,7 +49,7 @@ const bootstrap = (event: MessageEvent) => {
   port.addEventListener('message', async ({ data }) => {
     if (data?.type !== 'invoke' || client) return
     try {
-      client = createPluginClient(port, data.state)
+      client = createPluginClient(port, data)
       const applyTheme = () => {
         const { theme, colorScheme, locale } = client!.getPresentation()
         document.documentElement.lang = locale
@@ -62,12 +62,12 @@ const bootstrap = (event: MessageEvent) => {
       client.context.signal.addEventListener('abort', unmount, { once: true })
       const [module, { React, ReactDOM, ReactDOMClient }] = await modules!
       if (client.context.signal.aborted) return
-      const actions = await module.create()
-      validateActions(actions)
+      const contributions = await module.create()
+      validateExtension(contributions)
       if (client.context.signal.aborted) return
-      const action = actions.find(({ id }) => id === data.actionId)
-      if (!action?.ui)
-        throw new PluginError('invalid-input', [{ path: 'ui', message: 'Missing action UI' }])
+      const panel = contributions.panels?.find(({ id }) => id === data.contributionId)
+      if (!panel)
+        throw new PluginError('invalid-input', [{ path: 'panel', message: 'Missing panel' }])
       port.postMessage({ type: 'panel-mounting' })
       let rendered = true
       root = ReactDOMClient.createRoot(document.getElementById('root')!, {
@@ -76,7 +76,7 @@ const bootstrap = (event: MessageEvent) => {
           close(error)
         },
       })
-      ReactDOM.flushSync(() => root!.render(React.createElement(action.ui!, client!.context)))
+      ReactDOM.flushSync(() => root!.render(React.createElement(panel.component, client!.context)))
       if (rendered && !client.context.signal.aborted) port.postMessage({ type: 'panel-ready' })
     } catch (error) {
       if (cleanup === dispose && !client?.context.signal.aborted) close(error)

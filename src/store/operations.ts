@@ -38,10 +38,15 @@ import { applyPreferenceOperation, type OperationRegistry } from './preference-o
 
 export const conceptPlacementOffset = Object.freeze({ x: 160, y: 100 })
 
-type Removal = Extract<HostOperation, { kind: 'concept.remove' | 'relation.remove' }>
+type Removal = Extract<
+  HostOperation,
+  { kind: 'concept.remove' | 'concept.delete' | 'relation.remove' }
+>
 type Member = WorkspaceMap['members'][number]
 const isRemoval = (operation: HostOperation): operation is Removal =>
-  operation.kind === 'concept.remove' || operation.kind === 'relation.remove'
+  operation.kind === 'concept.remove' ||
+  operation.kind === 'concept.delete' ||
+  operation.kind === 'relation.remove'
 
 const byId = ({ id }: { readonly id: string }) => id
 
@@ -396,8 +401,8 @@ export const samePreferences = (left: Preferences, right: Preferences): boolean 
   left.introSeen === right.introSeen &&
   (left.mcpEnabled ?? false) === (right.mcpEnabled ?? false) &&
   sameItems(
-    left.disabledBundledActionPlugins ?? [],
-    right.disabledBundledActionPlugins ?? [],
+    left.disabledBundledExtensions ?? [],
+    right.disabledBundledExtensions ?? [],
     (a, b) => a === b,
   ) &&
   sameItems(left.canvasTabOrder ?? [], right.canvasTabOrder ?? [], (a, b) => a === b) &&
@@ -521,6 +526,19 @@ export const applyStateOperations = (
     })
   }
 
+  const lowestMember = (members: readonly Member[]) =>
+    members.reduce<Member | undefined>(
+      (lowest, member) => (!lowest || member.position.y > lowest.position.y ? member : lowest),
+      undefined,
+    )
+  const beside = (neighbor: Member | undefined) =>
+    neighbor
+      ? {
+          x: neighbor.position.x + conceptPlacementOffset.x,
+          y: neighbor.position.y + conceptPlacementOffset.y,
+        }
+      : { x: 0, y: 0 }
+
   const placeMember = (
     id: string,
     members: readonly Member[],
@@ -538,19 +556,8 @@ export const applyStateOperations = (
     )
     const neighbor =
       (relation && placed.get(relation.source === id ? relation.target : relation.source)) ??
-      members.reduce<Member | undefined>(
-        (lowest, member) => (!lowest || member.position.y > lowest.position.y ? member : lowest),
-        undefined,
-      )
-    return {
-      id,
-      position: neighbor
-        ? {
-            x: neighbor.position.x + conceptPlacementOffset.x,
-            y: neighbor.position.y + conceptPlacementOffset.y,
-          }
-        : { x: 0, y: 0 },
-    }
+      lowestMember(members)
+    return { id, position: beside(neighbor) }
   }
 
   const updateRelation = (
@@ -590,6 +597,24 @@ export const applyStateOperations = (
     const { relationBends, ...metadata } = next
     maps.set(id, relationBends?.length === 0 ? metadata : next)
     if (maps.items !== workspace.maps) workspace = { ...workspace, maps: maps.items }
+  }
+
+  const bendRelation = (key: string, value: number): void => {
+    const relation = relations.get(key) ?? fail('relation.id', 'Unknown relation')
+    const mapId = workspace.activeMapId ?? fail('workspace.activeMapId', 'No active map')
+    updateMap(mapId, (map) => {
+      if (
+        !map.members.some(({ id }) => id === relation.source) ||
+        !map.members.some(({ id }) => id === relation.target)
+      )
+        fail('relation.bend', 'Relation is not in the map')
+      const bend = { ...relation, bend: value }
+      const bends = map.relationBends ?? []
+      const relationBends = bends.some((item) => relationKey(item) === key)
+        ? bends.map((item) => (relationKey(item) === key ? bend : item))
+        : [...bends, bend]
+      return { ...map, relationBends: relationBends.filter((item) => item.bend !== 0) }
+    })
   }
 
   const placeMap = (id: string, groupId: string | null, beforeId: string | null): void => {
@@ -632,16 +657,36 @@ export const applyStateOperations = (
 
   const removedConcepts = new Set<string>()
   const removedRelations = new Set<string>()
+  const unlinked = new Set<string>()
+  const deletesFromGraph = (removal: Extract<Removal, { kind: 'concept.delete' }>): boolean => {
+    const mapId = 'mapId' in removal ? removal.mapId : workspace.activeMapId
+    if (mapId === null || !concepts.get(removal.id)) return true
+    const key = JSON.stringify([mapId, removal.id])
+    const member = (map: WorkspaceMap) => map.members.some(({ id }) => id === removal.id)
+    if (!member(maps.get(mapId) ?? fail('map.id', 'Unknown map')))
+      return unlinked.has(key) ? false : fail('map.members', 'Concept is not in the active map')
+    if (!maps.items.some((map) => map.id !== mapId && member(map))) return true
+    updateMap(mapId, (map) => ({
+      ...map,
+      members: map.members.filter(({ id }) => id !== removal.id),
+    }))
+    unlinked.add(key)
+    return false
+  }
+
   const remove = (removals: readonly Removal[]): void => {
     const conceptIds = new Set<string>()
     const relationIds = new Set<string>()
-    for (const { kind, id } of removals) {
+    for (const removal of removals) {
+      const { kind, id } = removal
       if (kind === 'relation.remove') {
         if (relations.get(id)) {
           relationOrigins.delete(id)
           relationIds.add(id)
         } else if (!removedRelations.has(id)) fail('relation.id', 'Unknown relation')
-      } else if (concepts.get(id)) conceptIds.add(id)
+      } else if (conceptIds.has(id)) continue
+      else if (kind === 'concept.delete' && !deletesFromGraph(removal)) continue
+      else if (concepts.get(id)) conceptIds.add(id)
       else if (!removedConcepts.has(id)) fail('concept.id', 'Unknown concept')
     }
     if (conceptIds.size + relationIds.size === 0) return
@@ -762,10 +807,7 @@ export const applyStateOperations = (
           updateMap(workspace.activeMapId, (map) => {
             if (map.members.some(({ id }) => id === operation.id)) return map
             const origin = source && map.members.find(({ id }) => id === source.id)
-            const position = operation.position ?? {
-              x: (origin?.position.x ?? 0) + conceptPlacementOffset.x,
-              y: (origin?.position.y ?? 0) + conceptPlacementOffset.y,
-            }
+            const position = operation.position ?? beside(origin ?? lowestMember(map.members))
             return {
               ...map,
               members: [
@@ -781,6 +823,7 @@ export const applyStateOperations = (
         break
       }
       case 'concept.remove':
+      case 'concept.delete':
       case 'relation.remove': {
         let end = index + 1
         while (end < operations.length && isRemoval(operations[end])) end++
@@ -790,7 +833,9 @@ export const applyStateOperations = (
       }
       case 'relation.connect': {
         let type = 'typeId' in operation ? knownType(operation.typeId) : operation.type
-        if (!operation.source || !operation.target || operation.source === operation.target) break
+        const bend = 'bend' in operation ? operation.bend : undefined
+        const self = operation.source === operation.target
+        if (!operation.source || !operation.target || (self && bend === undefined)) break
         if (!type) {
           const vocab = activeVocab()
           type = vocab.relationTypes.find((item) => item.id === vocab.defaultTypeId) ?? {
@@ -800,11 +845,13 @@ export const applyStateOperations = (
         }
         const relation = { source: operation.source, predicate: type.id, target: operation.target }
         const key = relationKey(relation)
-        if (relations.get(key)) break
-        withType(type)
-        relationOrigins.delete(key)
-        relations.add(relation)
-        selected = [{ kind: 'relation', id: key }]
+        if (!self && !relations.get(key)) {
+          withType(type)
+          relationOrigins.delete(key)
+          relations.add(relation)
+          selected = [{ kind: 'relation', id: key }]
+        }
+        if (bend !== undefined) bendRelation(key, bend)
         break
       }
       case 'relation.type': {
@@ -835,24 +882,9 @@ export const applyStateOperations = (
           fail('relation.target', 'Relation must connect two different concepts')
         updateRelation(operation.id, { source: operation.source, target: operation.target })
         break
-      case 'relation.bend': {
-        const relation = relations.get(operation.id) ?? fail('relation.id', 'Unknown relation')
-        const mapId = workspace.activeMapId ?? fail('workspace.activeMapId', 'No active map')
-        updateMap(mapId, (map) => {
-          if (
-            !map.members.some(({ id }) => id === relation.source) ||
-            !map.members.some(({ id }) => id === relation.target)
-          )
-            fail('relation.bend', 'Relation is not in the map')
-          const bend = { ...relation, bend: operation.value }
-          const bends = map.relationBends ?? []
-          const relationBends = bends.some((item) => relationKey(item) === operation.id)
-            ? bends.map((item) => (relationKey(item) === operation.id ? bend : item))
-            : [...bends, bend]
-          return { ...map, relationBends: relationBends.filter((item) => item.bend !== 0) }
-        })
+      case 'relation.bend':
+        bendRelation(operation.id, operation.value)
         break
-      }
       case 'document.reset': {
         const document = newDocument(operation.id, newIri())
         documentId = newIri()

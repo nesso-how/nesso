@@ -3,7 +3,7 @@ import { defaultLocale } from '@nesso-how/i18n'
 import { translate } from '@/i18n'
 import { notifications } from '@/notifications'
 import { usePlugins, useExternalPluginsAvailable } from '@/plugins'
-import { pluginMenuActions } from '@/plugins/registry'
+import { pluginCommands } from '@/plugins/registry'
 import { host } from '@/store'
 
 export function usePluginInstallNotifications(onShowCommands: () => void) {
@@ -23,12 +23,12 @@ export function usePluginInstallNotifications(onShowCommands: () => void) {
     const locale = host.store.getState().preferences.locale ?? defaultLocale
     const t = translate(locale)
     for (const entry of installed) {
-      const commands = pluginMenuActions(entry)
+      const commands = pluginCommands(entry)
       if (!commands.length) continue
       notifications.api.notify({
         tone: 'info',
         title: t('pluginInstallDone'),
-        description: t('pluginActionsAvailable', {
+        description: t('pluginCommandsAvailable', {
           commands: commands.map(({ label }) => label[locale] ?? label.en).join(', '),
         }),
         action: { label: t('pluginShowCommands'), onClick: onShowCommands },

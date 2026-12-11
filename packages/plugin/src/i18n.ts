@@ -17,5 +17,5 @@ export const localizedText = (limit: number) =>
     it: text(limit).min(1).optional(),
     'zh-CN': text(limit).min(1).optional(),
   })
-export const resolvePluginText = (value: LocalizedText, locale: Locale): string =>
-  value[locale] ?? value.en
+export const resolvePluginText = (value: LocalizedText, locale: string): string =>
+  (Object.hasOwn(value, locale) ? value[locale as Locale] : undefined) ?? value.en

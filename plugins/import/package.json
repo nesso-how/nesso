@@ -45,8 +45,8 @@
     }
   },
   "nesso": {
-    "apiVersion": 8,
-    "kind": "actions",
+    "apiVersion": "9.0",
+    "kind": "extension",
     "entry": "dist/index.js",
     "writes": [
       "selection.set",
@@ -59,7 +59,6 @@
       "concept.strikethrough",
       "concept.position",
       "relation.connect",
-      "relation.bend",
       "map.create",
       "map.notes",
       "map.membership"

@@ -43,7 +43,7 @@ export function labels(lang: Locale) {
     mapActions: t('actionsFor', { name: coffee.name }),
     details: t('details'),
     quiz: 'Concept Quiz',
-    reviewTab: `${review}, ${t('actionBadgeCount', { count: coffee.members.length })}`,
+    reviewTab: review,
     unavailableReview: `${review} ${reviewPackage.name}@${reviewPackage.version} ${t('pluginOriginBuiltIn')} ${t('pluginUnavailable')}`,
     pluginUnavailableDescription: t('pluginUnavailableDescription'),
     start: reviewMessages[lang].start,

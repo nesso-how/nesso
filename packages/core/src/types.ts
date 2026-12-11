@@ -42,11 +42,13 @@ export type NessoOperation =
     }
   | { readonly kind: 'concept.add'; readonly id: string; readonly position?: Readonly<Position> }
   | { readonly kind: 'concept.remove'; readonly id: string }
+  | { readonly kind: 'concept.delete'; readonly id: string }
   | {
       readonly kind: 'relation.connect'
       readonly source: string
       readonly target: string
       readonly type?: Readonly<RelationType>
+      readonly bend?: number
     }
   | {
       readonly kind: 'relation.reconnect'
@@ -146,7 +148,7 @@ export type Preferences = {
   readonly locale?: Locale
   readonly introSeen?: boolean
   readonly mcpEnabled?: boolean
-  readonly disabledBundledActionPlugins?: readonly string[]
+  readonly disabledBundledExtensions?: readonly string[]
   readonly canvasTabOrder?: readonly string[]
   readonly activeVocabId: string
   readonly activeRendererId: string

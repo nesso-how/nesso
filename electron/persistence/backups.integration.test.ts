@@ -28,7 +28,7 @@ test('manual backups round-trip every record, exclude device secrets and bind co
     { kind: 'map-group.create', id: 'urn:group', name: 'Work' },
     { kind: 'map.group', id: initial.workspace.activeMapId!, groupId: 'urn:group' },
     { kind: 'map-group.setOpen', id: 'urn:group', open: false },
-    { kind: 'preferences.disabledBundledActionPlugins', value: ['@nesso-how/review'] },
+    { kind: 'preferences.disabledBundledExtensions', value: ['@nesso-how/review'] },
     {
       kind: 'plugin-storage.set',
       pluginId: '@nesso-how/review',
@@ -183,7 +183,7 @@ test('migration backups preserve all original records and restore through the ma
   const candidate = await manual.choose(1, file)
   const restored = manual.take(1, candidate.id)
   assert.deepEqual(restored.records.preferences, {
-    version: 6,
+    version: 7,
     preferences: preferences.preferences,
   })
   await storage.write('plugin-storage', { version: 1, documentId: loaded.documentId, plugins: [] })

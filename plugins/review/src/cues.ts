@@ -1,8 +1,8 @@
-import { resolveRelationTypeLabel, type ActionState } from '@nesso-how/plugin'
+import { resolveRelationTypeLabel, type ExtensionState } from '@nesso-how/plugin'
 
 export function cues(
   conceptId: string,
-  { mapGraph, activeVocab, locale }: Pick<ActionState, 'mapGraph' | 'activeVocab' | 'locale'>,
+  { mapGraph, activeVocab, locale }: Pick<ExtensionState, 'mapGraph' | 'activeVocab' | 'locale'>,
 ) {
   const vocabs = activeVocab ? [activeVocab] : []
   const types = new Map(

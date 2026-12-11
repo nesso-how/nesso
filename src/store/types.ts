@@ -42,6 +42,7 @@ export type HostOperation =
       readonly target: string
       readonly typeId: string
     }
+  | { readonly kind: 'concept.delete'; readonly id: string; readonly mapId: string | null }
   | { readonly kind: 'map.group'; readonly id: string; readonly groupId: string | null }
   | {
       readonly kind: 'map.move'
@@ -60,7 +61,7 @@ export type HostOperation =
   | { readonly kind: 'preferences.intro-seen' }
   | { readonly kind: 'preferences.mcpEnabled'; readonly value: boolean }
   | {
-      readonly kind: 'preferences.disabledBundledActionPlugins'
+      readonly kind: 'preferences.disabledBundledExtensions'
       readonly value: readonly string[]
     }
   | { readonly kind: 'preferences.canvasTabOrder.append'; readonly ids: readonly string[] }

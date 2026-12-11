@@ -1,25 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Button, Kbd, PluginContent, PluginPage } from '@nesso-how/ui'
-import type { ActionContext, ActionState } from '@nesso-how/plugin'
+import type { ExtensionState } from '@nesso-how/plugin'
 import type { Review } from '../scheduler.ts'
-import { messages } from '../i18n.ts'
+import { messagesFor } from '../i18n.ts'
 import { formatInterval } from './format.ts'
 import { Overview, UndoButton } from './overview.tsx'
 import { StudyCard } from './study-card.tsx'
 
 export function Practice({
   state,
-  mapId,
   review,
   reload,
 }: {
-  state: ActionState
-  mapId: ActionContext['mapId']
+  state: ExtensionState
   review: Review
   reload: () => void
 }) {
   const snapshot = useSyncExternalStore(review.subscribe, review.getSnapshot)
-  const t = messages[state.locale]
+  const t = messagesFor(state.locale)
   const [time, setTime] = useState(() => new Date())
   const heading = useRef<HTMLHeadingElement>(null)
   const reading = useRef<HTMLDivElement>(null)
@@ -30,7 +28,7 @@ export function Practice({
   const current = session ? concepts.find(({ id }) => id === session.ids[session.index]) : undefined
   const currentId = current?.id
   const revealed = session?.revealed ?? false
-  const title = state.workspace.maps.find(({ id }) => id === mapId)?.name ?? t.graph
+  const title = state.workspace.maps.find(({ id }) => id === state.targetMapId)?.name ?? t.graph
   useEffect(() => {
     const tick = () => setTime(new Date())
     const timer = setInterval(tick, 15_000)

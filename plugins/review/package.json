@@ -41,13 +41,13 @@
     }
   },
   "nesso": {
-    "apiVersion": 8,
-    "kind": "actions",
+    "apiVersion": "9.0",
+    "kind": "extension",
     "entry": "dist/index.js",
     "writes": [],
     "capabilities": [
-      "storage",
-      "ui"
+      "panels",
+      "storage"
     ]
   }
 }

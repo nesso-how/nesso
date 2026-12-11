@@ -87,7 +87,7 @@ export const operationArbitrary = fc.oneof(
     { kind: fc.constant('concept.add'), id: fresh('new'), position },
     { requiredKeys: ['kind', 'id'] },
   ),
-  fc.record({ kind: fc.constant('concept.remove'), id: concept }),
+  fc.record({ kind: fc.constantFrom('concept.remove', 'concept.delete'), id: concept }),
   fc.record({ kind: fc.constant('relation.connect'), source: concept, target: concept, typeId }),
   fc.record({
     kind: fc.constant('relation.reconnect'),

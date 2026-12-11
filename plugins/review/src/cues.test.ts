@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { ActionState } from '@nesso-how/plugin'
+import type { ExtensionState } from '@nesso-how/plugin'
 import { cues } from './cues.ts'
 
 const id = (name: string) => `https://example.com/${name}`
 
 test('cues group concepts by relation type and direction', () => {
-  const graph: ActionState['mapGraph'] = {
+  const graph: ExtensionState['mapGraph'] = {
     concepts: [],
     relationTypes: [{ id: id('causes'), label: 'causes' }],
     relations: [
-      { source: id('a'), predicate: id('causes'), target: id('b') },
-      { source: id('c'), predicate: id('causes'), target: id('a') },
-      { source: id('a'), predicate: id('causes'), target: id('c') },
+      { id: 'r1', source: id('a'), predicate: id('causes'), target: id('b') },
+      { id: 'r2', source: id('c'), predicate: id('causes'), target: id('a') },
+      { id: 'r3', source: id('a'), predicate: id('causes'), target: id('c') },
     ],
   }
   assert.deepEqual(
@@ -28,7 +28,7 @@ test('cues group concepts by relation type and direction', () => {
 
 test('review uses Italian relation labels without changing stored labels', () => {
   const type = { id: id('causes'), label: 'causes' }
-  const state: Pick<ActionState, 'mapGraph' | 'activeVocab' | 'locale'> = {
+  const state: Pick<ExtensionState, 'mapGraph' | 'activeVocab' | 'locale'> = {
     locale: 'it',
     activeVocab: {
       id: 'example',
@@ -38,7 +38,7 @@ test('review uses Italian relation labels without changing stored labels', () =>
     mapGraph: {
       concepts: [],
       relationTypes: [type],
-      relations: [{ source: id('a'), predicate: type.id, target: id('b') }],
+      relations: [{ id: 'r4', source: id('a'), predicate: type.id, target: id('b') }],
     },
   }
   assert.equal(cues(id('a'), state)[0].label, 'causa')

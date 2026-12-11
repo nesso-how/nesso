@@ -3,6 +3,7 @@ import test from 'node:test'
 import { createPluginApproval } from './approval.ts'
 import { preparePluginPackage } from '@nesso-how/plugin/package'
 import type { InstalledPlugin, PluginAccess } from '../../shared/plugins.ts'
+import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 
 const integrity = `sha512-${Buffer.alloc(64).toString('base64')}`
 const make = async (
@@ -13,7 +14,7 @@ const make = async (
     manifest: {
       name: 'test-plugin',
       version,
-      nesso: { apiVersion: 8, kind: 'actions', entry: 'index.js', ...access },
+      nesso: { apiVersion: pluginApiVersion, kind: 'extension', entry: 'index.js', ...access },
       i18n: {
         metadata: {
           name: { en: 'Test' },
@@ -99,7 +100,7 @@ test('stale, changed-kind, nonmatching, prerelease and non-newer npm targets are
     {
       ...next,
       nesso: {
-        apiVersion: 8,
+        apiVersion: pluginApiVersion,
         kind: 'vocab',
         entry: 'definition.json',
         writes: [],
@@ -141,7 +142,13 @@ test('theme and vocabulary declarations use the same first-install and routine-u
   for (const kind of ['theme', 'vocab'] as const) {
     const previous: InstalledPlugin = {
       ...actions,
-      nesso: { apiVersion: 8, kind, entry: 'definition.json', writes: [], capabilities: [] },
+      nesso: {
+        apiVersion: pluginApiVersion,
+        kind,
+        entry: 'definition.json',
+        writes: [],
+        capabilities: [],
+      },
     }
     const received = { ...previous, version: '1.1.0', contentId: 'new-content' }
     assert.ok(createPluginApproval(received, undefined, true).challenge)

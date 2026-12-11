@@ -65,14 +65,14 @@ export type AiToolResults = {
     readonly items: readonly {
       readonly name: string
       readonly version: string
-      readonly kind: 'actions' | 'theme' | 'vocab'
+      readonly kind: 'extension' | 'theme' | 'vocab'
       readonly local: boolean
       readonly enabled: boolean
       readonly loaded: boolean
       readonly contentId?: string
       readonly lastError?: {
         readonly contentId: string
-        readonly actionId?: string
+        readonly contributionId?: string
         readonly phase: 'load' | 'mount' | 'runtime'
         readonly message: string
       }

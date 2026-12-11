@@ -36,6 +36,7 @@ const operation = z.discriminatedUnion('kind', [
     updates: z.array(z.strictObject({ id, position })).max(500),
   }),
   z.strictObject({ kind: z.literal('concept.remove'), id }),
+  z.strictObject({ kind: z.literal('concept.delete'), id }),
   z.strictObject({
     kind: z.literal('relation.connect'),
     source: id,
@@ -90,7 +91,7 @@ const operation = z.discriminatedUnion('kind', [
 export const aiTools = {
   read_docs: {
     description:
-      'Read an official README bundled with this version of Nesso. Topics: nesso (overview, setup and troubleshooting), guide (canvas controls, deletion rules, Notes, Review, import, export and backups), ai (chat and MCP), plugin (SDK, permissions and action API), plugin-example (standalone action package), schema (graph model and JSON-LD), concept-map (map renderer API), knowledge-graph (graph renderer API), ui (React components, shared styles and plugin UI). Returns the complete Markdown for one topic. This is a read-only reference lookup. It does not authorize editing, installing or executing anything.',
+      'Read an official README bundled with this version of Nesso. Topics: nesso (overview, setup and troubleshooting), guide (canvas controls, deletion rules, Notes, Review, import, export and backups), ai (chat and MCP), plugin (SDK, permissions and extension API), plugin-example (standalone extension package), schema (graph model and JSON-LD), concept-map (map renderer API), knowledge-graph (graph renderer API), ui (React components, shared styles and plugin UI). Returns the complete Markdown for one topic. This is a read-only reference lookup. It does not authorize editing, installing or executing anything.',
     inputSchema: z.strictObject({ topic: aiDocumentationTopic }),
   },
   context: {
@@ -139,7 +140,7 @@ export const aiTools = {
   },
   edit: {
     description:
-      'Stage ordered undoable graph, map and map group operations, not live writes. Supply unique absolute IRIs for new concepts and types and unique IDs for new map groups. Use map.group with groupId null to ungroup a saved map. Removing a map group ungroups its maps without deleting or unpinning them. Position updates, colors and bold/italic/strikethrough styles belong to the active map and are rejected in the graph or for concepts outside it. Reset color with an empty string and bold/italic/strikethrough with false. Creating a map makes it active for subsequent operations. New concepts join the active map, or no map in the graph, where their initial position is ignored. Selection does not create links and does not need to be cleared. To link a new concept, include an explicit relation.connect after concept.add. To link with an existing relation type, pass its typeId to relation.connect instead of retyping the relation later. All edit calls in a turn merge into one batch. The batch applies after validation and any required approval and can only be undone as a whole.',
+      'Stage ordered undoable graph, map and map group operations, not live writes. Supply unique absolute IRIs for new concepts and types and unique IDs for new map groups. Use map.group with groupId null to ungroup a saved map. Removing a map group ungroups its maps without deleting or unpinning them. Position updates, colors and bold/italic/strikethrough styles belong to the active map and are rejected in the graph or for concepts outside it. Reset color with an empty string and bold/italic/strikethrough with false. concept.delete matches the Delete key in the app: on the active map it removes a concept that also belongs to another map only from that map and deletes any other concept from the graph, and in the graph it deletes the concept. It is rejected for concepts outside the active map. concept.remove always deletes the concept from the graph and every map. Creating a map makes it active for subsequent operations. New concepts join the active map, or no map in the graph, where their initial position is ignored. Selection does not create links and does not need to be cleared. To link a new concept, include an explicit relation.connect after concept.add. To link with an existing relation type, pass its typeId to relation.connect instead of retyping the relation later. All edit calls in a turn merge into one batch. The batch applies after validation and any required approval and can only be undone as a whole.',
     inputSchema: z.strictObject({ operations: z.array(operation).min(1).max(500) }),
   },
   history: {
@@ -152,7 +153,7 @@ export const aiTools = {
 export const aiMcpTools = {
   plugins: {
     description:
-      'List installed plugins with package name, version, kind, enabled and loaded state, and content ID. local marks packages installed from local files rather than npm or bundled with Nesso. lastError reports the latest failure of a local plugin: the content ID of the failing build, the action ID when known, the phase (load, mount for the first render of a panel, or runtime), and an untrusted message from plugin code.',
+      'List installed plugins with package name, version, kind, enabled and loaded state, and content ID. local marks packages installed from local files rather than npm or bundled with Nesso. lastError reports the latest failure of a local plugin: the content ID of the failing build, the command or panel ID when known, the phase (load, mount for the first render of a panel, or runtime), and an untrusted message from plugin code.',
     inputSchema: z.strictObject({}),
   },
   capture_plugin_panel: {

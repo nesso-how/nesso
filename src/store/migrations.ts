@@ -66,7 +66,10 @@ const legacySections = new Map([
   ['sidebar.views', 'sidebar.maps'],
   ['inspector.views', 'inspector.maps'],
 ])
-const legacyPreferences = preferencesSchema.extend({
+const preferencesV6Fields = preferencesSchema
+  .omit({ disabledBundledExtensions: true })
+  .extend({ disabledBundledActionPlugins: preferencesSchema.shape.disabledBundledExtensions })
+const legacyPreferences = preferencesV6Fields.extend({
   collapsedSections: z.array(z.string()).optional(),
 })
 const versionSchema = z.object({ version: z.number().int().positive() })
@@ -83,12 +86,13 @@ const preferencesV4 = z.strictObject({ version: z.literal(4), preferences: legac
 const retiredSections = new Set(['inspector.nodes', 'inspector.connections', 'inspector.maps'])
 const preferencesV5 = z.strictObject({
   version: z.literal(5),
-  preferences: preferencesSchema.extend({
+  preferences: preferencesV6Fields.extend({
     shortcuts: z.record(z.string(), z.string()).optional(),
   }),
 })
-export const preferencesVersion = 6
-const preferencesV6 = z.strictObject({
+const preferencesV6 = z.strictObject({ version: z.literal(6), preferences: preferencesV6Fields })
+export const preferencesVersion = 7
+const preferencesV7 = z.strictObject({
   version: z.literal(preferencesVersion),
   preferences: preferencesSchema,
 })
@@ -107,7 +111,7 @@ function migrateCanvasTabShortcuts(shortcuts: Readonly<Record<string, string>>) 
   }
 }
 
-export function migratePreferences(value: unknown): z.infer<typeof preferencesV6> {
+export function migratePreferences(value: unknown): z.infer<typeof preferencesV7> {
   const { version } = parseSettings(versionSchema, value)
   switch (version) {
     case 1:
@@ -157,8 +161,19 @@ export function migratePreferences(value: unknown): z.infer<typeof preferencesV6
           : preferences,
       })
     }
+    case 6: {
+      const { preferences } = parseSettings(preferencesV6, value)
+      const { disabledBundledActionPlugins, ...rest } = preferences
+      return migratePreferences({
+        version: 7,
+        preferences:
+          disabledBundledActionPlugins === undefined
+            ? rest
+            : { ...rest, disabledBundledExtensions: disabledBundledActionPlugins },
+      })
+    }
     case preferencesVersion:
-      return parseSettings(preferencesV6, value)
+      return parseSettings(preferencesV7, value)
     default:
       return fail('version', 'Unsupported preferences version')
   }

@@ -1,14 +1,14 @@
-import type { ActionContribution, NessoOperation } from '@nesso-how/plugin'
+import type { Command, ExtensionContributions, PluginOperation, Panel } from '@nesso-how/plugin'
 import { Quiz } from './Quiz.js'
 
-export const create = (): readonly ActionContribution[] => {
-  const uppercase: ActionContribution = {
+export const create = (): ExtensionContributions => {
+  const uppercase: Command = {
     id: 'uppercase-labels',
     label: { en: 'Uppercase labels' },
     run: async ({ document }) => {
       const state = document.getState()
 
-      const operations: readonly NessoOperation[] = state.mapGraph.concepts.map(
+      const operations: readonly PluginOperation[] = state.mapGraph.concepts.map(
         ({ id, label }) => ({
           kind: 'concept.label',
           id,
@@ -20,12 +20,12 @@ export const create = (): readonly ActionContribution[] => {
     },
   }
 
-  const quiz: ActionContribution = {
+  const quiz: Panel = {
     id: 'concept-quiz',
     label: { en: 'Concept Quiz' },
-    ui: Quiz,
+    component: Quiz,
     icon: 'play',
   }
 
-  return [uppercase, quiz]
+  return { commands: [uppercase], panels: [quiz] }
 }

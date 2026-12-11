@@ -1,14 +1,14 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Button } from '@nesso-how/ui'
-import type { ActionContext } from '@nesso-how/plugin'
+import type { ExtensionContext } from '@nesso-how/plugin'
 import { createReview, type Review } from '../scheduler.ts'
-import { messages } from '../i18n.ts'
+import { messagesFor } from '../i18n.ts'
 import { Practice } from './practice.tsx'
 import './styles.css'
 
-export function ReviewPanel(context: ActionContext) {
+export function ReviewPanel(context: ExtensionContext) {
   const state = useSyncExternalStore(context.document.subscribe, context.document.getState)
-  const t = messages[state.locale]
+  const t = messagesFor(state.locale)
   const [review, setReview] = useState<Review | 'failed' | null>(null)
   const [slow, setSlow] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -47,5 +47,5 @@ export function ReviewPanel(context: ActionContext) {
         )}
       </div>
     )
-  return <Practice state={state} mapId={context.mapId} review={review} reload={reload} />
+  return <Practice state={state} review={review} reload={reload} />
 }

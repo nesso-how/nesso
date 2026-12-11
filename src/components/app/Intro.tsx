@@ -35,7 +35,6 @@ const introTabs = [
     pluginId: reviewPackage.name,
     label: reviewPackage.i18n.metadata.name,
     icon: 'repeat',
-    badge: true,
   },
 ] as const
 
@@ -142,9 +141,7 @@ export function Intro({ onFinish }: { onFinish: (keepExample: boolean) => void }
         </div>
         <div className="intro-workspace flex min-h-0 min-w-0 flex-1">
           <div className="intro-canvas min-h-0 min-w-0 flex-1">
-            {step === lastStep && (
-              <MapHeader store={store} readonly preview={{ tabs: introTabs, badgeCount: 3 }} />
-            )}
+            {step === lastStep && <MapHeader store={store} readonly previewTabs={introTabs} />}
             <div className="intro-graph min-h-0 flex-1">
               <GraphWorkspace
                 store={store}

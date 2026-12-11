@@ -1,11 +1,5 @@
 import { DefaultScheduler, type Grade } from 'ts-fsrs'
-import {
-  PluginError,
-  type ActionBadgeInput,
-  type ActionBadgeResult,
-  type ActionContext,
-  type PluginStorageRecord,
-} from '@nesso-how/plugin'
+import { PluginError, type ExtensionContext, type PluginStorageRecord } from '@nesso-how/plugin'
 import { readProgress } from './migrations.ts'
 import { serializeProgress, type Progress } from './progress.ts'
 
@@ -43,20 +37,8 @@ function restoreProgress(records: readonly PluginStorageRecord[]) {
   return progress
 }
 
-export function reviewBadge({ mapGraph, records, now }: ActionBadgeInput): ActionBadgeResult {
-  const progress = restoreProgress(records)
-  let value = 0
-  let refreshAt = Infinity
-  for (const { id } of mapGraph.concepts) {
-    const due = progress.get(id)?.card.dueAt.getTime()
-    if (due === undefined || due <= now) value++
-    else refreshAt = Math.min(refreshAt, due)
-  }
-  return { value, ...(Number.isFinite(refreshAt) ? { refreshAt } : {}) }
-}
-
 export async function createReview(
-  storage: ActionContext['storage'],
+  storage: ExtensionContext['storage'],
   now: () => Date = () => new Date(),
 ) {
   const scheduler = await DefaultScheduler({

@@ -25,7 +25,7 @@ import {
   openCanvasTab,
   useCanvasTabs,
   usePluginPanel,
-  useMapActions,
+  useMapCommands,
 } from '@/plugins'
 import {
   sameTabLayout,
@@ -36,7 +36,6 @@ import {
 import { nessoStore, useNessoStore } from '@/store'
 import type { HostStore } from '@/store/types'
 import { MapActions } from './MapActions'
-import { ActionBadge } from './ActionBadge'
 
 const tabShortcut = (index: number, shortcuts: Shortcuts | undefined) => {
   const shortcut = window.nessoMenu && canvasTabKeys(shortcuts)[index]
@@ -46,14 +45,14 @@ const tabShortcut = (index: number, shortcuts: Shortcuts | undefined) => {
 export function MapHeader({
   readonly = false,
   store = nessoStore,
-  preview,
+  previewTabs,
   actionsOpen,
   onActionsOpenChange,
   onPluginDetails,
 }: {
   readonly?: boolean
   store?: HostStore
-  preview?: { readonly tabs: readonly CanvasTab[]; readonly badgeCount: number }
+  previewTabs?: readonly CanvasTab[]
   actionsOpen?: boolean
   onActionsOpenChange?: (open: boolean) => void
   onPluginDetails?: (pluginId: string) => void
@@ -66,17 +65,18 @@ export function MapHeader({
   const plugins = usePlugins()
   const [disableTarget, setDisableTarget] = useState<PluginEntry>()
   const disabledPlugins = plugins.filter((entry) => entry.disabled && canTogglePlugin(entry))
-  const tabs = preview?.tabs ?? availableTabs
-  const commands = useMapActions().length > 0
+  const tabs = previewTabs ?? availableTabs
+  const isPreview = previewTabs !== undefined
+  const commands = useMapCommands().length > 0
   const panel = usePluginPanel()
   const root = useRef<HTMLDivElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const graphTab = useRef<HTMLButtonElement>(null)
   const disabling = useRef(false)
   const [layout, setLayout] = useState<CanvasTabLayout | null>(null)
-  const activeIndex = preview ? -1 : tabs.findIndex(({ id }) => id === panel?.actionId)
+  const activeIndex = isPreview ? -1 : tabs.findIndex(({ id }) => id === panel?.contributionId)
   const value = activeIndex < 0 ? 'graph' : tabs[activeIndex].id
-  const shown = preview ? tabs : visibleTabs(tabs, activeIndex, layout)
+  const shown = isPreview ? tabs : visibleTabs(tabs, activeIndex, layout)
   const hidden = tabs.filter((tab) => !shown.includes(tab))
   const map = workspace.maps.find((map) => map.id === workspace.activeMapId)
   const name = map?.name ?? t('completeGraph')
@@ -86,21 +86,9 @@ export function MapHeader({
     <>
       <ActionIcon name={tab.icon} />
       {label(tab)}
-      {tab.badge &&
-        (preview ? (
-          <span
-            className="text-[11px] text-muted-foreground tabular-nums"
-            aria-label={t('actionBadgeCount', { count: preview.badgeCount })}
-          >
-            {preview.badgeCount}
-          </span>
-        ) : (
-          <ActionBadge actionId={tab.id} mapId={workspace.activeMapId} label={label(tab)} inline />
-        ))}
     </>
   )
   const keys = tabs.map(({ key }) => key).join('\n')
-  const isPreview = !!preview
 
   useLayoutEffect(() => {
     if (isPreview) return
@@ -135,7 +123,7 @@ export function MapHeader({
         key={value}
         value={value}
         disabled={readonly && value !== 'graph'}
-        className={preview && value === 'review' ? 'canvas-tab intro-review-tab' : 'canvas-tab'}
+        className={isPreview && value === 'review' ? 'canvas-tab intro-review-tab' : 'canvas-tab'}
         title={key ? `${text} ${key}` : undefined}
       >
         {children}
@@ -173,7 +161,7 @@ export function MapHeader({
       value={value}
       className="relative flex min-w-0 flex-1 items-center gap-1 self-stretch"
       onValueChange={(next: string) => {
-        if (!readonly && !preview) openCanvasTab(next === 'graph' ? null : next)
+        if (!readonly && !isPreview) openCanvasTab(next === 'graph' ? null : next)
       }}
     >
       <div
@@ -213,7 +201,7 @@ export function MapHeader({
         {shown.map((item) => {
           const trigger = tab(item.id, tabs.indexOf(item) + 1, content(item), label(item))
           const owner = plugins.find((entry) => entry.id === item.pluginId)
-          if (readonly || preview || !owner) return trigger
+          if (readonly || isPreview || !owner) return trigger
           return (
             <ContextMenu.Root key={item.key}>
               <ContextMenu.Trigger render={trigger} />
@@ -262,7 +250,7 @@ export function MapHeader({
           </MenuPopup>
         </Menu.Root>
       )}
-      {!readonly && !preview && enableMenu && (
+      {!readonly && !isPreview && enableMenu && (
         <ContextMenu.Root>
           <ContextMenu.Trigger className="min-w-0 flex-1 self-stretch" />
           <MenuPopup>{enableMenu}</MenuPopup>

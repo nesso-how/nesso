@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@nesso-how/ui'
-import type { ActionContext } from '@nesso-how/plugin'
+import type { ExtensionContext } from '@nesso-how/plugin'
 import './Quiz.css'
 
-export function Quiz({ document, storage, mapId }: ActionContext) {
+export function Quiz({ document, storage }: ExtensionContext) {
   const [step, setStep] = useState<number | null>(null)
   const [revealed, setRevealed] = useState(false)
-  const key = `quiz:${mapId ?? 'all'}`
+  const key = `quiz:${document.getState().targetMapId ?? 'all'}`
 
   useEffect(() => {
     void storage.list().then((records) => {

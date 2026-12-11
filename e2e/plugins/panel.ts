@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { actionState, waitFor, type CheckContext } from '../helpers.ts'
+import { contributionInvocation, extensionState, waitFor, type CheckContext } from '../helpers.ts'
 
 export async function verifyPanel({ window, url, name, attempted }: CheckContext) {
   await window.loadURL(url)
@@ -17,7 +17,7 @@ export async function verifyPanel({ window, url, name, attempted }: CheckContext
     const dynamic=await import('react');
     if(React.createElement!==createElement||ReactNamespace.useState!==useState||dynamic.useState!==useState||ReactDOM.flushSync!==flushSync||ReactDOMClient.createRoot!==createRoot||typeof jsx!=='function')throw new Error('React module identity changed');
     const state=context.document.getState();
-    const result={target:context.mapId,concepts:state.mapGraph.concepts.map(c=>c.id),dom:document.getElementById('root').ownerDocument===document,bridges:typeof require==='undefined'&&typeof process==='undefined'&&typeof window.nessoPlugins==='undefined'&&typeof window.nessoStorage==='undefined'};
+    const result={target:state.targetMapId,concepts:state.mapGraph.concepts.map(c=>c.id),dom:document.getElementById('root').ownerDocument===document,bridges:typeof require==='undefined'&&typeof process==='undefined'&&typeof window.nessoPlugins==='undefined'&&typeof window.nessoStorage==='undefined'};
     try{parent.document.body;result.host=false}catch{result.host=true}
     try{localStorage.setItem('probe','1');result.storage=false}catch{result.storage=true}
     try{await fetch('http://127.0.0.1:5191/plugin-probe');result.network=false}catch{result.network=true}
@@ -27,15 +27,15 @@ export async function verifyPanel({ window, url, name, attempted }: CheckContext
     })();return()=>{document.documentElement.dataset.cleaned='true'}},[]);
     return createElement('p',null,ready?'Plugin content':'Loading');
   }
-  export const create=()=>[
-    {id:'browse',label:{en:'Browse'},ui:Browse},
-    {id:'broken',label:{en:'Broken'},ui:()=>{throw new Error('Render failure')}},
-  ];`
+  export const create=()=>({panels:[
+    {id:'browse',label:{en:'Browse'},component:Browse},
+    {id:'broken',label:{en:'Broken'},component:()=>{throw new Error('Render failure')}},
+  ]});`
   const state = {
-    ...actionState(),
+    ...extensionState(),
     targetMapId: 'urn:target',
-    locale: 'it',
-    theme: { ...actionState().theme, background: '#ffffff' },
+    locale: 'it' as const,
+    theme: { ...extensionState().theme, background: '#ffffff' },
     mapGraph: {
       concepts: [{ id: 'urn:a', label: 'A' }],
       relations: [],
@@ -43,7 +43,7 @@ export async function verifyPanel({ window, url, name, attempted }: CheckContext
     },
   }
   await window.webContents
-    .executeJavaScript(`window.__openPanel=async(actionId,reuse=false,initial=${JSON.stringify(state)})=>{
+    .executeJavaScript(`window.__openPanel=async(contributionId,reuse=false,initial=${JSON.stringify(contributionInvocation(state))})=>{
     window.__panel={ready:0,mounting:0,requests:[],pong:false,failed:false};
     const frame=reuse?document.querySelector('#panel-probe'):document.createElement('iframe');
     if(!reuse){frame.id='panel-probe';frame.sandbox='allow-scripts';frame.title='Plugin panel';frame.style='width:600px;height:400px';
@@ -52,8 +52,8 @@ export async function verifyPanel({ window, url, name, attempted }: CheckContext
     const channel=new MessageChannel();window.__panelPort=channel.port1;
     window.onmessage=event=>{if(event.source===frame.contentWindow&&event.data?.type==='plugin-closed'&&event.data.guard==='probe')window.__panel.failed=event.data.message??true};
     channel.port1.onmessage=({data})=>{
-      if(data.type==='panel-ready'){if(++window.__panel.ready===1)channel.port1.postMessage({type:'invoke',actionId,state:initial})}
-      if(data.type==='request'){window.__panel.requests.push(data);if(data.params.title?.en!=='Deferred')channel.port1.postMessage({type:'response',id:data.id,ok:true,value:'notice'})}
+      if(data.type==='panel-ready'){if(++window.__panel.ready===1)channel.port1.postMessage({type:'invoke',contributionId,...initial})}
+      if(data.type==='request'){window.__panel.requests.push(data);if(data.params.title?.en!=='Deferred')channel.port1.postMessage({type:'response',id:data.id,ok:true,value:null})}
       if(data.type==='pong')window.__panel.pong=true;
       if(data.type==='panel-mounting')window.__panel.mounting++;
       if(data.type==='close')window.__panel.failed=data.reason;
@@ -87,7 +87,7 @@ export async function verifyPanel({ window, url, name, attempted }: CheckContext
   const shell = content.parent!
   await shell.executeJavaScript(`window.__retainedShell=document`)
   await evaluate(
-    `window.__panelPort.postMessage({type:'state',state:${JSON.stringify({ ...state, revision: 1, locale: 'en', theme: { ...state.theme, background: '#eeeeee' } })}});window.__panelPort.postMessage({type:'ping',id:1});`,
+    `window.__panelPort.postMessage({type:'state',revision:1,state:${JSON.stringify({ ...state, locale: 'en', theme: { ...state.theme, background: '#eeeeee' } })}});window.__panelPort.postMessage({type:'ping',id:1});`,
   )
   await waitFor(() => evaluate<boolean>('window.__panel.pong'), Boolean)
   await waitFor(
@@ -109,7 +109,7 @@ export async function verifyPanel({ window, url, name, attempted }: CheckContext
     (count) => count === 2,
   )
   await evaluate(
-    `window.__openPanel('browse',true,${JSON.stringify({ ...state, contextId: 'next-map', targetMapId: null })})`,
+    `window.__openPanel('browse',true,${JSON.stringify(contributionInvocation({ ...state, targetMapId: null }, 'next-map'))})`,
   )
   await waitFor(
     () =>
@@ -120,7 +120,7 @@ export async function verifyPanel({ window, url, name, attempted }: CheckContext
   )
   assert.deepEqual(
     await content.executeJavaScript(
-      `(async()=>({document:document===window.__initialDocument,module:window.__moduleIdentity===window.__initialModule,aborted:window.__contexts[0].signal.aborted,current:window.__contexts[1].signal.aborted,target:window.__contexts[1].mapId,context:window.__contexts[1].document.getState().contextId,pending:await window.__pending,stale:await window.__contexts[0].notifications.notify({tone:'info',title:{en:'Stale'}}).then(()=> 'completed',error=>error.code),cleaned:document.documentElement.dataset.cleaned}))()`,
+      `(async()=>({document:document===window.__initialDocument,module:window.__moduleIdentity===window.__initialModule,aborted:window.__contexts[0].signal.aborted,current:window.__contexts[1].signal.aborted,target:window.__contexts[1].document.getState().targetMapId,pending:await window.__pending,stale:await window.__contexts[0].notifications.notify({tone:'info',title:{en:'Stale'}}).then(()=> 'completed',error=>error.code),cleaned:document.documentElement.dataset.cleaned}))()`,
     ),
     {
       document: true,
@@ -128,7 +128,6 @@ export async function verifyPanel({ window, url, name, attempted }: CheckContext
       aborted: true,
       current: false,
       target: null,
-      context: 'next-map',
       pending: 'closed',
       stale: 'closed',
       cleaned: 'true',
