@@ -52,6 +52,7 @@ export type AiToolResults = {
     readonly source: string
     readonly predicate: string
     readonly target: string
+    readonly bend?: number
   }>
   readonly maps:
     | Page<MapSummary & { readonly concepts: number; readonly pinned: boolean }>

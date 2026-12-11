@@ -10,6 +10,11 @@ const page = {
   limit: z.number().int().min(1).max(100).default(50),
 }
 const scope = z.enum(['active', 'all']).default('active')
+const bend = z
+  .number()
+  .describe(
+    "Signed offset of the curve midpoint from the automatic curve's midpoint, as a fraction of the distance between the endpoints, along (sourceY − targetY, targetX − sourceX). 0 restores the automatic curve.",
+  )
 const operation = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('concept.add'), id, position: position.optional() }),
   z.strictObject({
@@ -44,7 +49,9 @@ const operation = z.discriminatedUnion('kind', [
     typeId: id
       .optional()
       .describe('Existing relation type IRI. Omit to use the default relation type.'),
+    bend: bend.optional(),
   }),
+  z.strictObject({ kind: z.literal('relation.bend'), id, value: bend }),
   z.strictObject({ kind: z.literal('relation.reconnect'), id, source: id, target: id }),
   z.strictObject({ kind: z.literal('relation.type'), id, typeId: id }),
   z.strictObject({
@@ -111,7 +118,7 @@ export const aiTools = {
   },
   relations: {
     description:
-      'Read a page of relations by IDs or incident concept ID. Relation IDs identify triples and change when retyped or reconnected.',
+      "Read a page of relations by IDs or incident concept ID. Relation IDs identify triples and change when retyped or reconnected. Defaults to the active map, where relations include that map's bend when one is set. Use scope all for the complete graph without presentation.",
     inputSchema: z.strictObject({ ids: ids.optional(), conceptId: id.optional(), scope, ...page }),
   },
   maps: {
@@ -140,7 +147,7 @@ export const aiTools = {
   },
   edit: {
     description:
-      'Stage ordered undoable graph, map and map group operations, not live writes. Supply unique absolute IRIs for new concepts and types and unique IDs for new map groups. Use map.group with groupId null to ungroup a saved map. Removing a map group ungroups its maps without deleting or unpinning them. Position updates, colors and bold/italic/strikethrough styles belong to the active map and are rejected in the graph or for concepts outside it. Reset color with an empty string and bold/italic/strikethrough with false. concept.delete matches the Delete key in the app: on the active map it removes a concept that also belongs to another map only from that map and deletes any other concept from the graph, and in the graph it deletes the concept. It is rejected for concepts outside the active map. concept.remove always deletes the concept from the graph and every map. Creating a map makes it active for subsequent operations. New concepts join the active map, or no map in the graph, where their initial position is ignored. Selection does not create links and does not need to be cleared. To link a new concept, include an explicit relation.connect after concept.add. To link with an existing relation type, pass its typeId to relation.connect instead of retyping the relation later. The batch applies after validation and any required approval and can only be undone as a whole.',
+      'Stage ordered undoable graph, map and map group operations, not live writes. Supply unique absolute IRIs for new concepts and types and unique IDs for new map groups. Use map.group with groupId null to ungroup a saved map. Removing a map group ungroups its maps without deleting or unpinning them. Position updates, colors, bold/italic/strikethrough styles and relation bends belong to the active map and are rejected in the graph or for concepts outside it. Reset color with an empty string, bold/italic/strikethrough with false and bends with 0. relation.bend, or bend on relation.connect, curves a relation to untangle crossings. Both endpoints must be in the active map, and self-relations cannot be bent. A bent relation leaves its group or shared bundle segment and is drawn on its own. Retyping keeps bends, and bends of relations absent at the end of the batch are cleared. concept.delete matches the Delete key in the app: on the active map it removes a concept that also belongs to another map only from that map and deletes any other concept from the graph, and in the graph it deletes the concept. It is rejected for concepts outside the active map. concept.remove always deletes the concept from the graph and every map. Creating a map makes it active for subsequent operations. New concepts join the active map, or no map in the graph, where their initial position is ignored. Selection does not create links and does not need to be cleared. To link a new concept, include an explicit relation.connect after concept.add. To link with an existing relation type, pass its typeId to relation.connect instead of retyping the relation later. The batch applies after validation and any required approval and can only be undone as a whole.',
     inputSchema: z.strictObject({ operations: z.array(operation).min(1).max(500) }),
   },
   history: {

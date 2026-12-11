@@ -22,6 +22,8 @@ Tool schemas validate input, and the host supplies execution. Assistants cannot 
 
 `concept.add` through MCP does not create relations from the selection, so you do not need to clear the selection first. To add a linked concept, include `relation.connect` after `concept.add` in the same batch. `relation.connect` uses the default relation type unless you pass `typeId`, which Nesso resolves from the document's relation types and then the active vocabulary. An unknown type rejects the batch.
 
+Relation reads on the active map include each relation's `bend`. To curve a relation in the active map, use `relation.bend` or pass `bend` to `relation.connect`. The value follows the [plugin API](../plugin/README.md) rules: `0` restores the automatic curve, both endpoints must be in the active map, and self-relations cannot be bent. A bent relation leaves its group or shared bundle segment.
+
 Reads are immediate, while each `edit` or `history` call requires approval in the app and commits on its own. A plugin proposal is separate from document edits. It installs as soon as the user approves it and returns `installed`, `cancelled`, or `failed` with validation or load issues. MCP requests time out after 120 seconds, including the time spent waiting for approval.
 
 If the document context changes during MCP `edit` approval, Nesso verifies that the batch still produces the approved before-and-after changes in the same document. If it cannot, `edit` returns `{"status":"stale"}` and applies nothing. Read the relevant state again and call `edit` again immediately. A new call requires its own approval.
