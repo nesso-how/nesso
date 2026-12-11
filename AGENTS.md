@@ -5,11 +5,11 @@ See [README.md](README.md) for the product overview and [docs/architecture.md](d
 ## Code
 
 - Leave changes uncommitted and unpushed unless the user explicitly requests a commit or push. When asked to organize work into commits, split it only where each commit can be reviewed on its own, keeping tests with the behavior they cover.
-- Before opening a PR, run `pnpm pr:check`. Resolve or report blockers before proceeding. Squash merges turn PR titles into the `CHANGELOG.md` entries.
+- Open PRs as `.opencode/commands/pr.md` describes, including `pnpm pr:check`; resolve or report blockers before proceeding. Squash merges turn PR titles into the `CHANGELOG.md` entries.
 - Complete applicable sections of `.github/pull_request_template.md` for PRs and the matching `.github/ISSUE_TEMPLATE/` template for issues, created with `pnpm issue`.
-- Before implementing an issue, resolve its open decisions with the user and record them in the issue body. During implementation, stop and ask before choices that are costly to reverse or outside the agreed scope, such as persisted formats, compatibility, plugin API, dependencies, security, or user-visible behavior the issue leaves open, and record the answers; settle other choices with the simplest option consistent with the issue.
+- Draft and implement issues as `.opencode/commands/issue.md` describes. Before implementing an issue, resolve its open decisions with the user and record them in the issue body. During implementation, stop and ask before choices that are costly to reverse or outside the agreed scope, such as persisted formats, compatibility, plugin API, dependencies, security, or user-visible behavior the issue leaves open, and record the answers; settle other choices with the simplest option consistent with the issue.
 - Enable auto-merge only on explicit request; watch the PR until merged or blocked, and report blockers.
-- Run the `review` subagent only through `/review` or on explicit request, and handle its findings as `/review` describes; otherwise ask the user first.
+- Run the `review` subagent only through `/review` or on explicit request, and handle its findings as `.opencode/commands/review.md` describes; otherwise ask the user first.
 - Fetch `origin` before starting work and after a PR merges during the session. Fast-forward `main` to `origin/main` in the main clone, and start new branches from `origin/main` in a session worktree, creating one with the harness's worktree tool when the session runs in the main clone. Report blockers; never discard changes or force updates.
 - After a PR merges during the session, delete its local branch and remove the session's worktree once the merged PR head matches the local branch, or `git diff` shows the same changes against each base, and the worktree is clean; use the harness's worktree tool when available, leaving the worktree first if the session runs in it. Leave other branches and worktrees untouched.
 - Centralize migration ladders in a dedicated `migrations.ts` file within the owning module, separate from current-format parsers. Create migration files only when a migration exists; avoid generic migration frameworks or scattered compatibility branches. Follow and maintain the [compatibility guide and data format index](docs/compatibility.md).
@@ -30,7 +30,7 @@ See [README.md](README.md) for the product overview and [docs/architecture.md](d
 
 ## Release
 
-- Release the app, UI, plugin SDK, and official example together from clean `main` using `pnpm release`; see `pnpm release --help` for options and behavior. Keep published packages in `scripts/release-packages.json`.
+- Release the app, UI, plugin SDK, and official example together from clean `main` as `.opencode/commands/release.md` describes; see `pnpm release --help` for options and behavior. Keep published packages in `scripts/release-packages.json`.
 
 ## Architecture
 
