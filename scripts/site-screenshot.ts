@@ -32,7 +32,7 @@ await write('preferences', {
     activeVocabId: 'base-vocab',
     activeRendererId: 'concept-map',
     activeThemeId: 'kernel-theme',
-    panels: defaultPanels,
+    panels: { ...defaultPanels, inspectorWidth: 360 },
     appearance: 'light',
   },
 })

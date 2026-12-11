@@ -253,7 +253,7 @@
   "backupDestination": "请将备份保存到 Nesso 数据和配置文件夹之外。",
   "backupTooLarge": "备份超过 32 MiB 的大小限制，未保存备份。",
   "mcp": "MCP 服务器",
-  "mcpDescription": "将外部助手连接到你的图谱。每次更改都需要你的批准，且可以撤销。",
+  "mcpDescription": "当前视图中可见的修改可以立即生效，通知会提供撤销选项。其他修改需要你批准。",
   "mcpRunning": "正在本地运行",
   "mcpStopped": "已停止",
   "mcpNotRunning": "未运行",

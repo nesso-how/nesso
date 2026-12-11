@@ -255,7 +255,7 @@
   "backupDestination": "Save the backup outside Nesso’s data and configuration folders.",
   "backupTooLarge": "The backup exceeds the 32 MiB backup limit. No backup was saved.",
   "mcp": "MCP server",
-  "mcpDescription": "Connect external assistants to your graph. Every change needs your approval and can be undone.",
+  "mcpDescription": "Visible edits can apply immediately with an Undo notification. Other edits need your approval.",
   "mcpRunning": "Running locally",
   "mcpStopped": "Stopped",
   "mcpNotRunning": "Not running",

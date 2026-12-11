@@ -28,7 +28,7 @@ flowchart TB
 | Vocabulary       | A plugin definition that supplies named relation types and the default type for new connections.                                                                             |
 | Host             | The application code that owns the store, interprets editing commands, and manages persistence and plugin access.                                                            |
 | Trusted renderer | A built-in canvas component that receives a store and commands from the host. Not the same as Electron's _renderer process_, which runs the whole app UI, canvases included. |
-| Isolated action  | A plugin command that runs in a worker, or opens a sandboxed panel. It interacts with the host through the plugin SDK.                                                       |
+| Extension        | A plugin that contributes commands in a worker, panels in a sandboxed frame, or both. It interacts with the host through the plugin SDK.                                     |
 
 ## When to use a plugin
 
@@ -51,13 +51,13 @@ The Inspector, trusted renderers, and AI tools reach the same editing API. They 
 
 - A renderer turns a drag into coordinates.
 - The [workspace](../src/components/app/GraphWorkspace.tsx) handles shared commands such as cut and delete.
-- External MCP edits to the open map or graph apply immediately behind an undo notification; other writes wait for approval in the app.
+- The [MCP host](../src/ai/visibility.ts) checks changes against the map active after the batch, or the Graph view's map filters. Visible edits apply immediately with an undo notification; changes outside that view, including pins and map groups, wait for approval. See [the MCP tool contract](../packages/ai/README.md#tools) for the full rule.
 
 ## From memory to disk
 
 An accepted edit shows up immediately, while [persistence](../src/store/persistence.ts) subscribes to the store, tracks which records changed, and queues their saves. On desktop a [file adapter](../electron/persistence/file-storage.ts) writes each record to a temporary file and then renames it into place, and in the web demo the same record interface is backed by [IndexedDB](../src/store/storage.ts).
 
-The desktop data folder shown in **Settings → Local data** contains three application records:
+The desktop data folder shown under **Settings → General → Local data** contains three application records:
 
 | File                  | What it keeps                                                                                            |
 | --------------------- | -------------------------------------------------------------------------------------------------------- |

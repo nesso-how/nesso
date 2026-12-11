@@ -32,19 +32,19 @@ Nesso is still in beta, so we'd love to hear what worked for you and what got in
 ## What you can do
 
 - **Connect ideas.** Give each concept a label and Markdown notes, then draw directed relations to other concepts and name them _causes_, _depends on_, or a type of your own. A vocabulary gives you a set of relation types to reuse.
-- **Work on a map.** Open a map from the Explorer, arrange ideas on the canvas, and edit whatever you select in the Inspector. You can group related maps, pin the ones you come back to, and open **Graph** whenever you want the whole picture.
+- **Work on a map.** Open a map from the Explorer, arrange ideas on the canvas, and edit whatever you select in the Inspector. On the canvas, you can connect a concept to or from a whole [relation group](docs/guide.md#connect-and-arrange) in one gesture. In the Explorer, group or pin maps and open **Graph** for the whole picture.
 - **Write and review.** Each map has its own Markdown notes with task lists in the Inspector, and the bundled **Review** panel quizzes you on the map's concepts with spaced repetition. Progress on a concept carries over to every map that contains it.
 - **Share your work.** The bundled **Export** commands save a map or the whole graph as JSON-LD or PNG, and **Import** merges the concepts and maps from a Nesso JSON-LD file into your graph.
 - **Extend Nesso.** Plugins add commands, panels, themes, and vocabularies. On desktop you can install published ones from **Settings → Plugins**, or [build your own](packages/plugin/README.md#create-a-plugin).
-- **Ask for help with your graph.** On desktop, the AI assistant you already use can connect through the local MCP server to read your graph and edit it. Edits to the map or graph you have open apply right away with a notification to undo them, while other edits wait for your approval. You can undo every edit just like your own.
+- **Ask for help with your graph.** On desktop, [connect your AI assistant](docs/guide.md#connect-an-ai-assistant) through the local MCP server to read and edit your graph. Edits you can see in the open map or graph can apply right away with an **Undo** notification. Other edits wait for your approval, and you can undo them through the normal history.
 
 ## FAQ
 
 ### Where is my data stored?
 
-On your device. The desktop app keeps everything in a data folder that you can find or move from **Settings → Local data**, while the web demo stores its data in your browser. Nesso has no account or server of its own.
+On your device. The desktop app keeps your graph and workspace in a data folder that you can find or move under **Settings → General → Local data**, while the web demo stores its data in your browser. Nesso has no accounts and doesn't host your graph.
 
-To share concepts and relations, export them as JSON-LD. A backup goes further and also brings back your workspace, map notes, and review progress. On desktop, Nesso backs up automatically every 15 minutes and before a reset or restore, keeping the latest ten copies. You can choose where backups go, or restore one, in **Settings → Local data → Backup**.
+To share concepts and relations, export them as JSON-LD. A backup goes further and also brings back your workspace, map notes, and review progress. On desktop, Nesso backs up automatically every 15 minutes and before a reset or restore, keeping the latest ten copies. You can choose where backups go, or restore one, under **Local data → Backup**.
 
 ### Can I sync Nesso across devices?
 

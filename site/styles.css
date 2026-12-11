@@ -14,12 +14,12 @@
   font-display: swap;
 }
 
-@map-transition {
+@view-transition {
   navigation: auto;
 }
 
-::map-transition-old(root),
-::map-transition-new(root) {
+::view-transition-old(root),
+::view-transition-new(root) {
   animation-duration: 140ms;
 }
 
@@ -657,7 +657,7 @@ pre:focus-visible {
   html {
     scroll-behavior: auto;
   }
-  @map-transition {
+  @view-transition {
     navigation: none;
   }
   *,
