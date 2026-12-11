@@ -20,6 +20,7 @@ export type ConceptData = {
   onReuse?: (id: string) => void
   onEditingChange?: (id: string | null) => void
   members?: readonly string[]
+  source?: boolean
   onGroupSelect?: (members: readonly string[]) => void
 }
 export type ConceptNode = Node<ConceptData, 'concept' | 'relationGroup'>

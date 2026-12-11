@@ -258,6 +258,10 @@
 .graph-group-selected .relation-group {
   border-color: var(--primary);
 }
+.graph-relation-group:has(.node-target.valid, .node-target:focus-visible) .relation-group {
+  border-color: var(--foreground);
+  box-shadow: 0 0 0 2px var(--selection-halo);
+}
 @keyframes relation-group-in {
   from {
     opacity: 0;

@@ -79,6 +79,16 @@ test('group adapters preserve identities, expose member relations and expand par
   assert.equal(partial.edges.length, 2)
   assert.equal(partial.edges[0].selected, true)
   assert.equal(partial.edges[1].selected, false)
+  const members = adapt({
+    ...options,
+    selected: ['urn:b', 'urn:c'].map((id) => ({ kind: 'concept', id })),
+  }).nodes
+  assert.equal(members[0].data.source, true)
+  assert.deepEqual(
+    members.slice(1).map(({ connectable }) => connectable),
+    [undefined, false, false],
+  )
+  assert.equal(before.nodes[0].data.source, false)
   const hiddenDefault = adapt({ ...options, selected: [], defaultTypeId: 'urn:p' })
   assert.equal(hiddenDefault.edges[0].label, undefined)
   const moved = structuredClone(graph)

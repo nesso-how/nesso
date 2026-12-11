@@ -120,6 +120,34 @@ export const scenes: Record<string, Scene> = {
       { kind: 'map.pin', id: 'coffee', pinned: true },
     ],
   },
+  'relation-group': {
+    fixture: () => {
+      const id = (name: string) => `urn:nesso:snap:${name}`
+      const concepts = [
+        ['poll', 'poll()', 0, 30],
+        ['await', 'await', 0, 180],
+        ['pending', 'Pending', 260, 0],
+        ['ready', 'Ready', 260, 60],
+      ] as const
+      return [
+        seen,
+        { kind: 'map.create', id: id('async'), name: 'Async', conceptIds: [] },
+        { kind: 'map.activate', id: id('async') },
+        ...concepts.flatMap(([name, label, x, y]): HostOperation[] => [
+          { kind: 'selection.set', value: [] },
+          { kind: 'concept.add', id: id(name), position: { x, y } },
+          { kind: 'concept.label', id: id(name), value: label },
+        ]),
+        ...['pending', 'ready'].map((name): HostOperation => ({
+          kind: 'relation.connect',
+          source: id('poll'),
+          target: id(name),
+        })),
+        { kind: 'selection.set', value: [] },
+      ]
+    },
+    steps: () => [click('button', 'Pending, Ready')],
+  },
   concept: {
     fixture: () => [seen],
     steps: (labels, compact) => [...openCoffee(labels, compact), click('group', labels.coffee)],
