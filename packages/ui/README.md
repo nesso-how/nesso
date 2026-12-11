@@ -77,4 +77,6 @@ Undo and redo are local by default. Use `history={false}` when the host owns his
 
 Cmd/Ctrl-click calls `onOpenLink`, and in read-only fields a regular click does the same. The host validates and opens destinations.
 
+`ToastViewport` keeps each card mounted while its `id` stays the same, so a host can update a toast in place without moving focus. An info toast restarts its timer and progress bar when its title or description changes, even if the toast was already expiring.
+
 The package also exports `useMediaQuery`, `conceptColor`, and the `ActionIconName` and `ToastItem` types. For prop definitions, see the [public exports](https://github.com/nesso-how/nesso/blob/main/packages/ui/src/index.ts) and the component source files. The published TypeScript declarations provide editor completion.

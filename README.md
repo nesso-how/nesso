@@ -36,7 +36,7 @@ Nesso is still in beta, so we'd love to hear what worked for you and what got in
 - **Write and review.** Each map has its own Markdown notes with task lists in the Inspector, and the bundled **Review** panel quizzes you on the map's concepts with spaced repetition. Progress on a concept carries over to every map that contains it.
 - **Share your work.** The bundled **Export** commands save a map or the whole graph as JSON-LD or PNG, and **Import** merges the concepts and maps from a Nesso JSON-LD file into your graph.
 - **Extend Nesso.** Plugins add commands, panels, themes, and vocabularies. On desktop you can install published ones from **Settings → Plugins**, or [build your own](packages/plugin/README.md#create-a-plugin).
-- **Ask for help with your graph.** On desktop, the AI assistant you already use can connect through the local MCP server to read your graph and propose edits. You approve each edit and can undo it just like your own.
+- **Ask for help with your graph.** On desktop, the AI assistant you already use can connect through the local MCP server to read your graph and edit it. Edits to the map or graph you have open apply right away with a notification to undo them, while other edits wait for your approval. You can undo every edit just like your own.
 
 ## FAQ
 

@@ -17,23 +17,32 @@ export type ToastItem = {
 
 function useToastLifecycle({
   id,
+  content,
   duration,
   onDismiss,
   onRestoreFocus,
 }: {
   id: string
+  content: string
   duration: number
   onDismiss: (id: string) => void
   onRestoreFocus: () => void
 }) {
   const card = useRef<HTMLDivElement>(null)
   const remaining = useRef(duration)
+  const timed = useRef(content)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const [hidden, setHidden] = useState(() => document.hidden)
-  const [leaving, setLeaving] = useState(false)
+  const [closed, setClosed] = useState<'expired' | 'dismissed'>()
+  const [shown, setShown] = useState(content)
+  if (shown !== content) {
+    setShown(content)
+    if (closed === 'expired') setClosed(undefined)
+  }
+  const leaving = closed !== undefined
   const paused = hovered || focused || hidden
-  const dismiss = useCallback(() => setLeaving(true), [])
+  const dismiss = useCallback(() => setClosed('dismissed'), [])
 
   useEffect(() => {
     const update = () => setHidden(document.hidden)
@@ -42,14 +51,18 @@ function useToastLifecycle({
   }, [])
 
   useEffect(() => {
+    if (timed.current !== content) {
+      timed.current = content
+      remaining.current = duration
+    }
     if (!duration || paused || leaving) return
     const started = performance.now()
-    const timer = window.setTimeout(dismiss, remaining.current)
+    const timer = window.setTimeout(() => setClosed('expired'), remaining.current)
     return () => {
       window.clearTimeout(timer)
       remaining.current = Math.max(0, remaining.current - (performance.now() - started))
     }
-  }, [duration, paused, leaving, dismiss])
+  }, [content, duration, paused, leaving])
 
   useEffect(() => {
     if (!leaving) return
@@ -80,8 +93,10 @@ function ToastCard({
   onRestoreFocus: () => void
 }) {
   const duration = item.tone === 'info' ? (item.duration ?? 6000) : 0
+  const content = `${item.title}\n${item.description ?? ''}`
   const { card, setHovered, setFocused, paused, leaving, dismiss } = useToastLifecycle({
     id: item.id,
+    content,
     duration,
     onDismiss,
     onRestoreFocus,
@@ -155,6 +170,7 @@ function ToastCard({
       )}
       {duration > 0 && (
         <div
+          key={content}
           aria-hidden="true"
           className="toast-progress"
           style={

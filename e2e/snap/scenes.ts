@@ -52,6 +52,7 @@ export function labels(lang: Locale) {
     about: t('about'),
     ai: t('ai'),
     mcpStart: t('mcpStart'),
+    mcpApplied: t('mcpApplied', { count: 2 }),
     updateAction: t('updateActionLabel'),
     updateCheck: t('updateCheck'),
     updateChecking: t('updateChecking'),
@@ -186,6 +187,39 @@ export const scenes: Record<string, Scene> = {
       click('button', labels.ai),
       wait('button', labels.mcpStart),
     ],
+  },
+  'mcp-undo': {
+    ...desktopSettings,
+    settings: {
+      mcpTools: [
+        {
+          type: 'tool',
+          id: 'add',
+          name: 'edit',
+          input: {
+            operations: [
+              { kind: 'concept.add', id: 'urn:nesso:snap:ai', position: { x: 190, y: 115 } },
+              { kind: 'concept.label', id: 'urn:nesso:snap:ai', value: 'AI' },
+            ],
+          },
+        },
+        {
+          type: 'tool',
+          id: 'link',
+          name: 'edit',
+          input: {
+            operations: [
+              {
+                kind: 'relation.connect',
+                source: 'urn:nesso:example:coffee',
+                target: 'urn:nesso:snap:ai',
+              },
+            ],
+          },
+        },
+      ],
+    },
+    steps: (labels) => [click('heading', labels.mcpApplied)],
   },
   about: {
     ...desktopSettings,

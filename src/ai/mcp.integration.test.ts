@@ -7,8 +7,16 @@ import { createNessoStore } from '../store/create.ts'
 import type { PluginPackageInput } from '@nesso-how/plugin/package'
 import { NessoError } from '@nesso-how/errors'
 import { relationKey } from '@nesso-how/schema'
+import { createNotifications } from '../notifications/create.ts'
+import { historyLimit } from '../store/history.ts'
+import type { translate } from '../i18n/index.ts'
 import { connectMcpHost, mcpIssueText, mcpStatus, setMcpEnabled, watchMcpState } from './mcp.ts'
 import type { AiPlugins } from './plugins.ts'
+import { createAiUndo } from './undo.ts'
+import { isVisibleEdit } from './visibility.ts'
+
+const t = ((key: string, values?: object) =>
+  values ? `${key} ${JSON.stringify(values)}` : key) as ReturnType<typeof translate>
 
 const fixture = (enabled = false, failure?: 'result' | 'reject') => {
   const host = createNessoStore({
@@ -85,11 +93,13 @@ const fixture = (enabled = false, failure?: 'result' | 'reject') => {
       )
     },
   }
+  const notifications = createNotifications()
   const dispose = connectMcpHost(
     bridge,
     host,
     approve,
     approve,
+    createAiUndo(host.store, notifications, () => t),
     documentation,
     (message) => {
       errors.push(message)
@@ -111,6 +121,8 @@ const fixture = (enabled = false, failure?: 'result' | 'reject') => {
     dispose,
     decide,
     awaitingApproval: () => !!approval,
+    toasts: notifications.getSnapshot,
+    dismiss: notifications.api.dismiss,
     emit: (event: McpEvent) => listener(event),
     proposals,
     settle: (installed: { contentId: string } | null | Error) => {
@@ -153,7 +165,7 @@ test('MCP startup failures are reported without clearing the preference, and can
   }
 })
 
-test('MCP reads are immediate; edits and shared history require consent and reject concurrent requests', async () => {
+test('MCP reads and visible edits are immediate; other writes and history require consent and reject concurrent requests', async () => {
   const f = fixture()
   f.host.registerVocab({
     id: 'test',
@@ -192,7 +204,7 @@ test('MCP reads are immediate; edits and shared history require consent and reje
   }
   assert.equal(f.host.store.getState(), before)
   assert.equal(f.awaitingApproval(), false)
-  const pending = f.emit({
+  await f.emit({
     type: 'tool',
     id: 'edit',
     name: 'edit',
@@ -204,12 +216,7 @@ test('MCP reads are immediate; edits and shared history require consent and reje
       ],
     },
   })
-  assert.equal(f.host.store.getState(), before)
-  assert.equal(f.replies.has('edit'), false)
-  await f.emit({ type: 'tool', id: 'concurrent', name: 'context', input: {} })
-  assert.ok('issues' in f.replies.get('concurrent')!)
-  f.decide(true)
-  await pending
+  assert.equal(f.awaitingApproval(), false)
   const { status, effects } = (
     f.replies.get('edit') as { value: { status: string; effects: AiEffects } }
   ).value
@@ -219,6 +226,24 @@ test('MCP reads are immediate; edits and shared history require consent and reje
   assert.deepEqual(f.host.store.getState().graph.relations, [
     { source: 'urn:one', predicate: 'urn:links', target: 'urn:linked' },
   ])
+  const group = f.emit({
+    type: 'tool',
+    id: 'group',
+    name: 'edit',
+    input: { operations: [{ kind: 'map-group.create', id: 'urn:group', name: 'Group' }] },
+  })
+  assert.equal(f.awaitingApproval(), true)
+  await f.emit({ type: 'tool', id: 'concurrent', name: 'context', input: {} })
+  assert.ok('issues' in f.replies.get('concurrent')!)
+  f.decide(true)
+  await group
+  assert.equal((f.replies.get('group') as { value: { status: string } }).value.status, 'applied')
+  assert.deepEqual(
+    f.toasts().map(({ title }) => title),
+    ['mcpApplied {"count":2}'],
+  )
+  f.host.store.setConceptLabel('urn:one', 'Manual')
+  assert.deepEqual(f.toasts(), [])
   const staleUndo = f.emit({
     type: 'tool',
     id: 'stale-undo',
@@ -233,9 +258,11 @@ test('MCP reads are immediate; edits and shared history require consent and reje
     issues: [{ path: 'ai.stale', message: 'Document or context changed; start a new turn' }],
   })
   assert.equal(f.host.store.getState(), afterSelection)
-  const undo = f.emit({ type: 'tool', id: 'undo', name: 'history', input: { action: 'undo' } })
-  f.decide(true)
-  await undo
+  for (let step = 0; step < 3; step++) {
+    const undo = f.emit({ type: 'tool', id: 'undo', name: 'history', input: { action: 'undo' } })
+    f.decide(true)
+    await undo
+  }
   assert.deepEqual(f.host.store.getState().graph, before.graph)
   assert.equal('changes' in (f.replies.get('undo') as { value: object }).value, false)
   const emptyUndo = f.emit({
@@ -247,6 +274,232 @@ test('MCP reads are immediate; edits and shared history require consent and reje
   f.decide(true)
   await emptyUndo
   assert.equal((f.replies.get('empty') as { value: { status: string } }).value.status, 'unchanged')
+  f.dispose()
+})
+
+test('MCP edits apply immediately only when every change shows on the active map or graph', () => {
+  const { store, previewOperations, registerVocab } = createNessoStore({
+    concepts: ['urn:one', 'urn:two', 'urn:three'].map((id) => ({ id, label: id })),
+    relations: [],
+    relationTypes: [],
+  })
+  registerVocab({
+    id: 'test',
+    defaultTypeId: 'urn:links',
+    relationTypes: [{ id: 'urn:links', label: 'links' }],
+  })
+  store.applyOperations([{ kind: 'relation.connect', source: 'urn:one', target: 'urn:three' }])
+  const [oneToThree] = store.getState().graph.relations
+  const other = store.createMap('Other', ['urn:two', 'urn:three'])
+  const active = store.createMap('Active', ['urn:one', 'urn:two'])
+  const base = store.getState()
+  assert.equal(base.workspace.activeMapId, active)
+  const cases: [string, Parameters<typeof previewOperations>[1], boolean][] = [
+    ['active concept', [{ kind: 'concept.label', id: 'urn:one', value: 'A' }], true],
+    ['shared concept', [{ kind: 'concept.label', id: 'urn:two', value: 'A' }], true],
+    ['hidden concept', [{ kind: 'concept.label', id: 'urn:three', value: 'A' }], false],
+    ['position', [{ kind: 'concept.position', id: 'urn:one', value: { x: 1, y: 2 } }], true],
+    ['delete from map', [{ kind: 'concept.delete', id: 'urn:two' }], true],
+    ['remove everywhere', [{ kind: 'concept.remove', id: 'urn:two' }], false],
+    ['new concept', [{ kind: 'concept.add', id: 'urn:four' }], true],
+    [
+      'visible relation',
+      [{ kind: 'relation.connect', source: 'urn:one', target: 'urn:two' }],
+      true,
+    ],
+    [
+      'hidden relation',
+      [{ kind: 'relation.connect', source: 'urn:two', target: 'urn:three' }],
+      false,
+    ],
+    ['rename active', [{ kind: 'map.rename', id: active, name: 'A' }], true],
+    ['rename other', [{ kind: 'map.rename', id: other, name: 'A' }], false],
+    [
+      'new map',
+      [{ kind: 'map.create', id: 'urn:map', name: 'New', conceptIds: ['urn:three'] }],
+      true,
+    ],
+    ['pin', [{ kind: 'map.pin', id: active, pinned: true }], false],
+    ['group', [{ kind: 'map-group.create', id: 'urn:group', name: 'G' }], false],
+    ['remove other', [{ kind: 'map.remove', id: other }], false],
+    [
+      'opened map',
+      [
+        { kind: 'map.activate', id: other },
+        { kind: 'concept.position', id: 'urn:three', value: { x: 1, y: 2 } },
+      ],
+      true,
+    ],
+    [
+      'left map',
+      [
+        { kind: 'map.activate', id: other },
+        { kind: 'concept.position', id: 'urn:three', value: { x: 1, y: 2 } },
+        { kind: 'map.activate', id: active },
+      ],
+      false,
+    ],
+    [
+      'graph',
+      [
+        { kind: 'map.activate', id: null },
+        { kind: 'concept.label', id: 'urn:three', value: 'A' },
+      ],
+      true,
+    ],
+    [
+      'map from graph',
+      [
+        { kind: 'map.activate', id: null },
+        { kind: 'map.rename', id: other, name: 'A' },
+      ],
+      false,
+    ],
+    [
+      'new map from graph',
+      [
+        { kind: 'map.create', id: 'urn:map', name: 'New', conceptIds: [] },
+        { kind: 'map.activate', id: null },
+      ],
+      false,
+    ],
+    [
+      'relation to a concept leaving the map',
+      [
+        { kind: 'map.membership', mapId: active, conceptId: 'urn:one', included: false },
+        { kind: 'relation.connect', source: 'urn:one', target: 'urn:two' },
+      ],
+      false,
+    ],
+    [
+      'concept leaving the map',
+      [
+        { kind: 'map.membership', mapId: active, conceptId: 'urn:two', included: false },
+        { kind: 'concept.label', id: 'urn:two', value: 'A' },
+      ],
+      false,
+    ],
+    [
+      'relation never on the map',
+      [
+        { kind: 'map.membership', mapId: active, conceptId: 'urn:one', included: false },
+        { kind: 'map.membership', mapId: active, conceptId: 'urn:three', included: true },
+        { kind: 'relation.remove', id: relationKey(oneToThree) },
+      ],
+      false,
+    ],
+    [
+      'relation on a new map',
+      [
+        { kind: 'map.create', id: 'urn:map', name: 'New', conceptIds: ['urn:two', 'urn:three'] },
+        { kind: 'relation.connect', source: 'urn:two', target: 'urn:three' },
+      ],
+      true,
+    ],
+  ]
+  for (const [name, operations, expected] of cases)
+    assert.equal(isVisibleEdit({ base, ...previewOperations(base, operations) }), expected, name)
+  store.applyOperations([
+    { kind: 'map.activate', id: null },
+    { kind: 'map.setVisible', id: other, visible: false },
+  ])
+  const filtered = store.getState()
+  for (const [id, expected] of [
+    ['urn:one', true],
+    ['urn:three', false],
+  ] as const)
+    assert.equal(
+      isVisibleEdit({
+        base: filtered,
+        ...previewOperations(filtered, [{ kind: 'concept.label', id, value: 'A' }]),
+      }),
+      expected,
+      id,
+    )
+})
+
+test('MCP undo toast covers recent AI changes until the user edits or it closes', async () => {
+  const f = fixture()
+  const { store } = f.host
+  const before = store.getState()
+  const edit = (id: string, concept: string) =>
+    f.emit({
+      type: 'tool',
+      id,
+      name: 'edit',
+      input: { operations: [{ kind: 'concept.add', id: concept }] },
+    })
+  const history = (action: 'undo' | 'redo') =>
+    f.emit({ type: 'tool', id: action, name: 'history', input: { action } })
+  const asksApproval = async (action: 'undo' | 'redo') => {
+    const pending = history(action)
+    const asked = f.awaitingApproval()
+    if (asked) f.decide(false)
+    await pending
+    return asked
+  }
+  const title = () => f.toasts().map((toast) => toast.title)
+
+  await edit('first', 'urn:two')
+  const [first] = f.toasts()
+  await f.emit({
+    type: 'tool',
+    id: 'second',
+    name: 'edit',
+    input: {
+      operations: [
+        { kind: 'concept.label', id: 'urn:one', value: 'AI' },
+        { kind: 'concept.add', id: 'urn:three' },
+      ],
+    },
+  })
+  const [toast] = f.toasts()
+  assert.equal(f.toasts().length, 1)
+  assert.equal(toast.id, first.id)
+  assert.deepEqual(
+    [toast.tone, toast.duration, toast.title, toast.description],
+    [
+      'info',
+      10_000,
+      'mcpApplied {"count":2}',
+      'aiEffectsSummary {"added":2,"updated":1,"removed":0,"memberships":0}',
+    ],
+  )
+  store.setSelection([{ kind: 'concept', id: 'urn:one' }])
+  assert.equal(f.toasts()[0], toast)
+
+  assert.equal(await asksApproval('undo'), false)
+  assert.equal(store.getState().graph.concepts[0].label, 'One')
+  assert.deepEqual(title(), ['mcpApplied {"count":1}'])
+  assert.equal(await asksApproval('redo'), false)
+  assert.deepEqual(title(), ['mcpApplied {"count":2}'])
+
+  const [undoAll] = f.toasts()
+  undoAll.action!.onClick()
+  f.dismiss(undoAll.id)
+  assert.deepEqual(store.getState().graph, before.graph)
+  assert.equal(await asksApproval('redo'), true)
+
+  await edit('user', 'urn:two')
+  assert.deepEqual(title(), ['mcpApplied {"count":1}'])
+  store.setConceptLabel('urn:one', 'Manual')
+  assert.deepEqual(f.toasts(), [])
+
+  await edit('closed', 'urn:three')
+  f.dismiss(f.toasts()[0].id)
+  assert.equal(await asksApproval('undo'), true)
+
+  await edit('own', 'urn:four')
+  assert.equal(await asksApproval('undo'), false)
+  assert.deepEqual(f.toasts(), [])
+  assert.equal(await asksApproval('redo'), true)
+
+  for (let index = 0; index < historyLimit; index++) await edit('limit', `urn:limit:${index}`)
+  const [full] = f.toasts()
+  assert.deepEqual(title(), [`mcpApplied {"count":${historyLimit}}`])
+  await edit('limit', 'urn:limit:next')
+  assert.deepEqual(title(), ['mcpApplied {"count":1}'])
+  assert.notEqual(f.toasts()[0].id, full.id)
   f.dispose()
 })
 
@@ -316,7 +569,7 @@ test(
         type: 'tool',
         id: 'edit',
         name: 'edit',
-        input: { operations: [{ kind: 'concept.label', id: 'urn:one', value: 'Staged' }] },
+        input: { operations: [{ kind: 'map-group.create', id: 'urn:group', name: 'Staged' }] },
       })
       if (action === 'reject') f.decide(false)
       else if (action === 'cancel') await f.emit({ type: 'cancel', id: 'edit' })
@@ -404,13 +657,18 @@ test('MCP rejects changed or invalid previews and accepts a fresh edit', async (
   for (const change of ['move-concept', 'leave-map']) {
     const f = fixture()
     const { store } = f.host
-    store.createMap('Map', ['urn:one'])
+    const mapId = store.createMap('Map', ['urn:one'])
     const position = { x: 100, y: 120 }
     const edit = {
       type: 'tool',
       id: 'edit',
       name: 'edit',
-      input: { operations: [{ kind: 'concept.position', id: 'urn:one', value: position }] },
+      input: {
+        operations: [
+          { kind: 'concept.position', id: 'urn:one', value: position },
+          { kind: 'map.pin', id: mapId, pinned: true },
+        ],
+      },
     } as const
     const pending = f.emit(edit)
     if (change === 'move-concept') store.setConceptPosition('urn:one', { x: 30, y: 40 })
@@ -447,9 +705,8 @@ test('MCP rechecks pin-only changes while approval is pending', async () => {
   f.decide(true)
   await pending
   assert.deepEqual(f.replies.get('edit'), { value: { status: 'stale' } })
-  const retry = f.emit(edit)
-  f.decide(true)
-  await retry
+  await f.emit(edit)
+  assert.equal(f.awaitingApproval(), false)
   const unchanged = (f.replies.get('edit') as { value: { status: string } }).value
   assert.equal(unchanged.status, 'unchanged')
   assert.equal('changes' in unchanged, false)
@@ -483,9 +740,7 @@ test('MCP edit results keep changes that exactly fill the size budget and count 
     const ids = Array.from({ length: 120 }, (_, index) => `urn:${'c'.repeat(200)}${index}`)
     ids[ids.length - 1] += 'c'.repeat(extra)
     const operations = ids.map((id) => ({ kind: 'concept.add', id }))
-    const pending = f.emit({ type: 'tool', id: 'edit', name: 'edit', input: { operations } })
-    f.decide(true)
-    await pending
+    await f.emit({ type: 'tool', id: 'edit', name: 'edit', input: { operations } })
     f.dispose()
     return (f.replies.get('edit') as { value: { changes: unknown[]; more?: number } }).value
   }

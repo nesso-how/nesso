@@ -11,7 +11,7 @@ const input = aiTools.concepts.inputSchema.parse({ query: 'Learning' })
 console.log(input)
 ```
 
-Tool schemas validate input, and the host supplies execution. Assistants cannot reset the document, directly set the selection, or directly activate an existing map.
+Tool schemas validate input, and the host supplies execution. Assistants cannot reset the document or directly set the selection.
 
 ## Tools
 
@@ -24,9 +24,9 @@ Tool schemas validate input, and the host supplies execution. Assistants cannot 
 
 Relation reads on the active map include each relation's `bend`. To curve a relation in the active map, use `relation.bend` or pass `bend` to `relation.connect`. The value follows the [plugin API](../plugin/README.md) rules: `0` restores the automatic curve, both endpoints must be in the active map, and self-relations cannot be bent. A bent relation leaves its group or shared bundle segment.
 
-Reads are immediate, while each `edit` or `history` call requires approval in the app and commits on its own. A plugin proposal is separate from document edits. It installs as soon as the user approves it and returns `installed`, `cancelled`, or `failed` with validation or load issues. MCP requests time out after 120 seconds, including the time spent waiting for approval.
+Reads are immediate, and each `edit` or `history` call commits on its own. An `edit` that changes only the map active after it, maps it creates, and concepts and relations on that map applies immediately, as does an `edit` that leaves the graph active, changes no map, and touches only concepts and relations the graph's map filters show. The app then shows a notification that undoes all such recent AI changes, up to the 100 kept in undo history, after which a new notification starts. Any other document change by the user ends it. Other edits, such as changes to other maps, pins, or map groups, require approval in the app. `history` applies immediately only to undo AI changes that notification still covers, or to redo ones the assistant just undid; other undo and redo calls require approval. `map.activate` opens a map, or the graph with `null`, without changing the document. A plugin proposal is separate from document edits. It installs as soon as the user approves it and returns `installed`, `cancelled`, or `failed` with validation or load issues. MCP requests time out after 120 seconds, including the time spent waiting for approval.
 
-If the document context changes during MCP `edit` approval, Nesso verifies that the batch still produces the approved before-and-after changes in the same document. If it cannot, `edit` returns `{"status":"stale"}` and applies nothing. Read the relevant state again and call `edit` again immediately. A new call requires its own approval.
+If the document context changes while an MCP `edit` waits for approval, Nesso verifies that the batch still produces the approved before-and-after changes in the same document. If it cannot, `edit` returns `{"status":"stale"}` and applies nothing. Read the relevant state again and call `edit` again immediately. Nesso checks the new call against the current view, so it may apply immediately or require its own approval.
 
 An applied MCP `edit` returns effect counts and `changes`: net changes to the graph, maps, and groups, with IDs and labels. Relation type labels follow the active locale. Notes, presentation, memberships, and pins are counted only. `more` counts entries omitted to fit the 32,000-character limit. Paginated reads show current state only.
 

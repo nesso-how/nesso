@@ -7,7 +7,9 @@ import {
 } from '@nesso-how/ai'
 import type { McpBridge, McpState } from '../../electron/mcp/bridge.ts'
 import { NessoError } from '@nesso-how/errors'
-import { createAiTurn } from './turn.ts'
+import { createAiTurn, type AiBoundary } from './turn.ts'
+import type { AiUndo } from './undo.ts'
+import { isVisibleEdit } from './visibility.ts'
 import { executeAiPluginTool, type AiPlugins } from './plugins.ts'
 import type { HostStore } from '../store/types.ts'
 
@@ -104,13 +106,44 @@ const writeResult = (
 
 export function connectMcpHost(
   bridge: McpBridge,
-  boundary: Parameters<typeof createAiTurn>[0],
+  boundary: AiBoundary,
   approve: (effects: AiToolResults['edit'], signal: AbortSignal) => Promise<boolean>,
   approveHistory: (action: 'undo' | 'redo', signal: AbortSignal) => Promise<boolean>,
+  undo: AiUndo,
   documentation: AiDocumentation,
   reportError: (message: string) => void,
   plugins: AiPlugins,
 ) {
+  const writer: AiBoundary = {
+    previewOperations: boundary.previewOperations,
+    store: {
+      getState: boundary.store.getState,
+      applyOperations: (operations, options) =>
+        undo.write(() => boundary.store.applyOperations(operations, options)),
+    },
+  }
+  type Turn = ReturnType<typeof createAiTurn>
+  const commitEdit = async (turn: Turn, signal: AbortSignal) => {
+    const commit = await turn.commit(
+      (effects, preview) => isVisibleEdit(preview) || approve(effects, signal),
+      { recheckEdit: true },
+    )
+    if (commit.status === 'applied' && hasAiEffects(commit.effects)) undo.record(commit.effects)
+    return writeResult(commit)
+  }
+  const commitHistory = async (
+    turn: Turn,
+    history: AiToolResults['history'],
+    signal: AbortSignal,
+  ) => {
+    const owned = undo.owns(history.action)
+    if (!owned && (!(await approveHistory(history.action, signal)) || signal.aborted))
+      return { status: 'cancelled' }
+    const commit = await turn.commit()
+    if (commit.status === 'applied' && owned) undo.record(history.action)
+    else if (commit.status === 'applied' && history.available) undo.close()
+    return writeResult(commit, history)
+  }
   let connected = true
   let active: { id: string; controller: AbortController } | undefined
   const unsubscribe = bridge.subscribeTools(async (event) => {
@@ -127,23 +160,20 @@ export function connectMcpHost(
     const controller = new AbortController()
     const signal = controller.signal
     active = { id: event.id, controller }
-    const turn = createAiTurn(boundary, signal, documentation)
+    const turn = createAiTurn(writer, signal, documentation)
     let result: AiResult<unknown>
     try {
       const value = isPluginTool(event.name)
         ? await executeAiPluginTool(plugins, event.name, event.input, signal)
         : turn.execute(event.name, event.input)
-      if (event.name === 'edit' || event.name === 'history') {
-        const history = event.name === 'history' ? (value as AiToolResults['history']) : undefined
-        if (history && (!(await approveHistory(history.action, signal)) || signal.aborted))
-          result = { value: { status: 'cancelled' } }
-        else {
-          const commit = history
-            ? await turn.commit()
-            : await turn.commit((effects) => approve(effects, signal), { recheckEdit: true })
-          result = { value: writeResult(commit, history) }
-        }
-      } else result = { value }
+      result = {
+        value:
+          event.name === 'edit'
+            ? await commitEdit(turn, signal)
+            : event.name === 'history'
+              ? await commitHistory(turn, value as AiToolResults['history'], signal)
+              : value,
+      }
     } catch (error) {
       result = {
         issues:
@@ -172,6 +202,7 @@ export function connectMcpHost(
     connected = false
     active?.controller.abort()
     unsubscribe()
+    undo.dispose()
     bridge.disconnect()
   }
 }
