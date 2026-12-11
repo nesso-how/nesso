@@ -118,6 +118,22 @@ test('retyping preserves bends in every map while reconnection and removals clea
   }
 })
 
+test('duplicate map creation rejects a batch before retyping can update its relation bends', () => {
+  const { store, first } = fixture()
+  store.setRelationBend(key, 0.2)
+  const before = store.getState()
+  assert.throws(
+    () =>
+      store.applyOperations([
+        { kind: 'concept.label', id: 'urn:a', value: 'Must not commit' },
+        { kind: 'map.create', id: first, name: 'Duplicate', conceptIds: [] },
+        { kind: 'relation.type.create', id: key, typeId: 'urn:new', label: 'New' },
+      ]),
+    (error: unknown) => error instanceof NessoError && error.issues[0]?.path === 'map.id',
+  )
+  assert.equal(store.getState(), before)
+})
+
 test('invalid bend operations reject complete batches without state or history changes', () => {
   const { store, first } = fixture()
   for (const operation of [
