@@ -41,5 +41,5 @@ On macOS, `pnpm site:screenshot` opens the desktop app on a throwaway profile wi
 
 - Fonts and rendering differ across operating systems, so compare screenshots only from the same machine. On Linux, captures run in `xvfb-run`.
 - Desktop captures replace the main process with fixture handlers. They do not download updates, contact MCP clients, install plugins, or open system file dialogs. The `plugin-panel` scene loads the official example plugin.
-- Captures wait for fonts, CSS animations, and pending frames, but not for timers or network requests that a step starts. Add a `wait` step for content that appears later.
+- Captures wait for fonts and finite animations, excluding the toast countdown. They do not wait for timers or network requests that a step starts. Add a `wait` step for content that appears later.
 - Canvases are images, so `tree.txt` shows map elements only through their accessible names.
