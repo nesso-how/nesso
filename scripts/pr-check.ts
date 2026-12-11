@@ -15,6 +15,9 @@ const changed = [
   ...gitPaths('diff', '--name-only', '--no-renames', 'origin/main'),
   ...gitPaths('ls-files', '--others', '--exclude-standard'),
 ]
-if (changed.some((file) => !/^(?:scripts\/|\.github\/|\.opencode\/|docs\/)|\.md$/.test(file)))
+if (changed.some((file) => !/^(?:scripts\/|\.github\/|\.opencode\/|docs\/)|\.md$/.test(file))) {
   run('pnpm test:e2e')
-else console.log('Skipping pnpm test:e2e: only tooling or documentation changed.')
+  for (const platform of ['desktop', 'static-web'])
+    for (const layout of ['', ' --compact'])
+      run(`pnpm snap --no-build --platform ${platform}${layout}`)
+} else console.log('Skipping pnpm test:e2e and pnpm snap: only tooling or documentation changed.')
