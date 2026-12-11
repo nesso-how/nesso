@@ -185,7 +185,6 @@ test('extension projections stay bound to the invoked map, filter off-map select
   assert.equal(before.targetMapId, instance.target)
   assert.equal(before.mapGraph.concepts[0].label, 'Before invocation')
   assert.equal('graph' in before, false)
-  assert.equal('conversation' in before, false)
   assert.equal('pluginStorage' in before, false)
   assert.deepEqual(
     before.mapGraph.concepts.map(({ id }) => id),

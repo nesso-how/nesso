@@ -13,8 +13,7 @@ flowchart TB
     Extensions <-->|Permission-checked messages| Host
     Definitions -->|Validated definitions| Host
   end
-  Host <-->|Restricted IPC| Desktop["Electron main: files, persistence, plugins, AI, MCP"]
-  Desktop <-->|Provider requests| Models["Cloud provider or local model"]
+  Host <-->|Restricted IPC| Desktop["Electron main: files, persistence, plugins, MCP"]
   Desktop <-->|Authenticated local MCP| Assistant["External assistant"]
 ```
 
@@ -52,25 +51,23 @@ The Inspector, trusted renderers, and AI tools reach the same editing API. They 
 
 - A renderer turns a drag into coordinates.
 - The [workspace](../src/components/app/GraphWorkspace.tsx) handles shared commands such as cut and delete.
-- Chat holds document edits until the response succeeds.
 - External MCP writes wait for approval in the app.
 
 ## From memory to disk
 
 An accepted edit shows up immediately, while [persistence](../src/store/persistence.ts) subscribes to the store, tracks which records changed, and queues their saves. On desktop a [file adapter](../electron/persistence/file-storage.ts) writes each record to a temporary file and then renames it into place, and in the web demo the same record interface is backed by [IndexedDB](../src/store/storage.ts).
 
-The desktop data folder shown in **Settings → Local data** contains four application records:
+The desktop data folder shown in **Settings → Local data** contains three application records:
 
 | File                  | What it keeps                                                                                            |
 | --------------------- | -------------------------------------------------------------------------------------------------------- |
 | `document.json`       | The document identity, graph, and workspace. Saving graph and maps together keeps membership consistent. |
 | `preferences.json`    | App choices such as language, theme, and panel settings.                                                 |
-| `conversation.json`   | The saved AI chat.                                                                                       |
 | `plugin-storage.json` | Private plugin records for this document, such as review progress.                                       |
 
 At startup the host validates these records and migrates supported versions before autosave begins. If a record can't be read, Nesso reports it and won't overwrite it automatically. When you close the desktop app, Nesso waits for pending saves, and if one fails it tells you and lets you keep the app open.
 
-By default the data folder is the Electron user profile. If you move it, the profile still holds `data-location.json` (where to find the records), `plugins/` (installed packages), and `ai-connections.enc` (encrypted connection details). Automatic backups default to `backups/` in that profile and can be placed elsewhere. An app backup includes the four application records, while a JSON-LD export carries only graph data for sharing. See [compatibility and migrations](compatibility.md) for the format index and restore policy.
+By default the data folder is the Electron user profile. If you move it, the profile still holds `data-location.json` (where to find the records), `plugins/` (installed packages), and `mcp-access.enc` (the encrypted MCP access token). Automatic backups default to `backups/` in that profile and can be placed elsewhere. An app backup includes the three application records, while a JSON-LD export carries only graph data for sharing. See [compatibility and migrations](compatibility.md) for the format index and restore policy.
 
 ## Where to work
 
@@ -82,4 +79,4 @@ By default the data folder is the Electron user profile. If you move it, the pro
 | Bundled extensions            | [Review](../plugins/review/), [Import](../plugins/import/), and [Export](../plugins/export/) use the same contracts as external plugins.                                                                                                                                                                                                                   |
 | Bundled definitions           | The [base vocabulary](../plugins/base-vocab/) and the [Kernel](../plugins/kernel-theme/), [Paper](../plugins/paper-theme/), and [Mist](../plugins/mist-theme/) themes.                                                                                                                                                                                     |
 | Shared building blocks        | [`ui`](../packages/ui/) for React controls, [`i18n`](../packages/i18n/) for translations, [`errors`](../packages/errors/) for structured failures.                                                                                                                                                                                                         |
-| AI and desktop services       | [`ai`](../packages/ai/) defines chat and MCP contracts, and [`src/ai/`](../src/ai/) runs the tools against the host. [`electron/`](../electron/) owns provider connections, the MCP server, native files, plugin installation, desktop persistence, and the app shell.                                                                                     |
+| AI and desktop services       | [`ai`](../packages/ai/) defines MCP contracts, and [`src/ai/`](../src/ai/) runs the tools against the host. [`electron/`](../electron/) owns the MCP server, native files, plugin installation, desktop persistence, and the app shell.                                                                                                                    |

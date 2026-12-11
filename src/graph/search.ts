@@ -163,9 +163,6 @@ export function openSearchResult(store: HostStore, result: SearchResult): void {
     if (!graph.concepts.some(({ id }) => id === result.id)) return
     const current = workspace.maps.find(({ id }) => id === workspace.activeMapId)
     const mapId = current?.members.some(({ id }) => id === result.id) ? current.id : null
-    store.applyOperations([
-      ...showConceptOperations(state, result.id, mapId),
-      { kind: 'preferences.inspectorTab', value: 'details' },
-    ])
+    store.applyOperations(showConceptOperations(state, result.id, mapId))
   }
 }

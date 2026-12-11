@@ -20,7 +20,7 @@ The desktop plugin catalog offers the newest compatible version on `latest` and 
 
 ### With an agent
 
-Use an agent that can create files and run commands on your computer, such as Claude Code or Codex. Nesso's internal chat cannot build or install plugins.
+Use an agent that can create files and run commands on your computer, such as Claude Code or Codex.
 
 1. In the desktop app, open Settings → AI → MCP and start the server. If `plugins`, `propose_plugin` or `capture_plugin_panel` are missing, update Nesso.
 2. In your agent's MCP configuration, connect to the URL shown in Nesso using Streamable HTTP and an `Authorization: Bearer <token>` header. Copy the token from Settings into the client's configuration only, and keep it out of chat messages, source files, and repositories. Keep Nesso open.

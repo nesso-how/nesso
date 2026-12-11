@@ -11,8 +11,7 @@ import {
 import { useTranslation } from '@/i18n'
 import { defaultLocale } from '@nesso-how/i18n'
 import { useNessoStore } from '@/store'
-import { resolveInspector } from '@/store/settings'
-import { chat } from '@/ai'
+import { panelLimits } from '@/store/settings'
 import { AppSidebar } from './Sidebar'
 import { Inspector } from './Inspector'
 import { GraphWorkspace } from './GraphWorkspace'
@@ -62,7 +61,6 @@ export function Intro({ onFinish }: { onFinish: (keepExample: boolean) => void }
   const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale)
   const panels = useNessoStore((state) => state.preferences.panels)
   const vocab = useNessoStore((state) => state.vocabs.find(({ id }) => id === 'base-vocab')!)
-  const { width: inspectorWidth, minWidth: inspectorMinWidth } = resolveInspector(panels, false)
   const [step, setStep] = useState(0)
   const title = useRef<HTMLHeadingElement>(null)
   const store = useMemo(() => createIntroStore(locale, vocab), [locale, vocab])
@@ -100,8 +98,8 @@ export function Intro({ onFinish }: { onFinish: (keepExample: boolean) => void }
       style={
         {
           '--intro-explorer-width': `${panels.explorerWidth}px`,
-          '--intro-inspector-width': `${inspectorWidth}px`,
-          '--intro-inspector-min-width': `${inspectorMinWidth}px`,
+          '--intro-inspector-width': `${panels.inspectorWidth}px`,
+          '--intro-inspector-min-width': `${panelLimits.inspectorWidth.min}px`,
         } as CSSProperties
       }
       onKeyDown={(event) => {
@@ -168,8 +166,8 @@ export function Intro({ onFinish }: { onFinish: (keepExample: boolean) => void }
                     {graph.concepts.find(({ id }) => id === introConnection.target)?.label}
                   </p>
                 )}
-                {step === lastStep && !!chat && (
-                  <p className="intro-desktop-note">{t('introChatNote')}</p>
+                {step === lastStep && window.nessoMcp && (
+                  <p className="intro-desktop-note">{t('introMcpNote')}</p>
                 )}
               </div>
               {step === lastStep && exampleChoice && <div className="mt-4">{exampleChoice}</div>}

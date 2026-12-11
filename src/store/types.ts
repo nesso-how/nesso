@@ -6,7 +6,6 @@ import type {
   SectionId,
   ShortcutAction,
 } from '@nesso-how/core'
-import type { AiChatMessage } from '@nesso-how/ai'
 import type { PersistenceIssue } from '../../shared/persistence.ts'
 import type { PluginStorageNamespace, PluginStorageWrite } from './plugin-storage.ts'
 import type { ConceptMapPresentation } from '@nesso-how/concept-map/presentation'
@@ -29,7 +28,6 @@ export type HostState = NessoState &
     readonly documentEpoch: number
     readonly documentId: string
     readonly pluginStorage: readonly PluginStorageNamespace[]
-    readonly conversation: { readonly messages: readonly AiChatMessage[] }
     readonly persistenceIssues: readonly Readonly<PersistenceIssue>[]
   }
 
@@ -66,10 +64,6 @@ export type HostOperation =
     }
   | { readonly kind: 'preferences.canvasTabOrder.append'; readonly ids: readonly string[] }
   | {
-      readonly kind: 'preferences.inspectorTab'
-      readonly value: NonNullable<Preferences['inspectorTab']>
-    }
-  | {
       readonly kind: 'preferences.appearance'
       readonly value: NonNullable<Preferences['appearance']>
     }
@@ -78,9 +72,6 @@ export type HostOperation =
       readonly action: ShortcutAction
       readonly value: string | null
     }
-  | { readonly kind: 'conversation.messages'; readonly value: readonly AiChatMessage[] }
-  | { readonly kind: 'conversation.append'; readonly id: string; readonly text: string }
-  | { readonly kind: 'conversation.clear' }
 
 export type HostStore = Omit<NessoStore, 'getState' | 'applyOperations'> & {
   readonly getConceptMapPresentation: () => ConceptMapPresentation | undefined
@@ -93,13 +84,10 @@ export type HostStore = Omit<NessoStore, 'getState' | 'applyOperations'> & {
       readonly useSelectionForNewConcepts?: boolean
     },
   ) => void
-  readonly setChatMessages: (messages: readonly AiChatMessage[]) => void
-  readonly appendChatText: (id: string, text: string) => void
-  readonly clearChat: () => void
 }
 
 export type RestoredState = Partial<
-  Pick<HostState, 'documentId' | 'workspace' | 'preferences' | 'conversation' | 'pluginStorage'>
+  Pick<HostState, 'documentId' | 'workspace' | 'preferences' | 'pluginStorage'>
 >
 
 export type RendererDefinition = { readonly id: string }

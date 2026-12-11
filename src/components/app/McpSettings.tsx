@@ -112,7 +112,7 @@ export function McpSettings({ bridge }: { bridge: McpBridge }) {
   const working = busy || (!state && !failed) || !!state?.changing
   return (
     <>
-      <section className="settings-section" aria-labelledby={`${id}-title`}>
+      <section className="settings-section settings-section-first" aria-labelledby={`${id}-title`}>
         <div className="ai-section-heading">
           <div className="mcp-title-group">
             <h3 id={`${id}-title`}>{t('mcp')}</h3>

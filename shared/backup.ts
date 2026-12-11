@@ -5,9 +5,10 @@ export const backupByteLimit = 32 * 1024 * 1024
 export const automaticBackupName =
   /^nesso-backup-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.json$/
 
+export const backupVersion = 2
 export const backupSchema = z.strictObject({
   format: z.literal('nesso-backup'),
-  version: z.literal(1),
+  version: z.literal(backupVersion),
   createdAt: z.iso.datetime({ precision: 3 }),
   appVersion: z.string().refine((value) => !!value.trim()),
   records: z.record(z.enum(persistenceSections), z.unknown()),

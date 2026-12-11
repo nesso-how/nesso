@@ -58,7 +58,6 @@ test('storage writes are immutable and outside graph history, including net no-o
   assert.equal(saved.graph, initial.graph)
   assert.equal(saved.workspace, initial.workspace)
   assert.equal(saved.preferences, initial.preferences)
-  assert.equal(saved.conversation, initial.conversation)
   assert.equal(saved.history, initial.history)
   assert.deepEqual(saved.pluginStorage[0].records[0].value, { count: 1 })
   assert.equal(saved.pluginStorage[0].records.length, 3)

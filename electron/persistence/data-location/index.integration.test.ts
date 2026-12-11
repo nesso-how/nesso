@@ -21,7 +21,7 @@ import { persistenceSections } from '../../../shared/persistence.ts'
 
 const digest = (data: string | Buffer) => createHash('sha256').update(data).digest('hex')
 
-async function fixture(context: TestContext, committed?: boolean, legacy = false) {
+async function fixture(context: TestContext, committed?: boolean, version: 0 | 1 | 2 = 2) {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'nesso-location-')))
   context.after(() => rm(root, { recursive: true, force: true }))
   const source = path.join(root, 'default')
@@ -35,17 +35,23 @@ async function fixture(context: TestContext, committed?: boolean, legacy = false
     return { name, data, hash: digest(data) }
   })
   if (committed !== undefined) {
-    for (const { name, data } of files) {
+    const retired = version === 1 ? [{ name: 'conversation.json', data: '{"messages":[]}' }] : []
+    for (const { name, data } of [...files, ...retired]) {
       await writeFile(path.join(source, name), data)
       await writeFile(path.join(destination, name), data)
     }
+    const owned = files.map(({ name, hash }) => ({ name, hash }))
     await writeFile(
       bootstrap,
       JSON.stringify({
-        ...(legacy ? {} : { version: 1 }),
+        ...(version && { version }),
         directory: committed ? destination : source,
         identity,
-        transfer: { source, destination, files: files.map(({ name, hash }) => ({ name, hash })) },
+        transfer: {
+          source,
+          destination,
+          files: [...owned, ...retired.map(({ name, data }) => ({ name, hash: digest(data) }))],
+        },
       }),
     )
   }
@@ -55,12 +61,7 @@ async function fixture(context: TestContext, committed?: boolean, legacy = false
 test('moves JSON records live and restores the default, leaving credentials and profile files local', async (context) => {
   const { source, destination } = await fixture(context)
   await mkdir(path.join(source, 'Cache'))
-  const credentials = [
-    'ai-connections.enc',
-    `ai-connections.enc.backup-${'a'.repeat(64)}`,
-    'mcp-access.enc',
-  ]
-  for (const name of credentials) await writeFile(path.join(source, name), 'local secret')
+  await writeFile(path.join(source, 'mcp-access.enc'), 'local secret')
   const location = await createDataLocation(source)
   const storage = createFileStorage(location.directory)
   for (const section of persistenceSections) await storage.write(section, { version: 1 })
@@ -69,8 +70,6 @@ test('moves JSON records live and restores the default, leaving credentials and 
   assert.equal(location.state().cleanupPending, false)
   assert.deepEqual((await readdir(source)).sort(), [
     'Cache',
-    'ai-connections.enc',
-    credentials[1],
     'data-location.json',
     'mcp-access.enc',
   ])
@@ -88,8 +87,7 @@ test('moves JSON records live and restores the default, leaving credentials and 
   assert.equal(await readFile(path.join(source, backup), 'utf8'), 'complete backup')
   assert.deepEqual(await readdir(destination), [])
   assert.deepEqual(await storage.read('document'), { version: 2 })
-  for (const name of credentials)
-    assert.equal(await readFile(path.join(source, name), 'utf8'), 'local secret')
+  assert.equal(await readFile(path.join(source, 'mcp-access.enc'), 'utf8'), 'local secret')
 })
 
 test('rejects occupied, overlapping and invalid destinations, and never transfers symlinked records', async (context) => {
@@ -116,35 +114,36 @@ test('rejects occupied, overlapping and invalid destinations, and never transfer
 })
 
 test('startup recovers interrupted transfers on either side of activation without deleting unrelated files', async (context) => {
-  for (const [committed, legacy] of [
-    [false, false],
-    [true, false],
-    [false, true],
-    [true, true],
-  ]) {
-    const { source, destination, bootstrap, identity } = await fixture(context, committed, legacy)
-    const original = await readFile(bootstrap)
-    const backup = `data-location.json.backup-${digest(original)}`
-    await writeFile(path.join(destination, 'foreign'), 'keep')
-    const location = await createDataLocation(source)
-    assert.equal(location.state().directory, committed ? destination : source)
-    assert.equal(location.state().cleanupPending, false)
-    assert.deepEqual(
-      JSON.parse(await readFile(path.join(location.directory(), 'document.json'), 'utf8')),
-      { version: 1 },
-    )
-    assert.deepEqual(
-      (await readdir(committed ? source : destination)).sort(),
-      committed ? ['data-location.json', ...(legacy ? [backup] : [])] : ['foreign'],
-    )
-    assert.equal(await readFile(path.join(destination, 'foreign'), 'utf8'), 'keep')
-    assert.deepEqual(JSON.parse(await readFile(bootstrap, 'utf8')), {
-      version: 1,
-      directory: location.state().directory,
-      identity,
-    })
-    if (legacy) assert.deepEqual(await readFile(path.join(source, backup)), original)
-  }
+  for (const committed of [false, true])
+    for (const version of [0, 1, 2] as const) {
+      const upgraded = version !== 2
+      const { source, destination, bootstrap, identity } = await fixture(
+        context,
+        committed,
+        version,
+      )
+      const original = await readFile(bootstrap)
+      const backup = `data-location.json.backup-${digest(original)}`
+      await writeFile(path.join(destination, 'foreign'), 'keep')
+      const location = await createDataLocation(source)
+      assert.equal(location.state().directory, committed ? destination : source)
+      assert.equal(location.state().cleanupPending, false)
+      assert.deepEqual(
+        JSON.parse(await readFile(path.join(location.directory(), 'document.json'), 'utf8')),
+        { version: 1 },
+      )
+      assert.deepEqual(
+        (await readdir(committed ? source : destination)).sort(),
+        committed ? ['data-location.json', ...(upgraded ? [backup] : [])] : ['foreign'],
+      )
+      assert.equal(await readFile(path.join(destination, 'foreign'), 'utf8'), 'keep')
+      assert.deepEqual(JSON.parse(await readFile(bootstrap, 'utf8')), {
+        version: 2,
+        directory: location.state().directory,
+        identity,
+      })
+      if (upgraded) assert.deepEqual(await readFile(path.join(source, backup)), original)
+    }
 })
 
 test('cleanup preserves changed, partial, missing or unowned data and retries after the conflict is resolved', async (context) => {
@@ -176,6 +175,59 @@ test('cleanup preserves changed, partial, missing or unowned data and retries af
     await location.cleanup()
     assert.equal(location.state().cleanupPending, false)
   }
+})
+
+test('a partial copy of a retired chat record keeps cleanup pending until it is resolved', async (context) => {
+  const { source, destination } = await fixture(context, false, 1)
+  const partial = path.join(destination, 'conversation.json')
+  await writeFile(partial, '')
+  const location = await createDataLocation(source)
+  assert.equal(location.state().cleanupPending, true)
+  await assert.rejects(location.cleanup(), /storageCleanup/)
+  assert.equal(await readFile(partial, 'utf8'), '')
+  await rm(partial)
+  await location.cleanup()
+  assert.equal(location.state().cleanupPending, false)
+  assert.deepEqual(await readdir(destination), [])
+  await location.move(destination)
+  assert.equal(location.state().directory, destination)
+})
+
+test('a changed retired chat record left by an activated move does not block cleanup after later saves', async (context) => {
+  const { source, destination, identity } = await fixture(context, true, 1)
+  const stale = path.join(source, 'conversation.json')
+  await writeFile(stale, 'changed')
+  const location = await createDataLocation(source)
+  assert.equal(location.state().cleanupPending, true)
+  assert.equal(await readFile(path.join(source, '.nesso-data-id'), 'utf8'), identity)
+  await assert.rejects(readFile(path.join(source, 'document.json')), { code: 'ENOENT' })
+  await writeFile(path.join(destination, 'document.json'), '{"version":2}')
+  await rm(stale)
+  await location.cleanup()
+  assert.equal(location.state().cleanupPending, false)
+  await assert.rejects(readFile(path.join(source, '.nesso-data-id')), { code: 'ENOENT' })
+})
+
+test('an owned-file conflict after an activated move still removes other verified copies', async (context) => {
+  const { root, source, destination, bootstrap } = await fixture(context, true, 1)
+  const config = JSON.parse(await readFile(bootstrap, 'utf8'))
+  config.transfer.files.splice(1, 0, { name: 'preferences.json', hash: digest('{}') })
+  for (const directory of [source, destination])
+    await writeFile(path.join(directory, 'preferences.json'), '{}')
+  const profile = path.join(root, 'profile')
+  await mkdir(profile)
+  await writeFile(path.join(profile, 'data-location.json'), JSON.stringify(config))
+  await rm(bootstrap)
+  const offline = path.join(root, 'offline')
+  await rename(source, offline)
+  const location = await createDataLocation(profile)
+  assert.equal(location.state().cleanupPending, true)
+  await rm(path.join(destination, 'conversation.json'))
+  await writeFile(path.join(destination, 'document.json'), '{"version":2}')
+  await rename(offline, source)
+  await assert.rejects(location.cleanup(), /storageCleanup/)
+  assert.equal(location.state().cleanupPending, true)
+  assert.deepEqual((await readdir(source)).sort(), ['.nesso-data-id', 'document.json'])
 })
 
 test('missing or replaced data folders and corrupt configuration never fall back to empty data', async (context) => {
@@ -211,7 +263,7 @@ test('legacy configurations are read unchanged and upgrade only after their exac
   await location.move(destination)
   assert.equal(await readFile(backup, 'utf8'), legacy)
   assert.deepEqual(JSON.parse(await readFile(bootstrap, 'utf8')), {
-    version: 1,
+    version: 2,
     directory: destination,
     identity,
   })
@@ -226,7 +278,7 @@ test('unsupported versions and invalid journals are rejected before cleanup or w
   const { source, destination, bootstrap, identity, files } = await fixture(context, true)
   const transfer = { source, destination, files: files.map(({ name, hash }) => ({ name, hash })) }
   for (const config of [
-    { version: 2, directory: destination, identity, transfer },
+    { version: 3, directory: destination, identity, transfer },
     {
       directory: destination,
       identity,

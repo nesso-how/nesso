@@ -17,7 +17,7 @@ import { startMcpServer } from './server.ts'
 import type { McpClient, McpEvent, McpState } from './bridge.ts'
 import { createMcpAccess } from './access.ts'
 import { claudeExtension, codexConfigFile, connectCodex } from './clients.ts'
-import { createAiStorage } from '../ai/storage.ts'
+import { createSecureStorage } from './storage.ts'
 import type { TrustedRequest } from '../ipc.ts'
 import { onDocumentNavigation } from '../shell/navigation.ts'
 import type { DataLocation } from '../persistence/data-location/index.ts'
@@ -64,7 +64,7 @@ const stoppedUrl = 'http://127.0.0.1:3210/mcp'
 
 export function connectMcp(trusted: TrustedRequest, location: DataLocation) {
   const access = createMcpAccess(
-    createAiStorage(path.join(app.getPath('userData'), 'mcp-access.enc'), safeStorage),
+    createSecureStorage(path.join(app.getPath('userData'), 'mcp-access.enc'), safeStorage),
   )
   const extensions = path.join(app.getPath('userData'), 'mcp-extensions')
   const claudeFile = path.join(extensions, 'Nesso.mcpb')

@@ -43,17 +43,18 @@ test('automatic backups skip unchanged data, keep the latest 10 copies and repor
   await automatic.capture()
   await automatic.capture()
   assert.equal((await copies()).length, 1)
+  const saved = (await storage.read('preferences')) as {
+    preferences: { panels: { explorerWidth: number } }
+  }
   for (let index = 0; index < 11; index++) {
-    await storage.write('conversation', {
-      version: 1,
-      messages: [{ id: `${index}`, role: 'user', content: `Message ${index}` }],
-    })
+    const panels = { ...saved.preferences.panels, explorerWidth: 200 + index }
+    await storage.write('preferences', { ...saved, preferences: { ...saved.preferences, panels } })
     await automatic.capture()
   }
   const kept = await copies()
   assert.equal(kept.length, 10)
   const newest = JSON.parse(await readFile(path.join(directory, kept.at(-1)!), 'utf8'))
-  assert.equal(newest.records.conversation.messages[0].content, 'Message 10')
+  assert.equal(newest.records.preferences.preferences.panels.explorerWidth, 210)
   await writeFile(path.join(userData, 'document.json'), 'unreadable')
   await automatic.capture()
   assert.equal(automatic.state().failed, true)
@@ -73,6 +74,13 @@ test('backup folder changes persist, isolate installations and do not fall back 
   const copies = await readdir(selected.directory)
   assert.equal(copies.length, 1)
   assert.deepEqual(await automatic.setDirectory(selected.directory), selected)
+  const latest = path.join(selected.directory, copies[0])
+  const backup = JSON.parse(await readFile(latest, 'utf8'))
+  const conversation = { version: 2, messages: [] }
+  await writeFile(
+    latest,
+    JSON.stringify({ ...backup, version: 1, records: { ...backup.records, conversation } }),
+  )
   const restarted = await open()
   assert.deepEqual(restarted.state(), selected)
   await restarted.capture()

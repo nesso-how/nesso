@@ -14,10 +14,8 @@ import { Dialog, SidePanel, useMediaQuery } from '@nesso-how/ui'
 import { SidebarInset, SidebarProvider } from '@/components/app/SidebarLayout'
 import { usePanelRoom } from '@/components/app/panel-room'
 import { host, useNessoStore, type startAutosave } from '@/store'
-import { resolveInspector } from '@/store/settings'
+import { panelLimits } from '@/store/settings'
 import { translate } from '@/i18n'
-import { chat } from '@/ai'
-import { AssistantPanel } from '@/components/app/AssistantPanel'
 import { DataTransferDialog } from '@/components/app/LocalDataSettings'
 import { Intro } from '@/components/app/Intro'
 import { completeIntro } from '@/store/intro'
@@ -54,7 +52,7 @@ export default function App({
   const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale)
   const t = translate(locale)
   const panels = useNessoStore((state) => state.preferences.panels)
-  const { width: inspectorWidth, minWidth: inspectorMinWidth } = resolveInspector(panels, !!chat)
+  const inspectorWidth = panels.inspectorWidth
   const room = usePanelRoom({ sidebar: panels.explorerWidth, inspector: inspectorWidth })
   const detailsOpen = room.inspector.open
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -256,7 +254,7 @@ export default function App({
                   side="right"
                   open={detailsOpen}
                   size={inspectorWidth}
-                  minSize={inspectorMinWidth}
+                  minSize={panelLimits.inspectorWidth.min}
                   maxSize="45%"
                   onToggle={() => room.inspector.setOpen(!detailsOpen)}
                   onSizeChange={(inspectorWidth) =>
@@ -268,17 +266,7 @@ export default function App({
                   toggleLabel={t(detailsOpen ? 'collapseDetails' : 'expandDetails')}
                   resizeLabel={t('resizeInspector')}
                 >
-                  {chat ? (
-                    <AssistantPanel
-                      chat={chat}
-                      onClose={() => room.inspector.setOpen(false)}
-                      onOpenSettings={() => openSettingsPage('ai')}
-                      settingsOpen={settingsOpen}
-                      renderer={renderer}
-                    />
-                  ) : (
-                    <Inspector renderer={renderer} />
-                  )}
+                  <Inspector renderer={renderer} />
                 </SidePanel>
               )}
             </div>

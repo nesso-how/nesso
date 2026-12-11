@@ -10,7 +10,7 @@
 
 ## Persistence
 
-- Use the shared asynchronous persistence API. Keep graph and workspace in one atomic record; preferences and conversation are separate records.
+- Use the shared asynchronous persistence API. Keep graph and workspace in one atomic record; preferences and plugin data are separate records.
 - Keep host record migrations in `src/store/migrations.ts`, invoked through `loadPersistence` for both startup and backup restoration.
 - Validate restoration and resolve saved plugin IDs before autosave. Serialize writes to preserve save order.
 - Attempt to save pending changes before desktop close, update installation, or reload after an error; if saving fails, proceed only with explicit user consent. Web lifecycle flushes are best effort.

@@ -17,7 +17,6 @@ import {
   defaultCanvasTabOrder,
   defaultPanels,
   fail,
-  parseConversation,
   parsePreferences,
   parseWorkspace,
 } from './settings.ts'
@@ -55,10 +54,6 @@ export const createNessoStore = (graph: Graph | null, restored: RestoredState = 
     documentId,
     pluginStorage,
     workspace,
-    conversation: parseConversation({
-      version: 2,
-      messages: restored.conversation?.messages ?? [],
-    }),
     preferences: { ...preferences, activeVocabId: '', activeRendererId: '', activeThemeId: '' },
     mapGraph: materialize(initial, workspace),
     selected: [],
@@ -159,9 +154,6 @@ export const createNessoStore = (graph: Graph | null, restored: RestoredState = 
     subscribe: store.subscribe,
     ...createCommands(applyOperations),
     applyOperations,
-    setChatMessages: (value) => applyOperations([{ kind: 'conversation.messages', value }]),
-    appendChatText: (id, text) => applyOperations([{ kind: 'conversation.append', id, text }]),
-    clearChat: () => applyOperations([{ kind: 'conversation.clear' }]),
     getMapGraph: (id) => {
       const state = store.getState()
       if (!state.workspace.maps.some((map) => map.id === id)) fail('map.id', 'Unknown map')

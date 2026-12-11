@@ -28,12 +28,11 @@ test('partial replacement failures roll back every record and preserve originall
   assert.deepEqual(journal.records, {
     document: 'original unreadable bytes',
     preferences: 'original preferences',
-    conversation: null,
     'plugin-storage': null,
   })
 })
 
-test('startup rolls back an interrupted replacement before loading data, without retaining an automatic backup', async (context) => {
+test('startup rolls back an interrupted replacement, including version 1 journals with a conversation, without retaining an automatic backup', async (context) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'nesso-recover-'))
   context.after(() => rm(directory, { recursive: true, force: true }))
   const records = {
@@ -50,7 +49,7 @@ test('startup rolls back an interrupted replacement before loading data, without
     await writeFile(path.join(directory, `${section}.json`), 'partly replaced')
   const replacement = createRecordReplacement(() => directory)
   await replacement.recover()
-  for (const section of ['document', 'conversation', 'plugin-storage'] as const)
+  for (const section of ['document', 'plugin-storage'] as const)
     assert.equal(await readFile(path.join(directory, `${section}.json`), 'utf8'), records[section])
   await assert.rejects(readFile(path.join(directory, 'preferences.json')), { code: 'ENOENT' })
   assert.equal(

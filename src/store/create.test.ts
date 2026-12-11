@@ -6,7 +6,6 @@ import { relationKey, SchemaError, type Graph } from '@nesso-how/schema'
 import { maxConceptLabelLength, maxRelationLabelLength } from './settings.ts'
 import { createNessoStore } from './create.ts'
 import { NessoError } from '@nesso-how/errors'
-import { aiChatLimits } from '@nesso-how/ai'
 import { sectionIds, type HostOperation } from './types.ts'
 import themeFixture from '../../packages/plugin/test/theme.json' with { type: 'json' }
 
@@ -163,83 +162,6 @@ const issuesOf = (run: () => void): NessoError['issues'] => {
   }
   assert.fail('Expected NessoError')
 }
-
-test('conversation writes are validated, isolated from document history and cleared atomically on reset', () => {
-  const { store } = createNessoStore(fixture())
-  store.setConceptLabel('urn:n1', 'Changed')
-  store.undo()
-  const before = store.getState()
-  const messages = [{ id: 'user', role: 'user' as const, content: 'Hello' }]
-  let notifications = 0
-  store.subscribe(() => notifications++)
-  store.setChatMessages(messages)
-  const saved = store.getState()
-  messages[0].content = 'Mutated'
-  assert.equal(saved.conversation.messages[0].content, 'Hello')
-  assert.equal(saved.graph, before.graph)
-  assert.equal(saved.workspace, before.workspace)
-  assert.equal(saved.preferences, before.preferences)
-  assert.equal(saved.history, before.history)
-  assert.equal(notifications, 1)
-  store.setChatMessages(saved.conversation.messages)
-  assert.equal(store.getState(), saved)
-  assert.equal(notifications, 1)
-  assert.throws(
-    () =>
-      store.applyOperations([
-        { kind: 'concept.label', id: 'urn:n1', value: 'Invalid batch' },
-        { kind: 'conversation.messages', value: [{ id: '', role: 'user', content: 'Invalid' }] },
-      ]),
-    NessoError,
-  )
-  assert.throws(
-    () =>
-      store.applyOperations([
-        { kind: 'conversation.clear' },
-        { kind: 'concept.add', id: 'urn:n1' },
-      ]),
-    SchemaError,
-  )
-  assert.equal(store.getState(), saved)
-  store.redo()
-  assert.equal(store.getState().conversation, saved.conversation)
-  store.clearChat()
-  assert.deepEqual(store.getState().conversation.messages, [])
-  assert.equal(store.getState().history.canUndo, true)
-  store.setChatMessages(saved.conversation.messages)
-  notifications = 0
-  store.resetGraph()
-  assert.equal(notifications, 1)
-  assert.deepEqual(store.getState().conversation.messages, [])
-  assert.deepEqual(store.getState().history, { canUndo: false, canRedo: false })
-})
-
-test('conversation appends extend one known message within its limit', () => {
-  const { store } = createNessoStore(fixture())
-  store.setChatMessages([
-    { id: 'user', role: 'user', content: 'Hello' },
-    { id: 'reply', role: 'assistant', content: 'Hi', outcome: 'cancelled' },
-  ])
-  const before = store.getState()
-  store.appendChatText('reply', ' there')
-  const after = store.getState()
-  assert.deepEqual(after.conversation.messages[1], {
-    id: 'reply',
-    role: 'assistant',
-    content: 'Hi there',
-    outcome: 'cancelled',
-  })
-  assert.equal(after.conversation.messages[0], before.conversation.messages[0])
-  assert.equal(after.history, before.history)
-  store.appendChatText('reply', '')
-  assert.equal(store.getState(), after)
-  assert.throws(() => store.appendChatText('missing', 'text'), NessoError)
-  assert.throws(
-    () => store.appendChatText('reply', 'x'.repeat(aiChatLimits.messageLength)),
-    NessoError,
-  )
-  assert.equal(store.getState(), after)
-})
 
 test('invalid batches leave state untouched whether validation or an operation fails', () => {
   const host = createNessoStore(fixture())
@@ -1551,37 +1473,6 @@ test('locale changes leave document data, selection and history untouched', () =
     assert.equal(after[key], before[key])
   host.store.setLocale('it')
   assert.equal(host.store.getState(), after)
-})
-
-test('inspector tab defaults to details and changes only preferences', () => {
-  const host = createNessoStore(fixture())
-  host.store.setSelection([{ kind: 'concept', id: 'urn:n1' }])
-  const before = host.store.getState()
-  assert.equal(before.preferences.inspectorTab ?? 'details', 'details')
-  host.store.applyOperations([{ kind: 'preferences.inspectorTab', value: 'details' }])
-  assert.equal(host.store.getState(), before)
-  host.store.applyOperations([{ kind: 'preferences.inspectorTab', value: 'chat' }])
-  const after = host.store.getState()
-  assert.deepEqual(after, {
-    ...before,
-    preferences: { ...before.preferences, inspectorTab: 'chat' },
-  })
-  for (const key of ['graph', 'workspace', 'mapGraph', 'selected', 'history'] as const)
-    assert.equal(after[key], before[key])
-  host.store.applyOperations([{ kind: 'preferences.inspectorTab', value: 'chat' }])
-  assert.equal(host.store.getState(), after)
-  assert.throws(
-    () =>
-      host.store.applyOperations([
-        { kind: 'concept.label', id: 'urn:n1', value: 'Changed' },
-        { kind: 'preferences.inspectorTab', value: 'invalid' as 'chat' },
-      ]),
-    (error: unknown) =>
-      error instanceof NessoError && error.issues[0].path === 'preferences.inspectorTab',
-  )
-  assert.equal(host.store.getState(), after)
-  host.store.applyOperations([{ kind: 'preferences.inspectorTab', value: 'details' }])
-  assert.equal(host.store.getState().preferences.inspectorTab, 'details')
 })
 
 test('section preferences are global, immutable, validated and independent of the document', () => {

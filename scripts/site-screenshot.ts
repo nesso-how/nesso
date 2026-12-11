@@ -33,7 +33,6 @@ await write('preferences', {
     activeRendererId: 'concept-map',
     activeThemeId: 'kernel-theme',
     panels: defaultPanels,
-    inspectorTab: 'details',
     appearance: 'light',
   },
 })

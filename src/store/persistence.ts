@@ -14,7 +14,6 @@ import { sameGraph, samePreferences, sameWorkspace } from './operations.ts'
 import { checkGraph, checkWorkspace } from './validation.ts'
 import { parsePluginStorage } from './plugin-storage.ts'
 import {
-  migrateConversation,
   migrateDocument,
   migratePluginStorage,
   migratePreferences,
@@ -28,7 +27,6 @@ export type LoadedState = {
   pluginStorage?: HostState['pluginStorage']
   workspace?: WorkspaceState
   preferences?: Preferences
-  conversation?: HostState['conversation']
   blocked: Section[]
   issues: PersistenceIssue[]
   upgrades?: Partial<Record<Section, unknown>>
@@ -67,13 +65,6 @@ export const loadPersistence = async (
       if (record.status === 'rejected') throw record.reason
       const value = record.value
       if (value === undefined) continue
-      if (section === 'conversation') {
-        const saved = migrateConversation(value)
-        loaded.conversation = { messages: saved.messages }
-        if ((value as { version: number }).version !== saved.version)
-          (loaded.upgrades ??= {}).conversation = saved
-        continue
-      }
       if (section === 'plugin-storage') {
         const migrated = migratePluginStorage(value)
         const saved = parsePluginStorage(migrated)
@@ -143,10 +134,6 @@ export const connectPersistence = (
       loaded.upgrades?.preferences !== undefined ||
       !loaded.preferences ||
       !samePreferences(previous.preferences, loaded.preferences),
-    conversation:
-      loaded.upgrades?.conversation !== undefined ||
-      !loaded.conversation ||
-      JSON.stringify(previous.conversation) !== JSON.stringify(loaded.conversation),
     'plugin-storage':
       loaded.upgrades?.['plugin-storage'] !== undefined ||
       (loaded.pluginStorage === undefined
@@ -210,9 +197,7 @@ export const connectPersistence = (
                 }
               : section === 'preferences'
                 ? { version: preferencesVersion, preferences: state.preferences }
-                : section === 'conversation'
-                  ? { version: 2, messages: state.conversation.messages }
-                  : { version: 4, documentId: state.documentId, plugins: state.pluginStorage }
+                : { version: 4, documentId: state.documentId, plugins: state.pluginStorage }
           await storage.write(section, saved)
           if (section === 'document') savedDocumentId = state.documentId
           if (replace) {
@@ -251,10 +236,8 @@ export const connectPersistence = (
               sameWorkspace(state.workspace, initial.workspace)
             : section === 'preferences'
               ? samePreferences(state.preferences, initial.preferences)
-              : section === 'conversation'
-                ? JSON.stringify(state.conversation) === JSON.stringify(initial.conversation)
-                : state.documentId === initial.documentId &&
-                  JSON.stringify(state.pluginStorage) === JSON.stringify(initial.pluginStorage),
+              : state.documentId === initial.documentId &&
+                JSON.stringify(state.pluginStorage) === JSON.stringify(initial.pluginStorage),
         )
       )
     })
@@ -278,16 +261,10 @@ export const connectPersistence = (
         state.graph !== previous.graph ||
         state.workspace !== previous.workspace,
       preferences: state.preferences !== previous.preferences,
-      conversation: state.conversation !== previous.conversation,
       'plugin-storage':
         state.documentId !== previous.documentId || state.pluginStorage !== previous.pluginStorage,
     }
-    const reset = state.documentId !== previous.documentId
     previous = state
-    if (changed.conversation && !reset && state.conversation.messages.length === 0) {
-      blocked.delete('conversation')
-      readIssues = readIssues.filter((issue) => issue.section !== 'conversation')
-    }
     for (const section of sections) {
       if (changed[section] && !blocked.has(section)) pending.add(section)
     }

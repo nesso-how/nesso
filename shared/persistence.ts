@@ -1,9 +1,4 @@
-export const persistenceSections = [
-  'document',
-  'preferences',
-  'conversation',
-  'plugin-storage',
-] as const
+export const persistenceSections = ['document', 'preferences', 'plugin-storage'] as const
 export type PersistenceSection = (typeof persistenceSections)[number]
 export type PersistenceIssue = {
   section: PersistenceSection

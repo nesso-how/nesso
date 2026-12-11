@@ -123,7 +123,7 @@ test('startup and backups retain concept and map orphans without executing plugi
   assert.deepEqual(restored.pluginStorage?.[0].records[3], record)
   const backup = await parseBackup({
     format: 'nesso-backup',
-    version: 1,
+    version: 2,
     createdAt: new Date().toISOString(),
     appVersion: '1.0.0',
     records: Object.fromEntries(storage.records),
@@ -250,7 +250,7 @@ test('legacy storage migrates losslessly to published namespaces through startup
     })
     const backup = {
       format: 'nesso-backup',
-      version: 1,
+      version: 2,
       createdAt: new Date().toISOString(),
       appVersion: '1.0.0',
       records: Object.fromEntries([...originals]),

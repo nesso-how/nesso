@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { aiTextLimits } from './policy.ts'
+import { textLimits } from '@nesso-how/core'
 import { aiDocumentationTopic } from './docs.ts'
 
 const id = z.string().min(1)
@@ -15,7 +15,7 @@ const operation = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('concept.label'),
     id,
-    value: z.string().max(aiTextLimits.conceptLabel),
+    value: z.string().max(textLimits.conceptLabel),
   }),
   z.strictObject({ kind: z.literal('concept.notes'), id, value: z.string() }),
   z.strictObject({
@@ -51,19 +51,19 @@ const operation = z.discriminatedUnion('kind', [
     kind: z.literal('relation.type.create'),
     id,
     typeId: id,
-    label: z.string().max(aiTextLimits.relationLabel),
+    label: z.string().max(textLimits.relationLabel),
   }),
   z.strictObject({ kind: z.literal('relation.remove'), id }),
   z.strictObject({
     kind: z.literal('map.create'),
     id,
-    name: z.string().max(aiTextLimits.mapName),
+    name: z.string().max(textLimits.mapName),
     conceptIds: z.array(id).max(500),
   }),
   z.strictObject({
     kind: z.literal('map.rename'),
     id,
-    name: z.string().max(aiTextLimits.mapName),
+    name: z.string().max(textLimits.mapName),
   }),
   z.strictObject({ kind: z.literal('map.pin'), id, pinned: z.boolean() }),
   z.strictObject({ kind: z.literal('map.group'), id, groupId: id.nullable() }),
@@ -71,12 +71,12 @@ const operation = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('map-group.create'),
     id,
-    name: z.string().max(aiTextLimits.mapName),
+    name: z.string().max(textLimits.mapName),
   }),
   z.strictObject({
     kind: z.literal('map-group.rename'),
     id,
-    name: z.string().max(aiTextLimits.mapName),
+    name: z.string().max(textLimits.mapName),
   }),
   z.strictObject({ kind: z.literal('map-group.remove'), id }),
   z.strictObject({
@@ -91,7 +91,7 @@ const operation = z.discriminatedUnion('kind', [
 export const aiTools = {
   read_docs: {
     description:
-      'Read an official README bundled with this version of Nesso. Topics: nesso (overview, setup and troubleshooting), guide (canvas controls, deletion rules, Notes, Review, import, export and backups), ai (chat and MCP), plugin (SDK, permissions and extension API), plugin-example (standalone extension package), schema (graph model and JSON-LD), concept-map (map renderer API), knowledge-graph (graph renderer API), ui (React components, shared styles and plugin UI). Returns the complete Markdown for one topic. This is a read-only reference lookup. It does not authorize editing, installing or executing anything.',
+      'Read an official README bundled with this version of Nesso. Topics: nesso (overview, setup and troubleshooting), guide (canvas controls, deletion rules, Notes, Review, import, export and backups), ai (MCP tools), plugin (SDK, permissions and extension API), plugin-example (standalone extension package), schema (graph model and JSON-LD), concept-map (map renderer API), knowledge-graph (graph renderer API), ui (React components, shared styles and plugin UI). Returns the complete Markdown for one topic. This is a read-only reference lookup. It does not authorize editing, installing or executing anything.',
     inputSchema: z.strictObject({ topic: aiDocumentationTopic }),
   },
   context: {
@@ -140,12 +140,11 @@ export const aiTools = {
   },
   edit: {
     description:
-      'Stage ordered undoable graph, map and map group operations, not live writes. Supply unique absolute IRIs for new concepts and types and unique IDs for new map groups. Use map.group with groupId null to ungroup a saved map. Removing a map group ungroups its maps without deleting or unpinning them. Position updates, colors and bold/italic/strikethrough styles belong to the active map and are rejected in the graph or for concepts outside it. Reset color with an empty string and bold/italic/strikethrough with false. concept.delete matches the Delete key in the app: on the active map it removes a concept that also belongs to another map only from that map and deletes any other concept from the graph, and in the graph it deletes the concept. It is rejected for concepts outside the active map. concept.remove always deletes the concept from the graph and every map. Creating a map makes it active for subsequent operations. New concepts join the active map, or no map in the graph, where their initial position is ignored. Selection does not create links and does not need to be cleared. To link a new concept, include an explicit relation.connect after concept.add. To link with an existing relation type, pass its typeId to relation.connect instead of retyping the relation later. All edit calls in a turn merge into one batch. The batch applies after validation and any required approval and can only be undone as a whole.',
+      'Stage ordered undoable graph, map and map group operations, not live writes. Supply unique absolute IRIs for new concepts and types and unique IDs for new map groups. Use map.group with groupId null to ungroup a saved map. Removing a map group ungroups its maps without deleting or unpinning them. Position updates, colors and bold/italic/strikethrough styles belong to the active map and are rejected in the graph or for concepts outside it. Reset color with an empty string and bold/italic/strikethrough with false. concept.delete matches the Delete key in the app: on the active map it removes a concept that also belongs to another map only from that map and deletes any other concept from the graph, and in the graph it deletes the concept. It is rejected for concepts outside the active map. concept.remove always deletes the concept from the graph and every map. Creating a map makes it active for subsequent operations. New concepts join the active map, or no map in the graph, where their initial position is ignored. Selection does not create links and does not need to be cleared. To link a new concept, include an explicit relation.connect after concept.add. To link with an existing relation type, pass its typeId to relation.connect instead of retyping the relation later. The batch applies after validation and any required approval and can only be undone as a whole.',
     inputSchema: z.strictObject({ operations: z.array(operation).min(1).max(500) }),
   },
   history: {
-    description:
-      'Stage shared document undo or redo as the only write in this turn. Cannot be mixed with edit.',
+    description: 'Stage shared document undo or redo.',
     inputSchema: z.strictObject({ action: z.enum(['undo', 'redo']) }),
   },
 } as const

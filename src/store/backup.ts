@@ -1,17 +1,18 @@
 import { z } from 'zod'
 import metadata from '../../package.json' with { type: 'json' }
-import { backupByteLimit, backupSchema, type Backup } from '../../shared/backup.ts'
+import { backupByteLimit, backupSchema, backupVersion, type Backup } from '../../shared/backup.ts'
 import { persistenceSections, type PersistenceStorage } from '../../shared/persistence.ts'
 import { loadPersistence } from './persistence.ts'
+import { migrateBackup } from './migrations.ts'
 import { fail } from './settings.ts'
 
 export async function parseBackup(value: unknown): Promise<Backup> {
   const header = z
     .object({ format: z.literal('nesso-backup'), version: z.number() })
     .safeParse(value)
-  if (header.success && header.data.version > 1) fail('backup', 'backupUnsupported')
+  if (header.success && header.data.version > backupVersion) fail('backup', 'backupUnsupported')
   try {
-    const backup = structuredClone(backupSchema.parse(value))
+    const backup = structuredClone(migrateBackup(value))
     const { records } = backup
     if (persistenceSections.some((section) => records[section] === undefined))
       fail('backup', 'backupInvalid')
@@ -38,7 +39,7 @@ export async function createBackup(
   )
   const backup = backupSchema.parse({
     format: 'nesso-backup',
-    version: 1,
+    version: backupVersion,
     createdAt: new Date().toISOString(),
     appVersion,
     records,

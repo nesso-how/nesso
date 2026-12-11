@@ -13,7 +13,7 @@ import { notifications } from '@/notifications'
 import { host, startAutosave } from '@/store'
 import { connectTheme, resolveColorScheme, syncAppearance } from '@/theme'
 import { translate } from '@/i18n'
-import { aiPlugins, chat, documentation } from '@/ai'
+import { aiPlugins, documentation } from '@/ai'
 import { connectMcpHost, mcpIssueText } from '@/ai/mcp'
 import { createAiApproval, createAiHistoryApproval } from '@/ai/approval'
 import './index.css'
@@ -78,15 +78,13 @@ const stopTheme = connectTheme(host, systemDark, (definition, scheme) => {
 const externalStartup = new AbortController()
 const stopExternalPlugins = await initializeExternalPlugins(externalStartup.signal)
 const persistence = startAutosave(stopPluginContributions)
-const stopChat = () => chat?.stop()
 const getTranslation = () => translate(host.store.getState().preferences.locale ?? defaultLocale)
 const stopMcp = window.nessoMcp
   ? connectMcpHost(
       window.nessoMcp,
       host,
-      createAiApproval(notifications.api, getTranslation, 'mcpApproval'),
+      createAiApproval(notifications.api, getTranslation),
       createAiHistoryApproval(notifications.api, getTranslation),
-      () => !!chat && chat.getSnapshot().phase !== 'idle',
       documentation,
       (message) =>
         notifications.api.notify({
@@ -97,7 +95,6 @@ const stopMcp = window.nessoMcp
       aiPlugins,
     )
   : () => {}
-window.addEventListener('pagehide', stopChat)
 window.addEventListener('pagehide', stopMcp)
 window.addEventListener('pagehide', stopPluginContributions)
 window.addEventListener('pagehide', stopExternalPlugins)
@@ -105,11 +102,9 @@ import.meta.hot?.dispose(() => {
   stopTheme()
   stopAppearance()
   persistence.dispose()
-  chat?.dispose()
   stopMcp()
   stopPluginContributions()
   stopExternalPlugins()
-  window.removeEventListener('pagehide', stopChat)
   window.removeEventListener('pagehide', stopMcp)
   window.removeEventListener('pagehide', stopPluginContributions)
   window.removeEventListener('pagehide', stopExternalPlugins)

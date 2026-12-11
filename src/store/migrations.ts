@@ -7,17 +7,11 @@ import {
   serializeGraph,
 } from '@nesso-how/schema'
 import { checkMessageSize, pluginStorageLimits } from '@nesso-how/plugin/runtime'
-import { aiChatLimits, aiConversation } from '@nesso-how/ai'
 import { viewportKey } from '@nesso-how/core'
 import { defaultCanvasTabOrder, fail, parseSettings, preferencesSchema } from './settings.ts'
 import { findPluginStorage, parsePluginStorage } from './plugin-storage.ts'
-
-const conversationV1 = z.strictObject({
-  version: z.literal(1),
-  messages: z
-    .array(aiConversation.shape.messages.element.omit({ stats: true }))
-    .max(aiChatLimits.messageCount),
-})
+import { backupSchema, backupVersion, type Backup } from '../../shared/backup.ts'
+import { persistenceSections } from '../../shared/persistence.ts'
 
 const documentV1 = z.strictObject({
   version: z.literal(1),
@@ -66,7 +60,10 @@ const legacySections = new Map([
   ['sidebar.views', 'sidebar.maps'],
   ['inspector.views', 'inspector.maps'],
 ])
-const preferencesV6Fields = preferencesSchema
+const preferencesV7Fields = preferencesSchema.extend({
+  inspectorTab: z.enum(['details', 'chat']).optional(),
+})
+const preferencesV6Fields = preferencesV7Fields
   .omit({ disabledBundledExtensions: true })
   .extend({ disabledBundledActionPlugins: preferencesSchema.shape.disabledBundledExtensions })
 const legacyPreferences = preferencesV6Fields.extend({
@@ -91,8 +88,9 @@ const preferencesV5 = z.strictObject({
   }),
 })
 const preferencesV6 = z.strictObject({ version: z.literal(6), preferences: preferencesV6Fields })
-export const preferencesVersion = 7
-const preferencesV7 = z.strictObject({
+const preferencesV7 = z.strictObject({ version: z.literal(7), preferences: preferencesV7Fields })
+export const preferencesVersion = 8
+const preferencesV8 = z.strictObject({
   version: z.literal(preferencesVersion),
   preferences: preferencesSchema,
 })
@@ -111,7 +109,7 @@ function migrateCanvasTabShortcuts(shortcuts: Readonly<Record<string, string>>) 
   }
 }
 
-export function migratePreferences(value: unknown): z.infer<typeof preferencesV7> {
+export function migratePreferences(value: unknown): z.infer<typeof preferencesV8> {
   const { version } = parseSettings(versionSchema, value)
   switch (version) {
     case 1:
@@ -172,22 +170,17 @@ export function migratePreferences(value: unknown): z.infer<typeof preferencesV7
             : { ...rest, disabledBundledExtensions: disabledBundledActionPlugins },
       })
     }
+    case 7: {
+      const { inspectorTab: _inspectorTab, ...preferences } = parseSettings(
+        preferencesV7,
+        value,
+      ).preferences
+      return migratePreferences({ version: 8, preferences })
+    }
     case preferencesVersion:
-      return parseSettings(preferencesV7, value)
+      return parseSettings(preferencesV8, value)
     default:
       return fail('version', 'Unsupported preferences version')
-  }
-}
-
-export function migrateConversation(value: unknown): z.infer<typeof aiConversation> {
-  const { version } = parseSettings(versionSchema, value)
-  switch (version) {
-    case 1:
-      return migrateConversation({ ...parseSettings(conversationV1, value), version: 2 })
-    case 2:
-      return parseSettings(aiConversation, value)
-    default:
-      return fail('version', 'Unsupported conversation version')
   }
 }
 
@@ -277,6 +270,26 @@ export function migratePluginStorage(value: unknown): unknown {
       return value
     default:
       return fail('version', 'Unsupported plugin storage version')
+  }
+}
+
+const backupV1 = backupSchema.extend({
+  version: z.literal(1),
+  records: z.record(z.enum([...persistenceSections, 'conversation']), z.unknown()),
+})
+
+export function migrateBackup(value: unknown): Backup {
+  const { version } = parseSettings(versionSchema, value)
+  switch (version) {
+    case 1: {
+      const { records, ...backup } = parseSettings(backupV1, value)
+      const { conversation: _conversation, ...kept } = records
+      return migrateBackup({ ...backup, version: 2, records: kept })
+    }
+    case backupVersion:
+      return parseSettings(backupSchema, value)
+    default:
+      return fail('version', 'Unsupported backup version')
   }
 }
 

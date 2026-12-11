@@ -57,8 +57,6 @@ export function applyPreferenceOperation(
       const unseen = [...new Set(operation.ids)].filter((id) => !order.includes(id))
       return unseen.length ? { ...preferences, canvasTabOrder: [...order, ...unseen] } : preferences
     }
-    case 'preferences.inspectorTab':
-      return { ...preferences, inspectorTab: operation.value }
     case 'preferences.appearance':
       return { ...preferences, appearance: operation.value }
     case 'preferences.relationGroups':
