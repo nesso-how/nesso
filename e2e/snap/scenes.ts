@@ -219,7 +219,7 @@ export const scenes: Record<string, Scene> = {
         },
       ],
     },
-    steps: (labels) => [click('heading', labels.mcpApplied)],
+    steps: (labels) => [wait('heading', labels.mcpApplied)],
   },
   about: {
     ...desktopSettings,
