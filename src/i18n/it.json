@@ -257,7 +257,7 @@
   "backupDestination": "Salva il backup fuori dalle cartelle dati e configurazione di Nesso.",
   "backupTooLarge": "Il backup supera il limite di 32 MiB. Nessun backup è stato salvato.",
   "mcp": "Server MCP",
-  "mcpDescription": "Collega assistenti esterni al tuo grafo. Ogni modifica richiede la tua conferma e può essere annullata.",
+  "mcpDescription": "Le modifiche visibili possono applicarsi subito, con una notifica per annullarle. Le altre richiedono la tua conferma.",
   "mcpRunning": "Attivo in locale",
   "mcpStopped": "Arrestato",
   "mcpNotRunning": "Non in esecuzione",
