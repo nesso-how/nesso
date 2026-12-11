@@ -41,6 +41,7 @@ export function labels(lang: Locale) {
     mapActions: t('actionsFor', { name: coffee.name }),
     details: t('details'),
     quiz: 'Concept Quiz',
+    quizShowConcept: 'Show concept',
     reviewTab: review,
     unavailableReview: `${review} ${reviewPackage.name}@${reviewPackage.version} ${t('pluginOriginBuiltIn')} ${t('pluginUnavailable')}`,
     pluginUnavailableDescription: t('pluginUnavailableDescription'),
@@ -67,8 +68,6 @@ const openMenuItem = (labels: Labels, name: string) => [
   click('button', labels.mapActions),
   click('menuitem', name),
 ]
-const openPanel = (panel: 'quiz') => (labels: Labels, compact: boolean) =>
-  compact ? openMenuItem(labels, labels[panel]) : [click('tab', labels[panel])]
 const seen: HostOperation = { kind: 'preferences.intro-seen' }
 const openAbout = (labels: Labels) => [
   click('button', labels.settings),
@@ -135,7 +134,10 @@ export const scenes: Record<string, Scene> = {
     platforms: ['desktop'],
     fixture: () => [seen],
     examplePlugin: true,
-    steps: openPanel('quiz'),
+    steps: (labels, compact) => [
+      ...(compact ? openMenuItem(labels, labels.quiz) : [click('tab', labels.quiz)]),
+      wait('button', labels.quizShowConcept),
+    ],
   },
   'plugin-unavailable': {
     ...desktopSettings,

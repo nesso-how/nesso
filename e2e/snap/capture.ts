@@ -108,10 +108,16 @@ const storeInIndexedDb = (records: Records) => `new Promise((resolve,reject)=>{
   };
 })`
 
-const settle = `(async()=>{
+const settle = `(async () => {
   await document.fonts.ready;
-  await Promise.all(document.getAnimations().filter(animation=>animation.effect?.getComputedTiming().iterations!==Infinity).map(animation=>animation.finished.catch(()=>{})));
-  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  await Promise.all(
+    document.getAnimations()
+      .filter(animation =>
+        animation.animationName !== 'toast-progress' &&
+        animation.effect?.getComputedTiming().iterations !== Infinity
+      )
+      .map(animation => animation.finished.catch(() => {}))
+  );
 })()`
 
 function connectDebugger(window: BrowserWindow) {
@@ -445,14 +451,23 @@ async function capture() {
 }
 
 async function settleFrames(window: BrowserWindow) {
-  await Promise.all(
-    window.webContents.mainFrame.framesInSubtree.map((frame) =>
-      Promise.race([
-        frame.executeJavaScript(settle).catch(() => {}),
-        new Promise((resolve) => setTimeout(resolve, 5_000)),
-      ]),
-    ),
+  const { mainFrame } = window.webContents
+  const fontsAndAnimationsReady = Promise.all(
+    mainFrame.framesInSubtree.map((frame) => frame.executeJavaScript(settle).catch(() => {})),
   )
+  const appPainted = fontsAndAnimationsReady
+    .then(() =>
+      mainFrame.executeJavaScript(
+        'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+      ),
+    )
+    .catch(() => {})
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<void>((resolve) => {
+    timeout = setTimeout(resolve, 5_000)
+  })
+  await Promise.race([appPainted, deadline])
+  clearTimeout(timeout)
 }
 
 app
