@@ -36,6 +36,7 @@ export function labels(lang: Locale) {
   const review = name(reviewPackage)
   return {
     coffeeMap: `${coffee.name} ${t('conceptCount', { count: coffee.members.length })}`,
+    asyncMap: `Async ${t('conceptCount', { count: 4 })}`,
     graph: `${t('completeGraph')} ${t('conceptCount', { count: graph.concepts.length })}`,
     coffee: graph.concepts.find(({ id }) => id === 'urn:nesso:example:coffee')!.label,
     mapActions: t('actionsFor', { name: coffee.name }),
@@ -146,7 +147,10 @@ export const scenes: Record<string, Scene> = {
         { kind: 'selection.set', value: [] },
       ]
     },
-    steps: () => [click('button', 'Pending, Ready')],
+    steps: (labels, compact) => [
+      ...(compact ? [click('button', labels.asyncMap)] : []),
+      click('button', 'Pending, Ready'),
+    ],
   },
   concept: {
     fixture: () => [seen],
