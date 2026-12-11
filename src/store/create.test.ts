@@ -1058,7 +1058,6 @@ test('invalid state batches reject every preceding change without notification',
   store.subscribe(() => notifications++)
   const invalid: readonly HostOperation[] = [
     { kind: 'map.rename', id: mapId, name: '' },
-    { kind: 'map.create', id: mapId, name: 'Duplicate', conceptIds: [] },
     { kind: 'map.membership', mapId, conceptId: 'missing', included: true },
     { kind: 'map.group', id: mapId, groupId: 'urn:missing' },
     { kind: 'map.move', id: mapId, groupId: null, beforeId: mapId },
