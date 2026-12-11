@@ -33,7 +33,6 @@ export function buildImportOperations(
     const id = ids.get(concept.id)!
     added.add(concept.id)
     operations.push(
-      { kind: 'selection.set', value: [] },
       { kind: 'concept.add', id, ...(position ? { position: { ...position } } : {}) },
       { kind: 'concept.label', id, value: concept.label },
     )

@@ -12,7 +12,12 @@ import {
 } from '@nesso-how/plugin/runtime'
 import { createNessoStore } from '../store/create.ts'
 import { connectExtensionChannel } from './extension-channel.ts'
-import { createId, type PluginOperation } from '@nesso-how/plugin'
+import {
+  createId,
+  type ExtensionState,
+  type PluginOperation,
+  type SelectionUpdate,
+} from '@nesso-how/plugin'
 import { relationKey } from '@nesso-how/schema'
 
 const example = { id: 'example', label: { en: 'Example' } }
@@ -41,6 +46,7 @@ function fixture(
   pluginId = 'nesso-plugin-example',
   panel = false,
   renderImage?: Parameters<typeof connectExtensionChannel>[4]['renderImage'],
+  inGraph = false,
 ) {
   const contributions: ExtensionDescriptors = panel
     ? { commands: [], panels: [example] }
@@ -66,7 +72,7 @@ function fixture(
       ...(panel ? { mode: 'panel' } : {}),
       invocation: discovery
         ? undefined
-        : { contributionId: 'example', mapId: target, descriptors: contributions },
+        : { contributionId: 'example', mapId: inGraph ? null : target, descriptors: contributions },
     },
     base,
     {
@@ -201,12 +207,31 @@ test('extension projections stay bound to the invoked map, filter off-map select
   await assert.rejects(
     document.applyOperations([
       { kind: 'concept.label', id: 'urn:a', value: 'No' },
-      { kind: 'concept.remove', id: 'urn:b' },
+      { kind: 'concept.delete', id: 'urn:b' },
     ]),
     { code: 'denied' },
   )
   await document.applyOperations([{ kind: 'concept.color', id: 'urn:a', value: '#123456' }])
   assert.equal(instance.host.store.getState().mapGraph.concepts[0].color, '#123456')
+})
+
+test('snapshots keep unknown selection kinds while writes accept only concepts and relations', async (t) => {
+  const instance = fixture(false, undefined, ['selection.set'])
+  t.after(instance.close)
+  await instance.start()
+  const invoke = instance.messages.find(({ type }) => type === 'invoke') as unknown as {
+    state: ExtensionState
+  }
+  const selected = [{ kind: 'group', id: 'urn:group' }]
+  const { port1 } = new MessageChannel()
+  t.after(() => port1.close())
+  const client = createPluginClient(port1, { ...invoke, state: { ...invoke.state, selected } })
+  t.after(() => client.close())
+  assert.deepEqual(client.context.document.getState().selected, selected)
+  await assert.rejects(
+    instance.client.context.document.setSelection(selected as unknown as SelectionUpdate),
+  )
+  assert.deepEqual(instance.host.store.getState().selected, [{ kind: 'concept', id: 'urn:b' }])
 })
 
 test('action clients receive vocabulary translations without adding them to document types', async (t) => {
@@ -622,6 +647,101 @@ test('relation bends cross isolated snapshots with declarations and active-map g
       { code: 'stale-context' },
     )
   }
+})
+
+test('deleteConcept follows Delete on the invoked map and rejects once the user leaves it', async (t) => {
+  const host = createNessoStore(graph)
+  const instance = fixture(false, undefined, ['concept.delete', 'map.create'], [], host)
+  t.after(instance.close)
+  host.store.setSelection([])
+  const outside = host.store.addConcept()
+  host.store.setMap(null)
+  const other = host.store.createMap('Other', ['urn:a'])
+  host.store.setMapMembership(instance.target, 'urn:b', true)
+  host.store.setMap(instance.target)
+  await instance.start()
+  const { document } = instance.client.context
+  await assert.rejects(
+    document.applyOperations([
+      { kind: 'map.create', id: createId(), name: 'Elsewhere', conceptIds: [outside] },
+      { kind: 'concept.delete', id: outside },
+    ]),
+    /Concept is not in the active map/,
+  )
+  await document.deleteConcept('urn:a')
+  await document.deleteConcept('urn:b')
+  const state = host.store.getState()
+  assert.deepEqual(
+    state.graph.concepts.map(({ id }) => id),
+    ['urn:a', outside],
+  )
+  assert.deepEqual(
+    state.workspace.maps.find(({ id }) => id === other)!.members.map(({ id }) => id),
+    ['urn:a'],
+  )
+  assert.deepEqual(document.getState().mapGraph.concepts, [])
+  host.store.setMap(null)
+  await document.refresh()
+  await assert.rejects(document.deleteConcept('urn:a'), { code: 'stale-context' })
+  assert.equal(host.store.getState().graph.concepts.length, 2)
+})
+
+test('deleteConcept invoked from the graph deletes from the graph after map.create', async (t) => {
+  const host = createNessoStore(graph)
+  const instance = fixture(
+    false,
+    undefined,
+    ['concept.delete', 'map.create'],
+    [],
+    host,
+    undefined,
+    false,
+    undefined,
+    true,
+  )
+  t.after(instance.close)
+  await instance.start()
+  await instance.client.context.document.applyOperations([
+    { kind: 'map.create', id: createId(), name: 'Empty', conceptIds: [] },
+    { kind: 'concept.delete', id: 'urn:a' },
+  ])
+  const state = host.store.getState()
+  assert.deepEqual(
+    state.graph.concepts.map(({ id }) => id),
+    ['urn:b'],
+  )
+  assert.ok(state.workspace.maps.every(({ members }) => members.length === 0))
+})
+
+test('plugin concepts never link to the selection and get distinct default positions', async (t) => {
+  const host = createNessoStore(graph)
+  host.registerVocab({
+    id: 'vocab',
+    relationTypes: [{ id: 'urn:p', label: 'p' }],
+    defaultTypeId: 'urn:p',
+  })
+  const instance = fixture(false, undefined, ['concept.add', 'relation.connect'], [], host)
+  t.after(instance.close)
+  host.store.setMap(instance.target)
+  host.store.setSelection([{ kind: 'concept', id: 'urn:a' }])
+  await instance.start()
+  const { document } = instance.client.context
+  await document.addConcept({ x: 0, y: 0 })
+  const first = await document.addConcept()
+  const second = await document.addConcept()
+  assert.deepEqual(host.store.getState().graph.relations, [])
+  const position = (id: string) =>
+    host.store
+      .getState()
+      .workspace.maps.find(({ id }) => id === instance.target)!
+      .members.find((member) => member.id === id)!.position
+  assert.notDeepEqual(position(first), position(second))
+  const linked = [createId(), createId()]
+  await document.applyOperations([
+    ...linked.map((target) => ({ kind: 'relation.connect' as const, source: 'urn:a', target })),
+    ...linked.map((id) => ({ kind: 'concept.add' as const, id })),
+  ])
+  assert.notDeepEqual(position(linked[0]), position(linked[1]))
 })
 
 test('relations keep long IDs usable and reject self-relation bends in either write form', async (t) => {

@@ -251,7 +251,7 @@ Call helpers on `document` and declare their operation kinds in `nesso.writes`:
 | `setConceptPosition(id, { x, y })`                  | `concept.position`      |
 | `setConceptPositions([{ id, position: { x, y } }])` | `concept.positions`     |
 | `addConcept(position?)`                             | `concept.add`           |
-| `removeConcept(id)`                                 | `concept.remove`        |
+| `deleteConcept(id)`                                 | `concept.delete`        |
 | `connect(source, target)`                           | `relation.connect`      |
 | `reconnectRelation(id, source, target)`             | `relation.reconnect`    |
 | `setRelationType(id, typeId)`                       | `relation.type`         |
@@ -263,7 +263,7 @@ Call helpers on `document` and declare their operation kinds in `nesso.writes`:
 | `setMapNotes(id, value)`                            | `map.notes`             |
 | `setMapMembership(mapId, conceptId, included)`      | `map.membership`        |
 
-Position, color, and style helpers edit the invoked map, so they reject the batch when the target is the graph, after the user navigates away, and for concepts outside the map. `addConcept` and `createMap` return the new ID, and `createMap` also makes the new map active. The new concept joins the active map at the given position, or near the single selected concept if you omit the position, and when exactly one concept is selected it also links to that concept. These links and `connect` use the vocabulary's default relation type, while `createRelationType` creates a type and assigns it to the given relation. The selection keeps only the concepts and relations visible in the active map.
+Position, color, and style helpers edit the invoked map, so they reject the batch when the target is the graph, after the user navigates away, and for concepts outside the map. `deleteConcept` does what the Delete key does where the plugin was invoked: on a map it removes a concept that also belongs to another map only from that map and deletes any other concept from the graph, and in the graph it deletes the concept. Like the presentation helpers, it rejects the batch after the user navigates away and for concepts outside the map. `addConcept` and `createMap` return the new ID, and `createMap` also makes the new map active. The new concept joins the active map at the given position, or below and to the right of the lowest concept on the map if you omit it, and never links to the selection; add relations with `connect`. `connect` uses the vocabulary's default relation type, while `createRelationType` creates a type and assigns it to the given relation. The selection keeps only the concepts and relations visible in the active map. Snapshots may list selection kinds that your plugin doesn't know, while `setSelection` accepts only concepts and relations.
 
 `setRelationBend` follows the same active-map guard, requires both endpoints to belong to the active map, and cannot bend self-relations. Its finite value gives the signed midpoint displacement as a fraction of the length of the segment between the endpoints, and `0` restores the automatic curve. Removing or reconnecting a relation clears its bends, but changing only its predicate keeps them.
 

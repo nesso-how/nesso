@@ -38,10 +38,15 @@ import { applyPreferenceOperation, type OperationRegistry } from './preference-o
 
 export const conceptPlacementOffset = Object.freeze({ x: 160, y: 100 })
 
-type Removal = Extract<HostOperation, { kind: 'concept.remove' | 'relation.remove' }>
+type Removal = Extract<
+  HostOperation,
+  { kind: 'concept.remove' | 'concept.delete' | 'relation.remove' }
+>
 type Member = WorkspaceMap['members'][number]
 const isRemoval = (operation: HostOperation): operation is Removal =>
-  operation.kind === 'concept.remove' || operation.kind === 'relation.remove'
+  operation.kind === 'concept.remove' ||
+  operation.kind === 'concept.delete' ||
+  operation.kind === 'relation.remove'
 
 const byId = ({ id }: { readonly id: string }) => id
 
@@ -521,6 +526,19 @@ export const applyStateOperations = (
     })
   }
 
+  const lowestMember = (members: readonly Member[]) =>
+    members.reduce<Member | undefined>(
+      (lowest, member) => (!lowest || member.position.y > lowest.position.y ? member : lowest),
+      undefined,
+    )
+  const beside = (neighbor: Member | undefined) =>
+    neighbor
+      ? {
+          x: neighbor.position.x + conceptPlacementOffset.x,
+          y: neighbor.position.y + conceptPlacementOffset.y,
+        }
+      : { x: 0, y: 0 }
+
   const placeMember = (
     id: string,
     members: readonly Member[],
@@ -538,19 +556,8 @@ export const applyStateOperations = (
     )
     const neighbor =
       (relation && placed.get(relation.source === id ? relation.target : relation.source)) ??
-      members.reduce<Member | undefined>(
-        (lowest, member) => (!lowest || member.position.y > lowest.position.y ? member : lowest),
-        undefined,
-      )
-    return {
-      id,
-      position: neighbor
-        ? {
-            x: neighbor.position.x + conceptPlacementOffset.x,
-            y: neighbor.position.y + conceptPlacementOffset.y,
-          }
-        : { x: 0, y: 0 },
-    }
+      lowestMember(members)
+    return { id, position: beside(neighbor) }
   }
 
   const updateRelation = (
@@ -650,16 +657,36 @@ export const applyStateOperations = (
 
   const removedConcepts = new Set<string>()
   const removedRelations = new Set<string>()
+  const unlinked = new Set<string>()
+  const deletesFromGraph = (removal: Extract<Removal, { kind: 'concept.delete' }>): boolean => {
+    const mapId = 'mapId' in removal ? removal.mapId : workspace.activeMapId
+    if (mapId === null || !concepts.get(removal.id)) return true
+    const key = JSON.stringify([mapId, removal.id])
+    const member = (map: WorkspaceMap) => map.members.some(({ id }) => id === removal.id)
+    if (!member(maps.get(mapId) ?? fail('map.id', 'Unknown map')))
+      return unlinked.has(key) ? false : fail('map.members', 'Concept is not in the active map')
+    if (!maps.items.some((map) => map.id !== mapId && member(map))) return true
+    updateMap(mapId, (map) => ({
+      ...map,
+      members: map.members.filter(({ id }) => id !== removal.id),
+    }))
+    unlinked.add(key)
+    return false
+  }
+
   const remove = (removals: readonly Removal[]): void => {
     const conceptIds = new Set<string>()
     const relationIds = new Set<string>()
-    for (const { kind, id } of removals) {
+    for (const removal of removals) {
+      const { kind, id } = removal
       if (kind === 'relation.remove') {
         if (relations.get(id)) {
           relationOrigins.delete(id)
           relationIds.add(id)
         } else if (!removedRelations.has(id)) fail('relation.id', 'Unknown relation')
-      } else if (concepts.get(id)) conceptIds.add(id)
+      } else if (conceptIds.has(id)) continue
+      else if (kind === 'concept.delete' && !deletesFromGraph(removal)) continue
+      else if (concepts.get(id)) conceptIds.add(id)
       else if (!removedConcepts.has(id)) fail('concept.id', 'Unknown concept')
     }
     if (conceptIds.size + relationIds.size === 0) return
@@ -780,10 +807,7 @@ export const applyStateOperations = (
           updateMap(workspace.activeMapId, (map) => {
             if (map.members.some(({ id }) => id === operation.id)) return map
             const origin = source && map.members.find(({ id }) => id === source.id)
-            const position = operation.position ?? {
-              x: (origin?.position.x ?? 0) + conceptPlacementOffset.x,
-              y: (origin?.position.y ?? 0) + conceptPlacementOffset.y,
-            }
+            const position = operation.position ?? beside(origin ?? lowestMember(map.members))
             return {
               ...map,
               members: [
@@ -799,6 +823,7 @@ export const applyStateOperations = (
         break
       }
       case 'concept.remove':
+      case 'concept.delete':
       case 'relation.remove': {
         let end = index + 1
         while (end < operations.length && isRemoval(operations[end])) end++

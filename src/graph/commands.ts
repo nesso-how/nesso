@@ -48,15 +48,11 @@ const inOtherMap = ({ workspace }: DeletionState, id: string) =>
     (map) => map.id !== workspace.activeMapId && map.members.some((member) => member.id === id),
   )
 
-export const deleteOperations = (state: DeletionState): NessoOperation[] => {
-  const mapId = state.workspace.activeMapId
-  return state.selected.map(({ kind, id }): NessoOperation => {
-    if (kind === 'relation') return { kind: 'relation.remove', id }
-    return mapId && inOtherMap(state, id)
-      ? { kind: 'map.membership', mapId, conceptId: id, included: false }
-      : { kind: 'concept.remove', id }
-  })
-}
+export const deleteOperations = ({ selected }: Pick<DeletionState, 'selected'>): NessoOperation[] =>
+  selected.map(({ kind, id }) => ({
+    kind: kind === 'relation' ? 'relation.remove' : 'concept.delete',
+    id,
+  }))
 
 export const deletionNeedsConfirmation = (state: DeletionState): boolean =>
   state.workspace.activeMapId === null &&

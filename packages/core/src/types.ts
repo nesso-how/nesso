@@ -42,6 +42,7 @@ export type NessoOperation =
     }
   | { readonly kind: 'concept.add'; readonly id: string; readonly position?: Readonly<Position> }
   | { readonly kind: 'concept.remove'; readonly id: string }
+  | { readonly kind: 'concept.delete'; readonly id: string }
   | {
       readonly kind: 'relation.connect'
       readonly source: string

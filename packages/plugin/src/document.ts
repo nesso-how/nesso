@@ -44,6 +44,11 @@ export type Selection = readonly {
   readonly id: string
 }[]
 
+export type SelectionUpdate = readonly {
+  readonly kind: 'concept' | 'relation'
+  readonly id: string
+}[]
+
 export type PluginOperation =
   | { readonly kind: 'concept.label'; readonly id: string; readonly value: string }
   | { readonly kind: 'concept.notes'; readonly id: string; readonly value: string }
@@ -57,7 +62,7 @@ export type PluginOperation =
       readonly updates: readonly { readonly id: string; readonly position: Position }[]
     }
   | { readonly kind: 'concept.add'; readonly id: string; readonly position?: Position }
-  | { readonly kind: 'concept.remove'; readonly id: string }
+  | { readonly kind: 'concept.delete'; readonly id: string }
   | {
       readonly kind: 'relation.connect'
       readonly source: string
@@ -80,7 +85,7 @@ export type PluginOperation =
     }
   | { readonly kind: 'relation.remove'; readonly id: string }
   | { readonly kind: 'relation.bend'; readonly id: string; readonly value: number }
-  | { readonly kind: 'selection.set'; readonly value: Selection }
+  | { readonly kind: 'selection.set'; readonly value: SelectionUpdate }
   | {
       readonly kind: 'map.create'
       readonly id: string
@@ -105,7 +110,7 @@ export const pluginWriteKinds = [
   'concept.position',
   'concept.positions',
   'concept.add',
-  'concept.remove',
+  'concept.delete',
   'relation.connect',
   'relation.reconnect',
   'relation.type',
@@ -122,9 +127,8 @@ export const entityId = z.string().min(1)
 const id = entityId
 const position = positionSchema
 const relationType = z.strictObject({ id, label: z.string() })
-export const selectionSchema = z.array(
-  z.strictObject({ kind: z.enum(['concept', 'relation']), id }),
-)
+export const selectionSchema = z.array(z.strictObject({ kind: z.string().min(1), id }))
+const selectionUpdate = z.array(z.strictObject({ kind: z.enum(['concept', 'relation']), id }))
 
 export const pluginOperation = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('concept.label'), id, value: z.string() }),
@@ -139,7 +143,7 @@ export const pluginOperation = z.discriminatedUnion('kind', [
     updates: z.array(z.strictObject({ id, position })),
   }),
   z.strictObject({ kind: z.literal('concept.add'), id, position: position.optional() }),
-  z.strictObject({ kind: z.literal('concept.remove'), id }),
+  z.strictObject({ kind: z.literal('concept.delete'), id }),
   z.strictObject({
     kind: z.literal('relation.connect'),
     source: id,
@@ -152,7 +156,7 @@ export const pluginOperation = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('relation.type.create'), id, typeId: id, label: z.string() }),
   z.strictObject({ kind: z.literal('relation.remove'), id }),
   z.strictObject({ kind: z.literal('relation.bend'), id, value: z.number() }),
-  z.strictObject({ kind: z.literal('selection.set'), value: selectionSchema }),
+  z.strictObject({ kind: z.literal('selection.set'), value: selectionUpdate }),
   z.strictObject({ kind: z.literal('map.create'), id, name: z.string(), conceptIds: z.array(id) }),
   z.strictObject({ kind: z.literal('map.notes'), id, value: z.string() }),
   z.strictObject({
@@ -161,7 +165,7 @@ export const pluginOperation = z.discriminatedUnion('kind', [
     conceptId: id,
     included: z.boolean(),
   }),
-])
+]) satisfies z.ZodType<PluginOperation>
 
 export const mapGraphSnapshot = z.strictObject({
   concepts: z.array(
@@ -185,9 +189,9 @@ export const mapGraphSnapshot = z.strictObject({
 export const createId = () => `urn:uuid:${crypto.randomUUID()}`
 
 export type PluginWrites = {
-  readonly setSelection: (value: Selection) => Promise<void>
+  readonly setSelection: (value: SelectionUpdate) => Promise<void>
   readonly addConcept: (position?: Position, historyGroup?: string) => Promise<string>
-  readonly removeConcept: (id: string) => Promise<void>
+  readonly deleteConcept: (id: string) => Promise<void>
   readonly setConceptLabel: (id: string, value: string, historyGroup?: string) => Promise<void>
   readonly setConceptNotes: (id: string, value: string, historyGroup?: string) => Promise<void>
   readonly setConceptColor: (id: string, value: string, historyGroup?: string) => Promise<void>
@@ -230,7 +234,7 @@ export function createPluginWrites(
       await write({ kind: 'concept.add', id, ...(position ? { position } : {}) }, historyGroup)
       return id
     },
-    removeConcept: (id) => write({ kind: 'concept.remove', id }),
+    deleteConcept: (id) => write({ kind: 'concept.delete', id }),
     setConceptLabel: (id, value, group) => write({ kind: 'concept.label', id, value }, group),
     setConceptNotes: (id, value, group) => write({ kind: 'concept.notes', id, value }, group),
     setConceptColor: (id, value, group) => write({ kind: 'concept.color', id, value }, group),

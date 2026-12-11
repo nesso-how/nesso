@@ -33,7 +33,8 @@ type Grant = {
   }
 }
 
-const presentationKinds = new Set<PluginOperation['kind']>([
+const mapScopedKinds = new Set<PluginOperation['kind']>([
+  'concept.delete',
   'concept.position',
   'concept.positions',
   'concept.color',
@@ -255,14 +256,18 @@ export function connectExtensionChannel(
         store.getState().workspace.activeMapId !== target &&
         operations.some(
           (operation) =>
-            presentationKinds.has(operation.kind) ||
+            mapScopedKinds.has(operation.kind) ||
             (operation.kind === 'relation.connect' && operation.bend !== undefined),
         )
       )
         fail('stale-context', 'The active map changed')
       const before = revision
-      commit(operations, {
+      const scoped = operations.map((operation) =>
+        operation.kind === 'concept.delete' ? { ...operation, mapId: target } : operation,
+      )
+      commit(scoped, {
         historyGroup: options?.historyGroup ? `${instanceId}:${options.historyGroup}` : undefined,
+        useSelectionForNewConcepts: false,
       })
       if (before === revision) sendState()
       return { revision, changed: revision !== before }

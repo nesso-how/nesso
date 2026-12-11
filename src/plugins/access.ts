@@ -11,7 +11,7 @@ const writes = {
   'concept.position': 'pluginAccessPosition',
   'concept.positions': 'pluginAccessPositions',
   'concept.add': 'pluginAccessAdd',
-  'concept.remove': 'pluginAccessRemove',
+  'concept.delete': 'pluginAccessRemove',
   'relation.connect': 'pluginAccessConnect',
   'relation.reconnect': 'pluginAccessReconnect',
   'relation.bend': 'pluginAccessBend',

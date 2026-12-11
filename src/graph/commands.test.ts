@@ -115,7 +115,7 @@ test('deletion covers every visible concept regardless of relations or off-map s
   assert.equal(selectionCoversGraph(selected, { ...map, concepts: [] }), false)
 })
 
-test('delete removes shared concepts from the map and the rest from the graph', () => {
+test('delete leaves shared concepts to the store and confirms them in the graph', () => {
   const map = (id: string, ids: string[]) => ({
     id,
     name: id,
@@ -132,11 +132,10 @@ test('delete removes shared concepts from the map and the rest from the graph', 
     workspace: { activeMapId, maps, pinnedMapIds: [], mapGroups: [], viewports: {} },
   })
   assert.deepEqual(deleteOperations(state('urn:v1')), [
-    { kind: 'map.membership', mapId: 'urn:v1', conceptId: 'urn:a', included: false },
-    { kind: 'concept.remove', id: 'urn:b' },
+    { kind: 'concept.delete', id: 'urn:a' },
+    { kind: 'concept.delete', id: 'urn:b' },
     { kind: 'relation.remove', id: relationKey(graph.relations[0]) },
   ])
-  assert.equal(deleteOperations(state(null))[0].kind, 'concept.remove')
   assert.equal(deletionNeedsConfirmation(state('urn:v1')), false)
   assert.equal(deletionNeedsConfirmation(state(null)), true)
   assert.equal(deletionNeedsConfirmation(state(null, [{ kind: 'concept', id: 'urn:c' }])), false)

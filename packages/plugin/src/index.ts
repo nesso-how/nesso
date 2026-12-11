@@ -9,6 +9,7 @@ export type {
   RelationSnapshot,
   RelationTypeSnapshot,
   Selection,
+  SelectionUpdate,
 } from './document.ts'
 export { createId } from './document.ts'
 export { resolveRelationTypeLabel } from './definitions.ts'

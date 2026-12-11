@@ -42,6 +42,7 @@ export type HostOperation =
       readonly target: string
       readonly typeId: string
     }
+  | { readonly kind: 'concept.delete'; readonly id: string; readonly mapId: string | null }
   | { readonly kind: 'map.group'; readonly id: string; readonly groupId: string | null }
   | {
       readonly kind: 'map.move'

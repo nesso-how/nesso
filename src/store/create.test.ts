@@ -542,6 +542,71 @@ test('maps materialize shared subsets, reconcile membership and never change the
   assert.equal(host.store.getState().mapGraph, host.store.getState().graph)
 })
 
+test('concept.delete leaves a shared concept in other maps and deletes the rest', () => {
+  const host = createNessoStore(fixture())
+  const other = host.store.createMap('Other', ['urn:n1'])
+  const pair = host.store.createMap('Pair', ['urn:n1', 'urn:n2'])
+  const members = (id: string) =>
+    host.store
+      .getState()
+      .workspace.maps.find((map) => map.id === id)!
+      .members.map(({ id }) => id)
+  host.store.applyOperations([
+    { kind: 'concept.delete', id: 'urn:n1' },
+    { kind: 'concept.delete', id: 'urn:n2' },
+  ])
+  assert.deepEqual(
+    host.store.getState().graph.concepts.map(({ id }) => id),
+    ['urn:n1', 'urn:n3'],
+  )
+  assert.deepEqual(members(pair), [])
+  assert.deepEqual(members(other), ['urn:n1'])
+  assert.throws(
+    () => host.store.applyOperations([{ kind: 'concept.delete', id: 'urn:n3' }]),
+    /Concept is not in the active map/,
+  )
+  host.store.undo()
+  assert.deepEqual(members(pair), ['urn:n1', 'urn:n2'])
+  host.store.applyOperations([
+    { kind: 'concept.delete', id: 'urn:n1' },
+    { kind: 'concept.delete', id: 'urn:n1' },
+    { kind: 'concept.delete', id: 'urn:n2' },
+    { kind: 'concept.remove', id: 'urn:n3' },
+    { kind: 'concept.delete', id: 'urn:n3' },
+  ])
+  assert.deepEqual(
+    host.store.getState().graph.concepts.map(({ id }) => id),
+    ['urn:n1'],
+  )
+  assert.deepEqual(members(pair), [])
+  assert.deepEqual(members(other), ['urn:n1'])
+  host.store.undo()
+  host.store.applyOperations([
+    { kind: 'concept.delete', id: 'urn:n1' },
+    { kind: 'concept.remove', id: 'urn:n1' },
+  ])
+  assert.deepEqual(members(other), [])
+  host.store.undo()
+  assert.deepEqual(members(pair), ['urn:n1', 'urn:n2'])
+  host.store.applyOperations([
+    { kind: 'concept.delete', id: 'urn:n1' },
+    { kind: 'selection.set', value: [] },
+    { kind: 'concept.delete', id: 'urn:n1' },
+    { kind: 'map.membership', mapId: pair, conceptId: 'urn:n1', included: true },
+    { kind: 'concept.delete', id: 'urn:n1' },
+  ])
+  assert.deepEqual(members(pair), ['urn:n2'])
+  assert.deepEqual(members(other), ['urn:n1'])
+  host.store.undo()
+  host.store.setMap(null)
+  host.store.applyOperations([{ kind: 'concept.delete', id: 'urn:n1' }])
+  assert.deepEqual(members(other), [])
+  assert.equal(
+    host.store.getState().graph.concepts.some(({ id }) => id === 'urn:n1'),
+    false,
+  )
+})
+
 test('switching maps preserves visible selections, including every selection in the complete graph', () => {
   const host = createNessoStore(fixture())
   const pair = host.store.createMap('Pair', ['urn:n1', 'urn:n2'])
