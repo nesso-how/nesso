@@ -1,42 +1,22 @@
-import { Handle, Position, useStore, type NodeProps } from '@xyflow/react'
+import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { cn } from 'cn'
-import {
-  useEffect,
-  useRef,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
-} from 'react'
+import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from 'react'
 import { conceptColor } from '@nesso-how/ui'
 import { ConceptLabelEditor } from './ConceptLabelEditor'
 import type { ConceptNode } from './types'
 import { conceptNodeMinSize } from './adapters'
 import { useCanvasContext } from './store'
 import { useTranslation } from './i18n'
-
-const activateHandle = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-  if (event.key !== 'Enter' && event.key !== ' ') return
-  event.preventDefault()
-  event.stopPropagation()
-  const bounds = event.currentTarget.getBoundingClientRect()
-  event.currentTarget.dispatchEvent(
-    new MouseEvent('click', {
-      bubbles: true,
-      clientX: bounds.x + bounds.width / 2,
-      clientY: bounds.y + bounds.height / 2,
-    }),
-  )
-}
+import { activateHandle, useConnectionSource } from './handles'
+import { SourceHandle } from './SourceHandle'
 
 export function ConceptNodeView({ id, data, selected, isConnectable }: NodeProps<ConceptNode>) {
   const t = useTranslation()
   const { connection } = useCanvasContext()
   const canStart = selected && isConnectable && (!connection || connection.source === id)
+  const from = useConnectionSource()
   const canEnd = isConnectable && (!connection || connection.target === id)
-  const connecting = useStore((state) =>
-    state.connectionClickStartHandle
-      ? state.connectionClickStartHandle.nodeId !== id
-      : state.connection.inProgress && state.connection.fromNode.id !== id,
-  )
+  const connecting = from !== null && from !== id
   const editing = !!data.editable && !!data.editing
   const rootRef = useRef<HTMLDivElement>(null)
   const refocus = useRef(false)
@@ -118,21 +98,7 @@ export function ConceptNodeView({ id, data, selected, isConnectable }: NodeProps
           {data.label}
         </span>
       )}
-      <Handle
-        id="create"
-        type="source"
-        position={Position.Top}
-        isConnectable={canStart}
-        aria-label={t('connectFrom', { name: data.label })}
-        role="button"
-        aria-hidden={!canStart}
-        tabIndex={canStart ? 0 : -1}
-        onKeyDown={activateHandle}
-        className={cn(
-          'node-source !left-auto !right-0 !transform-none !translate-x-1/2 !-translate-y-1/2 !border-0 !bg-transparent',
-          !canStart && '!pointer-events-none opacity-0',
-        )}
-      />
+      <SourceHandle label={data.label} enabled={canStart} />
     </div>
   )
 }

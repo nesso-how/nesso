@@ -36,6 +36,7 @@ export function labels(lang: Locale) {
   const review = name(reviewPackage)
   return {
     coffeeMap: `${coffee.name} ${t('conceptCount', { count: coffee.members.length })}`,
+    asyncMap: `Async ${t('conceptCount', { count: 4 })}`,
     graph: `${t('completeGraph')} ${t('conceptCount', { count: graph.concepts.length })}`,
     coffee: graph.concepts.find(({ id }) => id === 'urn:nesso:example:coffee')!.label,
     mapActions: t('actionsFor', { name: coffee.name }),
@@ -118,6 +119,37 @@ export const scenes: Record<string, Scene> = {
       { kind: 'map.group', id: 'rest', groupId: 'urn:nesso:snap:archive' },
       { kind: 'map-group.setOpen', id: 'urn:nesso:snap:archive', open: false },
       { kind: 'map.pin', id: 'coffee', pinned: true },
+    ],
+  },
+  'relation-group': {
+    fixture: () => {
+      const id = (name: string) => `urn:nesso:snap:${name}`
+      const concepts = [
+        ['poll', 'poll()', 0, 30],
+        ['await', 'await', 0, 180],
+        ['pending', 'Pending', 260, 0],
+        ['ready', 'Ready', 260, 60],
+      ] as const
+      return [
+        seen,
+        { kind: 'map.create', id: id('async'), name: 'Async', conceptIds: [] },
+        { kind: 'map.activate', id: id('async') },
+        ...concepts.flatMap(([name, label, x, y]): HostOperation[] => [
+          { kind: 'selection.set', value: [] },
+          { kind: 'concept.add', id: id(name), position: { x, y } },
+          { kind: 'concept.label', id: id(name), value: label },
+        ]),
+        ...['pending', 'ready'].map((name): HostOperation => ({
+          kind: 'relation.connect',
+          source: id('poll'),
+          target: id(name),
+        })),
+        { kind: 'selection.set', value: [] },
+      ]
+    },
+    steps: (labels, compact) => [
+      ...(compact ? [click('button', labels.asyncMap)] : []),
+      click('button', 'Pending, Ready'),
     ],
   },
   concept: {

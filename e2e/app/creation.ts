@@ -142,6 +142,97 @@ export async function verifyCreation(context: CheckContext) {
   await ready(`!document.querySelector('#canvas [data-id="${dropped}"]')`)
   assert.deepEqual(await nodes(), baseline)
 
+  const point = (selector: string, x = 0.5, y = 0.5) =>
+    evaluate<{ x: number; y: number }>(
+      `(()=>{const box=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:Math.round(box.x+box.width*${x}),y:Math.round(box.y+box.height*${y})}})()`,
+    )
+  const mouse = (type: 'mouseDown' | 'mouseMove' | 'mouseUp', at: { x: number; y: number }) =>
+    context.window.webContents.sendInputEvent({ type, ...at, button: 'left', clickCount: 1 })
+  const connection = '#canvas .react-flow__connection'
+  const drag = async (from: string, to: { x: number; y: number }) => {
+    mouse('mouseDown', await point(from))
+    mouse('mouseMove', to)
+    await ready(`!!document.querySelector('${connection}')`)
+    mouse('mouseMove', to)
+    mouse('mouseUp', to)
+    await ready(`!document.querySelector('${connection}')`)
+  }
+  const relations = () =>
+    evaluate<string[]>(
+      `[...document.querySelectorAll('#canvas .react-flow__edge[aria-label]')].flatMap(edge=>edge.getAttribute('aria-label').split('; ')).sort()`,
+    )
+  const undo = async (expected: string[]) => {
+    await click('#canvas [aria-label="Undo"]')
+    await ready(`!document.querySelector('${label}')`)
+    assert.deepEqual(await relations(), expected)
+  }
+  const members = ['Pending', 'Ready', 'Waiting']
+  for (const name of members) {
+    await create()
+    await context.window.webContents.insertText(name)
+    key('Enter')
+    await ready(`!document.querySelector('${label}')`)
+  }
+  const outline = '#canvas .graph-relation-group'
+  const groupHandle = `${outline} [data-handleid="create"]`
+  const selectGroup = async () => {
+    const at = await point(outline, 0.2, 0.03)
+    mouse('mouseDown', at)
+    mouse('mouseUp', at)
+    await ready(`document.querySelector('${groupHandle}')?.getAttribute('aria-hidden')==='false'`)
+  }
+  await ready(`!!document.querySelector('${outline}')`)
+  const grouped = await relations()
+  const energy = '#canvas [data-id="urn:nesso:example:energy"] .concept-node'
+  await selectGroup()
+  await drag(groupHandle, await point(energy))
+  assert.deepEqual(
+    (await relations()).filter((text) => !grouped.includes(text)),
+    members.map((name) => `Relation from ${name} to Energy`),
+  )
+  await undo(grouped)
+  await selectGroup()
+  await drag(groupHandle, drop.end)
+  await ready(`document.activeElement?.matches('${label}')`)
+  await context.window.webContents.insertText('Joined')
+  key('Enter')
+  await ready(`!document.querySelector('${label}')`)
+  assert.deepEqual(
+    (await relations()).filter((text) => !grouped.includes(text)),
+    members.map((name) => `Relation from ${name} to Joined`),
+  )
+  await undo(grouped)
+  const energyHandle = `${energy.replace(' .concept-node', '')} [data-handleid="create"]`
+  const groupTarget = `${outline} [data-handleid="target"]`
+  const linked = members.map((name) => `Relation from Energy to ${name}`)
+  await click(energy)
+  await drag(energyHandle, await point(outline, 0.97, 0.5))
+  assert.deepEqual(
+    (await relations()).filter((text) => !grouped.includes(text)),
+    linked,
+  )
+  await undo(grouped)
+  await click(energy)
+  for (const handle of [energyHandle, groupTarget]) {
+    await ready(
+      `(element => element.getAttribute('aria-hidden')==='false' && (element.focus(), document.activeElement === element))(document.querySelector('${handle}'))`,
+    )
+    key('Enter')
+  }
+  await ready(
+    `[...document.querySelectorAll('#canvas .react-flow__edge[aria-label]')].some(edge=>edge.getAttribute('aria-label').includes('Relation from Energy to'))`,
+  )
+  assert.deepEqual(
+    (await relations()).filter((text) => !grouped.includes(text)),
+    linked,
+  )
+  await undo(grouped)
+  for (let count = members.length; count > 0; count--) await click('#canvas [aria-label="Undo"]')
+  await ready(
+    `document.querySelectorAll('#canvas .react-flow__node[data-id]').length===${baseline.length}`,
+  )
+  assert.deepEqual(await nodes(), baseline)
+
   await click(coffee)
   await evaluate(`document.querySelector('${coffee} .concept-node').focus()`)
   key('Enter')

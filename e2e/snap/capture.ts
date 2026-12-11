@@ -300,7 +300,7 @@ function connectDebugger(window: BrowserWindow) {
         ? undefined
         : await call<{ x: number; y: number; width: number; height: number }>(
             node,
-            `function(){const text=this.nodeType===Node.TEXT_NODE;(text?this.parentElement:this).scrollIntoView({block:'center',inline:'center'});const range=document.createRange();range.selectNodeContents(this);const box=(text?range:this).getBoundingClientRect();return {x:box.x,y:box.y,width:box.width,height:box.height}}`,
+            `function(){const text=this.nodeType===Node.TEXT_NODE;(text?this.parentElement:this).scrollIntoView({block:'nearest',inline:'nearest'});const range=document.createRange();range.selectNodeContents(this);const box=(text?range:this).getBoundingClientRect();return {x:box.x,y:box.y,width:box.width,height:box.height}}`,
           )
     if (!rect?.width || !rect.height)
       throw new NessoError([

@@ -68,6 +68,8 @@ import {
   createGraphElements,
   conceptBoxes,
   conceptNodeMinSize,
+  selectsGroup,
+  groupNodeId,
   estimatedSize,
   indexGraph,
   type ConceptNodeSizes,
@@ -77,7 +79,7 @@ import { useNesso, useCanvasContext, type CanvasProps } from './store'
 import { selectionForContextMenu, selectionFromChanges } from './selection'
 import { useTranslation } from './i18n'
 import { reconnectOperations, selectedRelations, type Reconnection } from './reconnection'
-import { canConnect } from './connection'
+import { connectOperations } from './connection'
 import { reuseConceptOperations } from './creation'
 import { compactRelations, noCompaction } from './presentation'
 
@@ -265,12 +267,21 @@ export function Canvas({
     moved: boolean
   } | null>(null)
   const selectGroup = useCallback(
-    (members: readonly string[]) => {
-      if (!selectable) return
-      selection(members.map((id) => ({ kind: 'concept', id })))
-    },
-    [selection, selectable],
+    (members: readonly string[]) => selection(members.map((id) => ({ kind: 'concept', id }))),
+    [selection],
   )
+  const groupMembers = (id: string) =>
+    groups.find(({ frame }) => groupNodeId(frame) === id)?.members
+  const endpoints = (id: string) =>
+    groupMembers(id) ??
+    (store.getState().graph.concepts.some((concept) => concept.id === id) ? [id] : undefined)
+  const connectionOperations = ({ source, target }: { source: string; target: string }) => {
+    const sources = endpoints(source)
+    const targets = endpoints(target)
+    return !sources || !targets || (connection && sources.length + targets.length > 2)
+      ? []
+      : connectOperations(store.getState().graph, sources, targets, defaultTypeId, connection)
+  }
   const moveGroup = useCallback(
     (members: readonly string[], delta: XYPosition, done: boolean) => {
       const positions = new Map(
@@ -388,7 +399,7 @@ export function Canvas({
             .map(({ key }) => key)
         : [],
     ),
-    onGroupSelect: selectGroup,
+    onGroupSelect: selectable ? selectGroup : undefined,
     graph: displayed,
     indexed,
     selected,
@@ -580,7 +591,11 @@ export function Canvas({
     commands.deleteSelection()
   }
 
-  const addConceptAt = (point: { x: number; y: number }, selection = store.getState().selected) => {
+  const addConceptAt = (
+    point: { x: number; y: number },
+    selection = store.getState().selected,
+    sources: readonly string[] = [],
+  ) => {
     const position = screenToFlowPosition(point)
     const id = newIri()
     write(
@@ -594,6 +609,10 @@ export function Canvas({
             y: position.y - conceptNodeMinSize.height / 2,
           },
         },
+        ...sources.map((source) => ({ kind: 'relation.connect' as const, source, target: id })),
+        ...(sources.length
+          ? [{ kind: 'selection.set' as const, value: [{ kind: 'concept' as const, id }] }]
+          : []),
       ],
       { historyGroup: id },
     )
@@ -836,13 +855,14 @@ export function Canvas({
           event.target instanceof Element &&
           event.target.closest('.relation-group')
         ) {
-          const id = event.target.closest('.react-flow__node')?.getAttribute('data-id')
-          const group = groups.find((group) => `#group:${group.frame}` === id)
-          if (group) {
+          const members = groupMembers(
+            event.target.closest('.react-flow__node')?.getAttribute('data-id') ?? '',
+          )
+          if (members) {
             event.currentTarget.setPointerCapture(event.pointerId)
             groupDrag.current = {
               pointerId: event.pointerId,
-              members: group.members,
+              members,
               origin: screenToFlowPosition({ x: event.clientX, y: event.clientY }),
               moved: false,
             }
@@ -953,7 +973,13 @@ export function Canvas({
         nodesDraggable={interactive}
         elementsSelectable={selectable}
         defaultEdgeOptions={{ selectable: !readOnly || hasOverlay }}
-        nodesConnectable={!!connection || (interactive && (singleSelection || !!reconnectDrag))}
+        nodesConnectable={
+          !!connection ||
+          (interactive &&
+            (singleSelection ||
+              !!reconnectDrag ||
+              groups.some(({ members }) => selectsGroup(selected, members))))
+        }
         edgesReconnectable={interactive}
         multiSelectionKeyCode={multiSelectionKeys}
         deleteKeyCode={null}
@@ -974,10 +1000,9 @@ export function Canvas({
         }
         onConnect={
           interactive || connection
-            ? ({ source, target }) => {
-                if (!canConnect(store.getState().graph, source, target, defaultTypeId, connection))
-                  return
-                write([{ kind: 'relation.connect', source, target }])
+            ? (value) => {
+                const operations = connectionOperations(value)
+                if (operations.length) write(operations)
               }
             : undefined
         }
@@ -998,26 +1023,27 @@ export function Canvas({
           if (!target?.classList.contains('react-flow__pane') || !canvas.current?.contains(target))
             return
           const source = state.fromNode.id
-          if (!presentedGraph(store.getState()).concepts.some(({ id }) => id === source)) return
-          addConceptAt({ x: pointer.clientX, y: pointer.clientY }, [
-            { kind: 'concept', id: source },
-          ])
+          const point = { x: pointer.clientX, y: pointer.clientY }
+          const members = groupMembers(source)
+          if (members) addConceptAt(point, [], members)
+          else if (presentedGraph(store.getState()).concepts.some(({ id }) => id === source))
+            addConceptAt(point, [{ kind: 'concept', id: source }])
         }}
         {...objectHandlers}
         reconnectRadius={5}
         connectionMode={ConnectionMode.Loose}
         isValidConnection={({ source, target }) => {
-          const graph = store.getState().graph
           const reconnect = reconnecting.current
-          if (reconnect)
-            return (
-              reconnectOperations(
-                graph,
-                reconnect,
-                reconnect.endpoint === 'source' ? source : target,
-              ).length > 0
-            )
-          return canConnect(graph, source, target, defaultTypeId, connection)
+          return (
+            (reconnect
+              ? reconnectOperations(
+                  store.getState().graph,
+                  reconnect,
+                  reconnect.endpoint === 'source' ? source : target,
+                )
+              : connectionOperations({ source, target })
+            ).length > 0
+          )
         }}
         onPaneClick={(event) => {
           if (event.detail === 1) paneSelection.current = store.getState().selected

@@ -66,6 +66,12 @@ export const relationSides = (source: ConceptBounds, target: ConceptBounds, bend
   return { source: facingSide(source, apex), target: facingSide(target, apex) }
 }
 
+export const groupNodeId = (frame: string) => `#group:${encodeURIComponent(frame)}`
+
+export const selectsGroup = (selected: Selection, members: readonly string[]) =>
+  selected.length === members.length &&
+  members.every((id) => selected.some((item) => item.kind === 'concept' && item.id === id))
+
 export function conceptNode(
   concept: ConceptView,
   selected: boolean,
@@ -333,8 +339,16 @@ export function createGraphElements() {
       selected.filter(({ kind }) => kind === 'relation').map(({ id }) => id),
     )
     const reconnectable = reconnectableEndpoints(selectedRelations(graph, selected))
+    const visibleGroups = groups.filter((group) => {
+      const count = group.relations.filter((id) => selectedRelationIds.has(id)).length
+      return count === 0 || count === group.relations.length
+    })
+    const sourceMembers = new Set(
+      visibleGroups.find(({ members }) => selectsGroup(selected, members))?.members,
+    )
     const nodes = graph.concepts.map((concept) => {
       const node = conceptNode(concept, selectedConcepts.has(concept.id), sizes[concept.id])
+      if (sourceMembers.has(concept.id)) node.connectable = false
       node.data = {
         ...node.data,
         editable: editing?.enabled,
@@ -361,13 +375,10 @@ export function createGraphElements() {
         previous.data.onReuse === node.data.onReuse &&
         previous.selected === node.selected &&
         previous.measured?.width === node.measured?.width &&
-        previous.measured?.height === node.measured?.height
+        previous.measured?.height === node.measured?.height &&
+        previous.connectable === node.connectable
         ? previous
         : node
-    })
-    const visibleGroups = groups.filter((group) => {
-      const count = group.relations.filter((id) => selectedRelationIds.has(id)).length
-      return count === 0 || count === group.relations.length
     })
     const grouped = new Set(visibleGroups.flatMap((group) => group.relations))
     const edges: RelationEdge[] = graph.relations
@@ -390,7 +401,7 @@ export function createGraphElements() {
       ]),
     )
     for (const group of visibleGroups) {
-      const id = `#group:${group.frame}`
+      const id = groupNodeId(group.frame)
       const names = group.members.map((id) => indexed.concepts.get(id)!.label).join(', ')
       const node: ConceptNode = {
         id,
@@ -399,12 +410,21 @@ export function createGraphElements() {
         width: group.bounds.width,
         height: group.bounds.height,
         measured: { width: group.bounds.width, height: group.bounds.height },
-        style: { width: group.bounds.width, height: group.bounds.height },
-        data: { label: names, members: group.members, onGroupSelect, editable: editing?.enabled },
+        style: {
+          width: group.bounds.width,
+          height: group.bounds.height,
+          pointerEvents: onGroupSelect ? 'all' : 'none',
+        },
+        data: {
+          label: names,
+          members: group.members,
+          onGroupSelect,
+          editable: editing?.enabled,
+          source: selectsGroup(selected, group.members),
+        },
         ariaLabel: names,
         selectable: false,
         draggable: false,
-        connectable: false,
         deletable: false,
         zIndex: -1,
         className: `graph-relation-group${visibleGroups.some(({ frame, key }) => frame === group.frame && preview.has(key)) ? ' graph-group-preview' : ''}${group.members.every((id) => selectedConcepts.has(id)) ? ' graph-group-selected' : ''}`,
@@ -420,7 +440,8 @@ export function createGraphElements() {
             before.data.label === names &&
             before.className === node.className &&
             before.data.onGroupSelect === onGroupSelect &&
-            before.data.editable === node.data.editable
+            before.data.editable === node.data.editable &&
+            before.data.source === node.data.source
             ? before
             : node,
         )
