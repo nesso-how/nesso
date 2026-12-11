@@ -16,6 +16,7 @@ import { translate } from '@/i18n'
 import { aiPlugins, documentation } from '@/ai'
 import { connectMcpHost, mcpIssueText } from '@/ai/mcp'
 import { createAiApproval, createAiHistoryApproval } from '@/ai/approval'
+import { createAiUndo } from '@/ai/undo'
 import './index.css'
 import App from './App'
 import { Splash } from '@/components/app/Splash'
@@ -85,6 +86,7 @@ const stopMcp = window.nessoMcp
       host,
       createAiApproval(notifications.api, getTranslation),
       createAiHistoryApproval(notifications.api, getTranslation),
+      createAiUndo(host.store, notifications, getTranslation),
       documentation,
       (message) =>
         notifications.api.notify({

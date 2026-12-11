@@ -3,12 +3,15 @@ import { ZodError } from 'zod'
 import { aiTools, type AiDocumentation, type AiEffects, type AiToolResults } from '@nesso-how/ai'
 import type { createNessoStore } from '../store/create.ts'
 import { sameDocumentDelta, type DocumentDelta } from '../store/delta.ts'
-import type { HostOperation } from '../store/types.ts'
+import type { HostOperation, HostState, HostStore } from '../store/types.ts'
 import { NessoError } from '@nesso-how/errors'
 import { describeChanges, summarizeEffects } from './effects.ts'
 import { readAiTool } from './read.ts'
 
-type Boundary = Pick<ReturnType<typeof createNessoStore>, 'store' | 'previewOperations'>
+export type AiBoundary = Pick<ReturnType<typeof createNessoStore>, 'previewOperations'> & {
+  readonly store: Pick<HostStore, 'getState' | 'applyOperations'>
+}
+type Preview = ReturnType<AiBoundary['previewOperations']>
 const editOptions = { useSelectionForNewConcepts: false }
 
 const fail = (path: string, message: string): never => {
@@ -33,14 +36,14 @@ const sameContext = (before: NessoState, after: NessoState): boolean =>
   before.history === after.history
 
 export function createAiTurn(
-  boundary: Boundary,
+  boundary: AiBoundary,
   signal?: AbortSignal,
   documentation?: AiDocumentation,
 ) {
   const base = boundary.store.getState()
   let operations: readonly HostOperation[] = []
   let history: 'undo' | 'redo' | undefined
-  let staged: ReturnType<Boundary['previewOperations']> | undefined
+  let staged: Preview | undefined
   let status: 'ready' | 'executed' | 'committing' | 'closed' = 'ready'
   const cancel = () => {
     status = 'closed'
@@ -103,7 +106,10 @@ export function createAiTurn(
       }
     },
     commit: async (
-      approve?: (effects: AiEffects) => boolean | Promise<boolean>,
+      approve?: (
+        effects: AiEffects,
+        preview: Preview & { readonly base: HostState },
+      ) => boolean | Promise<boolean>,
       { recheckEdit = false } = {},
     ) => {
       try {
@@ -112,7 +118,7 @@ export function createAiTurn(
         requireCurrent()
         const preview = staged ?? boundary.previewOperations(base, operations, editOptions)
         const effects = summarizeEffects(preview)
-        if (!history && approve && !(await approve(effects)))
+        if (!history && approve && !(await approve(effects, { ...preview, base })))
           return { status: 'cancelled' as const, effects }
         if (signal?.aborted) return { status: 'cancelled' as const, effects }
         if (!recheckEdit || history) requireCurrent()

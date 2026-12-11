@@ -51,7 +51,7 @@ The Inspector, trusted renderers, and AI tools reach the same editing API. They 
 
 - A renderer turns a drag into coordinates.
 - The [workspace](../src/components/app/GraphWorkspace.tsx) handles shared commands such as cut and delete.
-- External MCP writes wait for approval in the app.
+- External MCP edits to the open map or graph apply immediately behind an undo notification; other writes wait for approval in the app.
 
 ## From memory to disk
 

@@ -4,7 +4,7 @@ import { preparePluginPackage } from '@nesso-how/plugin/package'
 import example from '../packages/plugin/example/package.json' with { type: 'json' }
 import type { Platform } from './shell.ts'
 import { themeTokens, type ExtensionState } from '@nesso-how/plugin/runtime'
-import type { McpState } from '../electron/mcp/bridge.ts'
+import type { McpEvent, McpState } from '../electron/mcp/bridge.ts'
 import { createBackup } from '../src/store/backup.ts'
 
 export type CheckContext = {
@@ -14,7 +14,7 @@ export type CheckContext = {
   attempted: readonly string[]
 }
 
-export type FixtureSettings = { readonly mcp?: McpState }
+export type FixtureSettings = { readonly mcp?: McpState; readonly mcpTools?: readonly McpEvent[] }
 
 export function connectFixtureStorage(settings: FixtureSettings = {}) {
   const saved = new Map<string, unknown>()
@@ -53,6 +53,11 @@ export function connectFixtureStorage(settings: FixtureSettings = {}) {
     configFiles: { codex: '~/.codex/config.toml' },
   }
   ipcMain.handle('mcp:state', () => ({ value: mcp }))
+  const tools = settings.mcpTools
+  if (tools)
+    ipcMain.once('mcp:ready', ({ sender }) => {
+      for (const event of tools) sender.send('mcp:tool', event)
+    })
   if (settings.mcp)
     ipcMain.handle('mcp:enabled', (_event, running: boolean) => {
       mcp = { ...mcp, running }

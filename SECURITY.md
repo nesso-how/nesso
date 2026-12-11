@@ -7,6 +7,6 @@ Include the Nesso version, operating system, whether you used desktop or web, wh
 ## Security boundaries
 
 - **Plugins:** Installing a plugin on desktop approves one specific package and the access it declares. Its extension code runs in an isolated worker or panel, and the host checks each request before allowing a graph edit or access to capabilities such as files or private storage. Themes and vocabularies are validated as data and never run code.
-- **External assistants:** The desktop MCP server listens locally and requires its bearer token. Connected clients can read graph data, but document writes and local plugin proposals each need a separate approval in Nesso.
+- **External assistants:** The desktop MCP server listens locally and requires its bearer token. Connected clients can read graph data. Their edits to the open map, or to the graph when it is open, apply immediately and Nesso offers to undo them. They can also undo the edits that offer still covers, and redo the ones they just undid, without confirmation. Other document writes and local plugin proposals each need a separate approval in Nesso.
 
 See the [architecture](docs/architecture.md#follow-an-edit) for how a request reaches the store and the [plugin SDK](packages/plugin/README.md) for the supported APIs.

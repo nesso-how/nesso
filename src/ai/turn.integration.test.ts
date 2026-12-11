@@ -234,7 +234,7 @@ test('edits apply directly without approval, including bulk updates and addition
   assert.equal(host.store.getState().mapGraph.concepts.length, before.mapGraph.concepts.length + 12)
 })
 
-test('deletion applies directly without host consent; reset, selection and navigation are rejected', async () => {
+test('deletion applies directly without host consent; reset and selection are rejected', async () => {
   const host = fixture()
   host.store.createMap('Pair', ['urn:n0', 'urn:n1'])
   const turn = createAiTurn(host)
@@ -247,7 +247,6 @@ test('deletion applies directly without host consent; reset, selection and navig
   for (const operations of [
     [{ kind: 'document.reset', id: 'urn:fresh' }],
     [{ kind: 'selection.set', value: [] }],
-    [{ kind: 'map.activate', id: null }],
   ]) {
     const rejected = createAiTurn(host)
     assert.throws(() => rejected.execute('edit', { operations }), NessoError)

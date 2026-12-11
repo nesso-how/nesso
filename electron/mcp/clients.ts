@@ -180,7 +180,8 @@ export function claudeExtension(url: string, token: string, version: string, ico
     name: 'nesso',
     display_name: 'Nesso',
     version,
-    description: 'Work with the document open in Nesso. Every change needs your approval in Nesso.',
+    description:
+      'Work with the document open in Nesso. Edits to the open map or graph apply right away and can be undone; other edits need your approval in Nesso.',
     author: { name: 'Nesso contributors', url: 'https://nesso.how' },
     homepage: 'https://nesso.how',
     ...(icon && { icon: 'icon.png' }),

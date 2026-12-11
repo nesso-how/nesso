@@ -46,7 +46,7 @@ export function createAiApproval(
       notifications,
       signal,
       t('mcpApproval'),
-      t('aiEditApproval', summarizeAiEffects(effects)),
+      t('aiEditApproval', { summary: t('aiEffectsSummary', summarizeAiEffects(effects)) }),
       t,
     )
   }

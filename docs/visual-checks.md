@@ -10,7 +10,7 @@ Run it after you change components, styles, layout, copy, or plugin panels, on t
 
 `--backup <file>` renders an exported backup instead of a scene, which helps you reproduce a layout problem with someone's real data. Captures stay in the ignored `.snap/` folder, but backups can hold private notes, so don't paste their screenshots or trees into public issues without asking.
 
-On desktop, `pnpm snap update-ready update-checking update-error mcp` shows the update banner, a check in progress, a failed check, and the AI settings page with an MCP server fixture. In the `mcp` scene, `--step 'click button "Start server"' --step 'wait button "Stop server"'` shows the running state without starting a server.
+On desktop, `pnpm snap update-ready update-checking update-error mcp` shows the update banner, a check in progress, a failed check, and the AI settings page with an MCP server fixture. In the `mcp` scene, `--step 'click button "Start server"' --step 'wait button "Stop server"'` shows the running state without starting a server. `pnpm snap mcp-undo` replays two MCP edits and shows their undo notification.
 
 ## Reading the outputs
 
