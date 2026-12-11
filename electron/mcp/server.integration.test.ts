@@ -76,6 +76,9 @@ test('MCP authenticates local requests and exposes validated tools with host res
     tools.map(({ name }) => name).sort(),
     Object.keys({ ...aiTools, ...aiMcpTools }).sort(),
   )
+  assert.ok(
+    tools.find(({ name }) => name === 'edit')?.description?.startsWith(aiTools.edit.description),
+  )
   assert.equal(tools.find(({ name }) => name === 'read_docs')?.annotations?.readOnlyHint, true)
   assert.deepEqual(tools.find(({ name }) => name === 'read_docs')?.inputSchema.properties?.topic, {
     type: 'string',

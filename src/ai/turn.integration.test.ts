@@ -138,14 +138,20 @@ test('AI presentation edits are staged, map-local, resettable and undoable', asy
       { kind: 'concept.bold', id: 'urn:n0', value: true },
       { kind: 'concept.italic', id: 'urn:n0', value: true },
       { kind: 'concept.strikethrough', id: 'urn:n0', value: true },
+      { kind: 'relation.bend', id: relationKey(before.graph.relations[0]), value: 0.25 },
+      { kind: 'relation.connect', source: 'urn:n1', target: 'urn:n0', bend: -0.5 },
     ],
   }) as AiEffects
   assert.equal(effects.maps.updated, 1)
   assert.equal(host.store.getState(), before)
   assert.equal((await turn.commit()).status, 'applied')
   const styled = host.store.getState()
-  assert.equal(styled.graph, before.graph)
   assert.equal(styled.workspace.maps[0], before.workspace.maps[0])
+  const relations = createAiTurn(host).execute('relations', {}) as AiToolResults['relations']
+  assert.deepEqual(
+    relations.items.map(({ bend }) => bend),
+    [0.25, -0.5],
+  )
   const read = createAiTurn(host).execute('concepts', {
     ids: ['urn:n0'],
   }) as AiToolResults['concepts']
@@ -164,12 +170,17 @@ test('AI presentation edits are staged, map-local, resettable and undoable', asy
       { kind: 'concept.bold', id: 'urn:n0', value: false },
       { kind: 'concept.italic', id: 'urn:n0', value: false },
       { kind: 'concept.strikethrough', id: 'urn:n0', value: false },
+      ...relations.items.map(({ id }) => ({ kind: 'relation.bend', id, value: 0 })),
     ],
   })
   await reset.commit()
-  const member = host.store.getState().mapGraph.concepts[0]
+  const { mapGraph } = host.store.getState()
   for (const key of ['color', 'bold', 'italic', 'strikethrough'])
-    assert.equal(Object.hasOwn(member, key), false)
+    assert.equal(Object.hasOwn(mapGraph.concepts[0], key), false)
+  assert.deepEqual(
+    mapGraph.relations.map((relation) => [relationKey(relation), Object.hasOwn(relation, 'bend')]),
+    relations.items.map(({ id }) => [id, false]),
+  )
   host.store.undo()
   assert.deepEqual(host.store.getState().workspace.maps, styled.workspace.maps)
   host.store.undo()
