@@ -908,6 +908,7 @@ export const applyStateOperations = (
         explicitSelection = selected
         break
       case 'map.create': {
+        if (maps.get(operation.id)) fail('map.id', 'Duplicate map id')
         const active = workspace.activeMapId === null ? undefined : maps.get(workspace.activeMapId)
         const sources = active ? [active, ...maps.items] : maps.items
         const members: Member[] = []
