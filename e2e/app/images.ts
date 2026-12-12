@@ -88,6 +88,7 @@ export async function verifyImages(context: CheckContext) {
   await click(`${canvas} .react-flow__node[data-id="urn:nesso:example:coffee"]`)
   await handle('Connect from Coffee')
   await handle('Connect to Focus')
+  await ready(`document.activeElement?.matches('${canvas} .react-flow__node[aria-label="Focus"]')`)
   await ready(`!!document.querySelector('#relation-label')`)
   await evaluate(`document.querySelector('#relation-label').focus()`)
   await webContents.insertText('can disrupt')

@@ -78,7 +78,9 @@ export function ConceptNodeView({ id, data, selected, isConnectable }: NodeProps
         aria-label={t('connectTo', { name: data.label })}
         aria-hidden={!connecting || !canEnd}
         tabIndex={connecting && canEnd ? 0 : -1}
-        onKeyDown={activateHandle}
+        onKeyDown={(event) =>
+          activateHandle(event, event.currentTarget.closest<HTMLElement>('.react-flow__node'))
+        }
         className={cn(
           'node-target !inset-0 !size-full !transform-none !border-0 opacity-0',
           !connecting && '!pointer-events-none',

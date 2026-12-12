@@ -10,11 +10,15 @@ export const useConnectionSource = () =>
 
 const pointOutsideViewport = { clientX: -1, clientY: -1 }
 
-export const activateHandle = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+export const activateHandle = (
+  event: ReactKeyboardEvent<HTMLDivElement>,
+  next?: HTMLElement | null,
+) => {
   if (event.key !== 'Enter' && event.key !== ' ') return
   event.preventDefault()
   event.stopPropagation()
   event.currentTarget.dispatchEvent(
     new MouseEvent('click', { bubbles: true, ...pointOutsideViewport }),
   )
+  next?.focus()
 }
