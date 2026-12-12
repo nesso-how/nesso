@@ -104,6 +104,14 @@ export async function connectCodex(url: string, token: string, existingOnly = fa
   return 'written'
 }
 
+export const lmStudioLink = (url: string, token: string) =>
+  `lmstudio://add_mcp?${new URLSearchParams({
+    name: 'nesso',
+    config: Buffer.from(
+      JSON.stringify({ url, headers: { Authorization: `Bearer ${token}` } }),
+    ).toString('base64'),
+  })}`
+
 function relay() {
   const { NESSO_MCP_URL: url, NESSO_MCP_TOKEN: token } = process.env
   const send = (message: unknown) => process.stdout.write(`${JSON.stringify(message)}\n`)

@@ -7,7 +7,7 @@ export type McpState = {
   readonly changing: boolean
   readonly configFiles: Partial<Record<McpClient, string>>
 }
-export type McpClient = 'claude' | 'codex'
+export type McpClient = 'claude' | 'codex' | 'lmstudio'
 export type McpEvent =
   | {
       readonly type: 'tool'

@@ -7,16 +7,18 @@ import {
   type IpcMainInvokeEvent,
   type WebContents,
 } from 'electron'
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { z } from 'zod'
 import type { AiResult } from '@nesso-how/ai'
 import { ElectronError } from '../errors.ts'
 import { startMcpServer } from './server.ts'
 import type { McpClient, McpEvent, McpState } from './bridge.ts'
 import { createMcpAccess } from './access.ts'
-import { claudeExtension, codexConfigFile, connectCodex } from './clients.ts'
+import { claudeExtension, codexConfigFile, connectCodex, lmStudioLink } from './clients.ts'
 import { createSecureStorage } from './storage.ts'
 import type { TrustedRequest } from '../ipc.ts'
 import { onDocumentNavigation } from '../shell/navigation.ts'
@@ -61,6 +63,12 @@ const capturePanel = async (owner: WebContents, value: unknown): Promise<AiResul
 }
 
 const stoppedUrl = 'http://127.0.0.1:3210/mcp'
+
+const hasLinuxHandler = (scheme: string) =>
+  promisify(execFile)('xdg-mime', ['query', 'default', `x-scheme-handler/${scheme}`]).then(
+    ({ stdout }) => !!stdout.trim(),
+    () => false,
+  )
 
 export function connectMcp(trusted: TrustedRequest, location: DataLocation) {
   const access = createMcpAccess(
@@ -238,6 +246,15 @@ export function connectMcp(trusted: TrustedRequest, location: DataLocation) {
     },
     codex: async ({ url, token }) =>
       (await connectCodex(url, token)) === 'unsafe' ? 'mcpCodexUnsafe' : undefined,
+    lmstudio: async () => {
+      if (process.platform === 'linux' && !(await hasLinuxHandler('lmstudio')))
+        return 'mcpLmStudioOpenFailure'
+      if (!server) return 'mcpConnectFailure'
+      return shell.openExternal(lmStudioLink(server.state.url, server.token)).then(
+        () => undefined,
+        () => 'mcpLmStudioOpenFailure',
+      )
+    },
   }
   ipcMain.handle('mcp:connect', async (event, client: unknown): Promise<AiResult<true>> => {
     if (!trusted(event) || typeof client !== 'string' || !Object.hasOwn(clients, client))

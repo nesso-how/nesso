@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { withCodexServer } from './clients.ts'
+import { lmStudioLink, withCodexServer } from './clients.ts'
 
 const url = 'http://127.0.0.1:3210/mcp'
 const token = 'a'.repeat(64)
@@ -72,4 +72,14 @@ test('Codex configuration is left untouched when Nesso is defined in another for
     'instructions = """\n[mcp_servers.nesso]',
   ])
     assert.equal(withCodexServer(text, url, token), 'unsafe', text)
+})
+
+test('The LM Studio link carries the Nesso server URL and bearer token', () => {
+  const link = new URL(lmStudioLink(url, token))
+  assert.equal(`${link.protocol}//${link.host}`, 'lmstudio://add_mcp')
+  assert.equal(link.searchParams.get('name'), 'nesso')
+  assert.deepEqual(JSON.parse(atob(link.searchParams.get('config')!)), {
+    url,
+    headers: { Authorization: `Bearer ${token}` },
+  })
 })
