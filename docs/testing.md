@@ -8,7 +8,7 @@ Cover each behavior at the lowest level that can exercise it reliably, and exten
 
 - **Unit tests** (`*.test.ts` next to the module, or in a package's `test/` folder) call modules through their API with in-memory data. `pnpm test:unit` runs them all. While iterating, run `pnpm build:packages` once and then `node --test <file>`, since `src/` loads the packages from `dist/`. Package tests import `../src/` and stay self-contained, without app data or fixtures.
 - **Integration tests** (`*.integration.test.ts`) use real files, processes, or servers, such as Electron file access or the MCP server. `pnpm test:integration` runs them, and `pnpm test` runs both kinds.
-- **E2E scenarios** (`e2e/scenarios.ts`) drive the built desktop app through its real windows. They are slow, so reserve them for UI and platform integration that lower levels cannot reach. `pnpm test:e2e` builds the app and runs every scenario, and `pnpm test:e2e <scenario>` runs one.
+- **E2E scenarios** (`e2e/scenarios.ts`) drive the built desktop app through its real windows. They are slow, so reserve them for UI and platform integration that lower levels cannot reach. `pnpm test:e2e` builds the app and runs every scenario; pass scenario names, `desktop`, or `static-web` to run only those. `node e2e/run.ts` takes the same arguments without building and stops when `dist` is older than the sources.
 - **Visual checks** (`pnpm snap`) are not tests: they capture screenshots and accessibility trees for you to inspect after UI changes. See [visual checks](visual-checks.md).
 
 ## Property tests
