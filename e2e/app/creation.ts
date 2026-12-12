@@ -237,6 +237,57 @@ export async function verifyCreation(context: CheckContext) {
   await ready(`!!document.querySelector('${outline}')`)
   const grouped = await relations()
   const energy = '#canvas [data-id="urn:nesso:example:energy"] .concept-node'
+  await click('#canvas .react-flow__pane')
+  key('G')
+  await ready(`!document.querySelector('${outline}')`)
+  const pending = '#canvas .react-flow__edge[aria-label="Relation from Coffee to Pending"]'
+  await evaluate(
+    `document.querySelector('${pending} .react-flow__edge-interaction').dispatchEvent(new MouseEvent('click',{bubbles:true}))`,
+  )
+  await ready(`!!document.querySelector('${pending}.selected')`)
+  key('G')
+  await ready(`!!document.querySelector('${outline}')`)
+  const edges = (count: number) =>
+    ready(`document.querySelectorAll('#canvas .react-flow__edge[aria-label]').length===${count}`)
+  const groupedEdges = grouped.length - members.length + 1
+  const deleteEnergy = async () => {
+    await click(energy)
+    key('Backspace')
+    await ready(`!document.querySelector('${energy}')`)
+    assert.deepEqual(
+      await relations(),
+      grouped.filter((text) => !/^Relation from Energy | to Energy$/.test(text)),
+    )
+    await click('#canvas [aria-label="Undo"]')
+    await edges(groupedEdges)
+    assert.deepEqual(await relations(), grouped)
+  }
+  await deleteEnergy()
+  await click('#canvas .react-flow__pane')
+  key('G')
+  await ready(`!document.querySelector('${outline}')`)
+  const waiting = '#canvas .react-flow__edge[aria-label="Relation from Coffee to Waiting"]'
+  await evaluate(
+    `document.querySelector('${waiting} .react-flow__edge-interaction').dispatchEvent(new MouseEvent('click',{bubbles:true}))`,
+  )
+  await ready(`!!document.querySelector('${waiting}.selected')`)
+  key('Backspace')
+  await ready(`!document.querySelector('${waiting}')`)
+  await click('#canvas [aria-label="Group relations"]')
+  await ready(`!!document.querySelector('#canvas [aria-label="Ungroup relations"]')`)
+  assert.equal(await evaluate(`!!document.querySelector('${outline}')`), false)
+  const waitingNode = `#canvas [data-id="${await evaluate<string>(
+    `[...document.querySelectorAll('#canvas .react-flow__node[data-id]')].find(node=>node.textContent.trim()==='Waiting').dataset.id`,
+  )}"]`
+  await click(coffee)
+  await drag(`${coffee} [data-handleid="create"]`, await point(waitingNode))
+  await edges(groupedEdges)
+  await deleteEnergy()
+  await click('#canvas [aria-label="Undo"]')
+  await waitFor(relations, (labels) => labels.length === grouped.length - 1)
+  await click('#canvas [aria-label="Undo"]')
+  await edges(groupedEdges)
+  assert.deepEqual(await relations(), grouped)
   await selectGroup()
   await drag(groupHandle, await point(energy))
   assert.deepEqual(

@@ -339,12 +339,8 @@ export function createGraphElements() {
       selected.filter(({ kind }) => kind === 'relation').map(({ id }) => id),
     )
     const reconnectable = reconnectableEndpoints(selectedRelations(graph, selected))
-    const visibleGroups = groups.filter((group) => {
-      const count = group.relations.filter((id) => selectedRelationIds.has(id)).length
-      return count === 0 || count === group.relations.length
-    })
     const sourceMembers = new Set(
-      visibleGroups.find(({ members }) => selectsGroup(selected, members))?.members,
+      groups.find(({ members }) => selectsGroup(selected, members))?.members,
     )
     const nodes = graph.concepts.map((concept) => {
       const node = conceptNode(concept, selectedConcepts.has(concept.id), sizes[concept.id])
@@ -380,7 +376,7 @@ export function createGraphElements() {
         ? previous
         : node
     })
-    const grouped = new Set(visibleGroups.flatMap((group) => group.relations))
+    const grouped = new Set(groups.flatMap((group) => group.relations))
     const edges: RelationEdge[] = graph.relations
       .filter((relation) => !grouped.has(relationKey(relation)))
       .map((relation) => {
@@ -400,7 +396,7 @@ export function createGraphElements() {
         { position, ...(sizes[id] ?? conceptNodeMinSize) },
       ]),
     )
-    for (const group of visibleGroups) {
+    for (const group of groups) {
       const id = groupNodeId(group.frame)
       const names = group.members.map((id) => indexed.concepts.get(id)!.label).join(', ')
       const node: ConceptNode = {
@@ -427,7 +423,7 @@ export function createGraphElements() {
         draggable: false,
         deletable: false,
         zIndex: -1,
-        className: `graph-relation-group${visibleGroups.some(({ frame, key }) => frame === group.frame && preview.has(key)) ? ' graph-group-preview' : ''}${group.members.every((id) => selectedConcepts.has(id)) ? ' graph-group-selected' : ''}`,
+        className: `graph-relation-group${groups.some(({ frame, key }) => frame === group.frame && preview.has(key)) ? ' graph-group-preview' : ''}${group.members.every((id) => selectedConcepts.has(id)) ? ' graph-group-selected' : ''}`,
       }
       const before = previousNodes.get(id)
       if (!boxes.has(id))

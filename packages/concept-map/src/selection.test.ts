@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Selection } from '@nesso-how/core'
-import { selectionForContextMenu, selectionFromChanges } from './selection.ts'
+import {
+  selectionForContextMenu,
+  selectionForFormedGroups,
+  selectionFromChanges,
+} from './selection.ts'
 
 test('renderer selection batches retain every selected item and toggle only their own kind', () => {
   const original: Selection = [
@@ -42,6 +46,24 @@ test('renderer selection batches retain every selected item and toggle only thei
     { kind: 'concept', id: 'one' },
     { kind: 'relation', id: 'edge' },
   ])
+})
+
+test('selections extend to groups formed by a newly grouped selected relation', () => {
+  const groups = [{ relations: ['a', 'b', 'c'] }, { relations: ['d', 'e'] }]
+  const selected: Selection = [
+    { kind: 'concept', id: 'x' },
+    { kind: 'relation', id: 'c' },
+    { kind: 'relation', id: 'd' },
+  ]
+  assert.deepEqual(selectionForFormedGroups(selected, groups, new Set(['a', 'b', 'd', 'e'])), [
+    ...selected,
+    { kind: 'relation', id: 'a' },
+    { kind: 'relation', id: 'b' },
+  ])
+  const grouped = new Set(['a', 'b', 'c', 'd', 'e'])
+  assert.equal(selectionForFormedGroups(selected, groups, grouped), selected)
+  const empty: Selection = []
+  assert.equal(selectionForFormedGroups(empty, groups, new Set()), empty)
 })
 
 test('context menus preserve a selected group and replace it for an unselected target', () => {

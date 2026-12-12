@@ -76,7 +76,11 @@ import {
 } from './adapters'
 import { presentedGraph, type ConceptNode, type RelationEdge } from './types'
 import { useNesso, useCanvasContext, type CanvasProps } from './store'
-import { selectionForContextMenu, selectionFromChanges } from './selection'
+import {
+  selectionForContextMenu,
+  selectionForFormedGroups,
+  selectionFromChanges,
+} from './selection'
 import { useTranslation } from './i18n'
 import { reconnectOperations, selectedRelations, type Reconnection } from './reconnection'
 import { connectOperations } from './connection'
@@ -248,18 +252,18 @@ export function Canvas({
   )
   useLayoutEffect(() => {
     if (dragged || (grouping && !measured)) return
-    onPresentation?.({
-      graph,
-      mapId: map,
-      groups: groups.filter((group) => {
-        const count = group.relations.filter((id) =>
-          selected.some((item) => item.kind === 'relation' && item.id === id),
-        ).length
-        return count === 0 || count === group.relations.length
-      }),
-      bundles,
-    })
-  }, [groups, bundles, dragged, onPresentation, graph, map, grouping, measured, selected])
+    onPresentation?.({ graph, mapId: map, groups, bundles })
+  }, [groups, bundles, dragged, onPresentation, graph, map, grouping, measured])
+  const grouped = useRef<{ map: string | null; relations: Set<string> } | null>(null)
+  useLayoutEffect(() => {
+    if (dragged || (grouping && !measured)) return
+    const previous = grouped.current
+    grouped.current = { map, relations: new Set(groups.flatMap(({ relations }) => relations)) }
+    if (previous?.map !== map) return
+    const current = store.getState().selected
+    const next = selectionForFormedGroups(current, groups, previous.relations)
+    if (next !== current) selection(next)
+  }, [groups, dragged, grouping, measured, map, store, selection])
   const groupDrag = useRef<{
     pointerId: number
     members: readonly string[]
