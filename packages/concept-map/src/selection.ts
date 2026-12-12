@@ -6,6 +6,22 @@ export const selectionForContextMenu = (selected: Selection, item: Selection[num
     ? selected
     : [item]
 
+export const selectionForFormedGroups = (
+  selected: Selection,
+  groups: readonly { relations: readonly string[] }[],
+  previouslyGrouped: ReadonlySet<string>,
+): Selection => {
+  const relations = new Set(selected.flatMap(({ kind, id }) => (kind === 'relation' ? [id] : [])))
+  const added = groups.flatMap((group) =>
+    group.relations.some((id) => relations.has(id) && !previouslyGrouped.has(id))
+      ? group.relations.filter((id) => !relations.has(id))
+      : [],
+  )
+  return added.length
+    ? [...selected, ...[...new Set(added)].map((id) => ({ kind: 'relation' as const, id }))]
+    : selected
+}
+
 export const selectionFromChanges = (
   selected: Selection,
   kind: Selection[number]['kind'],

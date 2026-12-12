@@ -14,7 +14,7 @@ import { createGraphElements, facingSide, indexGraph, relationEdge } from './ada
 
 type Graph = Omit<Snapshot, 'concepts'> & { concepts: (Concept & Presentation)[] }
 
-test('group adapters preserve identities, expose member relations and expand partial selections', () => {
+test('group adapters preserve identities, expose member relations and stay grouped under partial selections', () => {
   const graph: Graph = {
     concepts: [
       { id: 'urn:a', label: 'A', position: { x: 0, y: -160 } },
@@ -75,10 +75,10 @@ test('group adapters preserve identities, expose member relations and expand par
     'target',
   )
   const partial = adapt({ ...options, selected: selected.slice(0, 1) })
-  assert.equal(partial.nodes.length, 3)
-  assert.equal(partial.edges.length, 2)
-  assert.equal(partial.edges[0].selected, true)
-  assert.equal(partial.edges[1].selected, false)
+  assert.equal(partial.nodes.length, 4)
+  assert.equal(partial.edges.length, 1)
+  assert.equal(partial.edges[0].selected, false)
+  assert.equal(partial.edges[0].reconnectable, false)
   const members = adapt({
     ...options,
     selected: ['urn:b', 'urn:c'].map((id) => ({ kind: 'concept', id })),
