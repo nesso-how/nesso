@@ -217,7 +217,7 @@ export async function verifyCreation(context: CheckContext) {
   const undo = async (expected: string[]) => {
     await click('#canvas [aria-label="Undo"]')
     await ready(`!document.querySelector('${label}')`)
-    assert.deepEqual(await relations(), expected)
+    await waitFor(relations, (value) => value.join('\n') === expected.join('\n'))
   }
   const members = ['Pending', 'Ready', 'Waiting']
   for (const name of members) {
@@ -316,21 +316,41 @@ export async function verifyCreation(context: CheckContext) {
     linked,
   )
   await undo(grouped)
-  await click(energy)
-  for (const handle of [energyHandle, groupTarget]) {
+  const connectGroup = async (focused: string) => {
+    await click(energy)
+    for (const handle of [energyHandle, groupTarget]) {
+      await ready(
+        `(element => element.getAttribute('aria-hidden')==='false' && (element.focus(), document.activeElement === element))(document.querySelector('${handle}'))`,
+      )
+      key('Enter')
+    }
     await ready(
-      `(element => element.getAttribute('aria-hidden')==='false' && (element.focus(), document.activeElement === element))(document.querySelector('${handle}'))`,
+      `(labels => ${JSON.stringify(linked)}.every(text => labels.includes(text)))([...document.querySelectorAll('#canvas .react-flow__edge[aria-label]')].flatMap(edge=>edge.getAttribute('aria-label').split('; ')))`,
     )
-    key('Enter')
+    await ready(`document.activeElement?.matches('${focused}')`)
   }
-  await ready(
-    `(labels => ${JSON.stringify(linked)}.every(text => labels.includes(text)))([...document.querySelectorAll('#canvas .react-flow__edge[aria-label]')].flatMap(edge=>edge.getAttribute('aria-label').split('; ')))`,
-  )
+  await connectGroup(`${outline} .relation-group`)
   assert.deepEqual(
     (await relations()).filter((text) => !grouped.includes(text)),
     linked,
   )
   await undo(grouped)
+  const box = await evaluate<{ x: number; y: number }>(
+    `(({x,bottom,width})=>({x:Math.round(x+width/2),y:Math.round(bottom+30)}))(document.querySelector('${outline}').getBoundingClientRect())`,
+  )
+  await click(energy)
+  await drag(energyHandle, box)
+  await ready(`document.activeElement?.matches('${label}')`)
+  await context.window.webContents.insertText('Neighbor')
+  key('Enter')
+  await ready(`!document.querySelector('${label}')`)
+  const neighbor = [...grouped, 'Relation from Energy to Neighbor'].sort()
+  assert.deepEqual(await relations(), neighbor)
+  await connectGroup(
+    `.react-flow__node:is(${members.map((name) => `[aria-label="${name}"]`).join(',')})`,
+  )
+  await undo(neighbor)
+  await click('#canvas [aria-label="Undo"]')
   for (let count = members.length; count > 0; count--) await click('#canvas [aria-label="Undo"]')
   await ready(
     `document.querySelectorAll('#canvas .react-flow__node[data-id]').length===${baseline.length}`,
