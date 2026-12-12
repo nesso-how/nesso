@@ -77,6 +77,7 @@ In the desktop app, open **Settings → AI → MCP server**:
 
 - For **Claude Desktop**, choose **Connect** and approve the extension in Claude Desktop.
 - For **ChatGPT Desktop** or **Codex**, choose **Connect** next to **ChatGPT and Codex** and approve the configuration change in Nesso.
+- For **LM Studio** 0.3.17 or later, choose **Connect**, confirm in LM Studio, and chat with a model that supports tools.
 - For another assistant, choose **Start server** and copy the URL and access token from **Other clients** into that assistant's configuration. Use Streamable HTTP with an `Authorization: Bearer <token>` header.
 
 Keep Nesso open while you use the assistant. Once connected, it can read your graph. Changes visible in the open map or graph can apply immediately; edits to other existing maps, pins, map groups, or items hidden by Graph's filters ask for approval. The **Undo** notification groups recent AI edits and undoes them together. Its 10-second timer restarts with each edit, and it closes if you dismiss it or make a document edit. You can still step through the changes with the toolbar's **Undo** after the notification closes.

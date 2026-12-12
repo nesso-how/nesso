@@ -40,6 +40,11 @@ const clients: Record<
     connected: 'mcpCodexConnected',
     confirm: { title: 'mcpCodexConfirmTitle', description: 'mcpCodexConfirmDescription' },
   },
+  lmstudio: {
+    title: 'mcpLmStudio',
+    description: 'mcpLmStudioDescription',
+    connected: 'mcpLmStudioOpened',
+  },
 }
 const warn = (t: Translate, issue?: string, title = t('mcpFailure')) =>
   notifications.api.notify({ tone: 'warning', title, description: issue && mcpIssueText(issue, t) })
@@ -251,6 +256,7 @@ function McpClients({
   setBusy: (busy: boolean) => void
 }) {
   const t = useTranslation()
+  const id = useId()
   const [confirming, setConfirming] = useState<McpClient>()
   const connect = async (client: McpClient) => {
     setConfirming(undefined)
@@ -277,10 +283,14 @@ function McpClients({
         return (
           <ListRow key={client} className="plugin-row gap-3 px-3 py-3.5 hover:bg-transparent">
             <div className="min-w-0 flex-1">
-              <ListRowTitle>{t(title)}</ListRowTitle>
+              <ListRowTitle>
+                <span id={`${id}-${client}`}>{t(title)}</span>
+              </ListRowTitle>
               <ListRowDetail>{t(description)}</ListRowDetail>
             </div>
             <Button
+              id={`${id}-${client}-connect`}
+              aria-labelledby={`${id}-${client}-connect ${id}-${client}`}
               size="sm"
               variant="outline"
               disabled={disabled}

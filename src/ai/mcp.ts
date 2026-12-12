@@ -54,6 +54,7 @@ const issueKeys = [
   'mcpClaudeOpenFailure',
   'mcpCodexUnsafe',
   'mcpCodexStale',
+  'mcpLmStudioOpenFailure',
 ] as const
 export const mcpIssueText = (message: string, t: (key: (typeof issueKeys)[number]) => string) =>
   message
