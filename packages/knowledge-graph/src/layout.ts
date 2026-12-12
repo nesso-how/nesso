@@ -43,6 +43,52 @@ const random = () => {
   return () => (seed = (seed * 1664525 + 1013904223) % 2 ** 32) / 2 ** 32
 }
 
+const outskirts = (bubbles: readonly Bubble[]) => {
+  const x = bubbles.reduce((sum, bubble) => sum + bubble.x!, 0) / bubbles.length
+  const y = bubbles.reduce((sum, bubble) => sum + bubble.y!, 0) / bubbles.length
+  const reach = bubbles.reduce(
+    (most, bubble) => Math.max(most, Math.hypot(bubble.x! - x, bubble.y! - y) + bubble.radius),
+    0,
+  )
+  return { x, y, distance: reach + spacing }
+}
+
+const adjacency = (lines: readonly Line[]) => {
+  const neighbors = new Map<Bubble, Bubble[]>()
+  for (const { source, target } of lines)
+    for (const [from, to] of [
+      [source, target],
+      [target, source],
+    ]) {
+      const list = neighbors.get(from) ?? []
+      list.push(to)
+      neighbors.set(from, list)
+    }
+  return neighbors
+}
+
+const place = (bubbles: readonly Bubble[], fresh: ReadonlySet<Bubble>, lines: readonly Line[]) => {
+  const neighbors = adjacency(lines)
+  const placed = bubbles.filter((bubble) => !fresh.has(bubble))
+  const unplaced = new Set(fresh)
+  const outside = placed.length ? outskirts(placed) : undefined
+  for (let index = 0; index < placed.length; index++) {
+    for (const bubble of neighbors.get(placed[index]) ?? []) {
+      if (!unplaced.delete(bubble)) continue
+      bubble.x = placed[index].x! + hash(bubble.id, 2166136261) * spacing
+      bubble.y = placed[index].y! + hash(bubble.id, 374761393) * spacing
+      placed.push(bubble)
+    }
+    const [root] = unplaced
+    if (!outside || !root || index < placed.length - 1) continue
+    const angle = hash(root.id, 2166136261) * 2 * Math.PI
+    root.x = outside.x + Math.cos(angle) * outside.distance
+    root.y = outside.y + Math.sin(angle) * outside.distance
+    unplaced.delete(root)
+    placed.push(root)
+  }
+}
+
 export function scene(
   graph: KnowledgeGraphInput,
   layout: ReadonlyMap<string, Position>,
@@ -80,25 +126,7 @@ export function scene(
     source: byId.get(relation.source)!,
     target: byId.get(relation.target)!,
   }))
-  const neighbors = new Map<Bubble, Bubble[]>()
-  for (const { source, target } of lines)
-    for (const [from, to] of [
-      [source, target],
-      [target, source],
-    ]) {
-      const list = neighbors.get(from) ?? []
-      list.push(to)
-      neighbors.set(from, list)
-    }
-  const placed = bubbles.filter((bubble) => !fresh.has(bubble))
-  const unplaced = new Set(fresh)
-  for (const anchor of placed)
-    for (const bubble of neighbors.get(anchor) ?? []) {
-      if (!unplaced.delete(bubble)) continue
-      bubble.x = anchor.x! + hash(bubble.id, 2166136261) * spacing
-      bubble.y = anchor.y! + hash(bubble.id, 374761393) * spacing
-      placed.push(bubble)
-    }
+  place(bubbles, fresh, lines)
   return {
     bubbles,
     lines,
