@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0-beta.42 — 2026-12-12
+
+### Features
+
+- **mcp:** Connect LM Studio in one click (#520)
+
+### Fixes
+
+- **knowledge-graph:** Start new concept groups outside the layout (#515)
+- **concept-map:** Skip creation on double-click that clears selection (#516)
+- **concept-map:** Show relation groups formed by mcp edits at once (#517)
+- **concept-map:** Move focus off hidden connection targets (#518)
+
 ## 1.0.0-beta.41 — 2026-12-11
 
 ### Breaking Changes
