@@ -142,6 +142,59 @@ export async function verifyCreation(context: CheckContext) {
   await ready(`!document.querySelector('#canvas [data-id="${dropped}"]')`)
   assert.deepEqual(await nodes(), baseline)
 
+  const doubleClick = (at: { x: number; y: number }, modifiers: 'shift'[] = []) => {
+    if (modifiers.length)
+      context.window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Shift', modifiers })
+    for (const clickCount of [1, 2])
+      for (const type of ['mouseDown', 'mouseUp'] as const)
+        context.window.webContents.sendInputEvent({
+          type,
+          ...at,
+          button: 'left',
+          clickCount,
+          modifiers,
+        })
+    if (modifiers.length)
+      context.window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' })
+  }
+  const settle = () =>
+    evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`)
+  const empty = { x: drop.end.x - 160, y: drop.end.y }
+  for (const at of [drop.end, empty])
+    assert.equal(
+      await evaluate(`document.elementFromPoint(${at.x},${at.y})?.matches('${pane}')`),
+      true,
+    )
+  for (const modifiers of [[], ['shift']] as const) {
+    await click(coffee)
+    await ready(`!!document.querySelector('${coffee}.selected')`)
+    doubleClick(drop.end, [...modifiers])
+    await ready(`!document.querySelector('#canvas .react-flow__node.selected')`)
+    await settle()
+    assert.deepEqual(await nodes(), baseline)
+  }
+  doubleClick(drop.end)
+  await ready(`document.activeElement?.matches('${label}')`)
+  const added = await evaluate<string>(
+    `document.querySelector('${label}').closest('.react-flow__node').dataset.id`,
+  )
+  doubleClick(empty)
+  await ready(`!document.activeElement?.matches('${label}')`)
+  await settle()
+  assert.deepEqual(await nodes(), [...baseline, added].sort())
+  await click('#canvas [aria-label="Undo"]')
+  await ready(`!document.querySelector('#canvas [data-id="${added}"]')`)
+  assert.deepEqual(await nodes(), baseline)
+  doubleClick(drop.end, ['shift'])
+  await ready(`document.activeElement?.matches('${label}')`)
+  key('Escape')
+  await ready(`!document.querySelector('${label}')`)
+  await click('#canvas [aria-label="Undo"]')
+  await ready(
+    `document.querySelectorAll('#canvas .react-flow__node[data-id]').length===${baseline.length}`,
+  )
+  assert.deepEqual(await nodes(), baseline)
+
   const point = (selector: string, x = 0.5, y = 0.5) =>
     evaluate<{ x: number; y: number }>(
       `(()=>{const box=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:Math.round(box.x+box.width*${x}),y:Math.round(box.y+box.height*${y})}})()`,

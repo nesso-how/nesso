@@ -181,7 +181,7 @@ export function Canvas({
     () => ({ ...fitViewOptions, duration, ease: easeOut, interpolate: 'linear' as const }),
     [duration],
   )
-  const paneSelection = useRef<Selection>([])
+  const dismissing = useRef(false)
   const [editing, setEditing] = useState<{
     id: string
     historyGroup?: string
@@ -711,7 +711,7 @@ export function Canvas({
   )
 
   const handlePaneDoubleClick = (event: ReactMouseEvent) => {
-    if (!interactive) return
+    if (!interactive || dismissing.current) return
     const target = event.target as HTMLElement | null
     if (
       target?.closest?.(
@@ -719,7 +719,7 @@ export function Canvas({
       )
     )
       return
-    addConceptAt({ x: event.clientX, y: event.clientY }, paneSelection.current)
+    addConceptAt({ x: event.clientX, y: event.clientY })
   }
 
   useEffect(() => {
@@ -876,6 +876,10 @@ export function Canvas({
           )
         )
           window.getSelection()?.removeAllRanges()
+      }}
+      onMouseDownCapture={(event) => {
+        if (event.button === 0 && event.detail === 1)
+          dismissing.current = store.getState().selected.length > 0
       }}
       onPointerMove={(event) => {
         const drag = groupDrag.current
@@ -1045,8 +1049,7 @@ export function Canvas({
             ).length > 0
           )
         }}
-        onPaneClick={(event) => {
-          if (event.detail === 1) paneSelection.current = store.getState().selected
+        onPaneClick={() => {
           cancelConnection()
           selection([])
           canvas.current?.focus()

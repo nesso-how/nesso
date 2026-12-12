@@ -14,7 +14,7 @@ Drag the background to pan, scroll or pinch to zoom, or press **F** to fit the g
 
 ### Add or reuse a concept
 
-- Double-click an empty spot, or right-click there and choose **Add concept**. You can also use the toolbar or **Cmd/Ctrl+Enter**, and if one concept is selected, the new one is linked to it with the vocabulary's default relation type.
+- Double-click an empty spot, or right-click there and choose **Add concept**. When something is selected or you are naming a concept, the first click only clears the selection or saves the name, so double-click again to add a concept. You can also use the toolbar or **Cmd/Ctrl+Enter**, and if one concept is selected, the new one is linked to it with the vocabulary's default relation type.
 - To build a chain, select a concept and drag its connection handle to empty space. Nesso creates a linked concept there and lets you name it right away, and a single undo removes the whole addition.
 - While you name a new concept, Nesso suggests matching concepts from other maps. Choose one to reuse it, or press Enter without choosing to keep a new, independent concept. To add an existing concept later, search for it and choose **Add to map**.
 - To rename a concept, double-click its label or select it and press **Enter**. Press Enter or click away to save, or Escape to cancel, and the new label shows up on every map that uses the concept.
