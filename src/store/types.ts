@@ -1,4 +1,5 @@
 import type {
+  GraphFilterTerm,
   NessoOperation,
   NessoState,
   NessoStore,
@@ -18,18 +19,13 @@ export const sectionIds = [
   'inspector',
 ] as const satisfies readonly SectionId[]
 
-export type MapVisibility = {
-  readonly hiddenMapGroupIds: readonly (string | null)[]
-  readonly hiddenMapIds: readonly (string | null)[]
+export type HostState = NessoState & {
+  readonly highlightedMapId: string | null
+  readonly documentEpoch: number
+  readonly documentId: string
+  readonly pluginStorage: readonly PluginStorageNamespace[]
+  readonly persistenceIssues: readonly Readonly<PersistenceIssue>[]
 }
-
-export type HostState = NessoState &
-  MapVisibility & {
-    readonly documentEpoch: number
-    readonly documentId: string
-    readonly pluginStorage: readonly PluginStorageNamespace[]
-    readonly persistenceIssues: readonly Readonly<PersistenceIssue>[]
-  }
 
 export type HostOperation =
   | NessoOperation
@@ -54,8 +50,9 @@ export type HostOperation =
   | { readonly kind: 'map-group.move'; readonly id: string; readonly beforeId: string | null }
   | { readonly kind: 'map-group.remove'; readonly id: string }
   | { readonly kind: 'map-group.setOpen'; readonly id: string; readonly open: boolean }
-  | { readonly kind: 'map-group.setVisible'; readonly id: string | null; readonly visible: boolean }
-  | { readonly kind: 'map.setVisible'; readonly id: string | null; readonly visible: boolean }
+  | { readonly kind: 'graph-filter.set'; readonly terms: readonly GraphFilterTerm[] }
+  | { readonly kind: 'graph-filter.setGroupOpen'; readonly id: string; readonly open: boolean }
+  | { readonly kind: 'graph-filter.highlight'; readonly mapId: string | null }
   | { readonly kind: 'preferences.intro-seen' }
   | { readonly kind: 'preferences.mcpEnabled'; readonly value: boolean }
   | {

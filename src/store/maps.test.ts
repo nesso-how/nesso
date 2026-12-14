@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createNessoStore } from './create.ts'
-import { buildDeleteMapOperations, exclusiveConceptIds, revealConceptOperations } from './maps.ts'
+import { cycleTerm, graphOverlay, outlineColors } from './graph-filter.ts'
+import { buildDeleteMapOperations, exclusiveConceptIds } from './maps.ts'
+import type { GraphFilterTerm } from '@nesso-how/core'
 
 const fixture = () => ({
   concepts: ['urn:one', 'urn:two', 'urn:three'].map((id) => ({
@@ -83,71 +85,7 @@ test('deleting all concepts leaves a fresh disconnected concept and preserves un
   }
 })
 
-test('hidden groups filter the graph view without touching the document or history', () => {
-  const { store } = createNessoStore({
-    ...fixture(),
-    relations: [
-      { source: 'urn:one', predicate: 'urn:links', target: 'urn:two' },
-      { source: 'urn:two', predicate: 'urn:links', target: 'urn:three' },
-    ],
-  })
-  store.applyOperations([
-    { kind: 'map-group.create', id: 'urn:group', name: 'Group' },
-    { kind: 'map.create', id: 'urn:grouped', name: 'Grouped', conceptIds: ['urn:one', 'urn:two'] },
-    { kind: 'map.group', id: 'urn:grouped', groupId: 'urn:group' },
-    { kind: 'map.create', id: 'urn:loose', name: 'Loose', conceptIds: ['urn:two'] },
-    { kind: 'map.activate', id: null },
-  ])
-  store.setSelection([
-    { kind: 'concept', id: 'urn:one' },
-    { kind: 'concept', id: 'urn:two' },
-  ])
-  const before = store.getState()
-  const visible = () => store.getState().mapGraph.concepts.map(({ id }) => id)
-  store.applyOperations([{ kind: 'map-group.setVisible', id: 'urn:group', visible: false }])
-  let state = store.getState()
-  assert.deepEqual(visible(), ['urn:two', 'urn:three'])
-  assert.deepEqual(state.mapGraph.relations, [before.graph.relations[1]])
-  assert.deepEqual(state.selected, [{ kind: 'concept', id: 'urn:two' }])
-  assert.equal(state.graph, before.graph)
-  assert.equal(state.workspace, before.workspace)
-  assert.equal(state.history, before.history)
-  store.renameMap('urn:loose', 'Renamed')
-  assert.equal(store.getState().mapGraph, state.mapGraph)
-  store.applyOperations([{ kind: 'map-group.setVisible', id: null, visible: false }])
-  assert.deepEqual(visible(), ['urn:three'])
-  assert.deepEqual(revealConceptOperations(store.getState(), 'urn:two'), [
-    { kind: 'map-group.setVisible', id: 'urn:group', visible: true },
-    { kind: 'map-group.setVisible', id: null, visible: true },
-  ])
-  assert.deepEqual(revealConceptOperations(store.getState(), 'urn:three'), [])
-  store.setMap('urn:grouped')
-  assert.deepEqual(visible(), ['urn:one', 'urn:two'])
-  store.setMap(null)
-  store.applyOperations([{ kind: 'map-group.remove', id: 'urn:group' }])
-  state = store.getState()
-  assert.deepEqual(state.hiddenMapGroupIds, [null])
-  assert.deepEqual(visible(), ['urn:three'])
-  store.undo()
-  store.applyOperations([{ kind: 'map-group.setVisible', id: 'urn:group', visible: false }])
-  store.redo()
-  assert.deepEqual(store.getState().hiddenMapGroupIds, [null])
-  store.undo()
-  state = store.getState()
-  assert.deepEqual(state.hiddenMapGroupIds, [null])
-  store.applyOperations([
-    { kind: 'map-group.setVisible', id: 'urn:group', visible: false },
-    { kind: 'map-group.setVisible', id: 'urn:group', visible: true },
-  ])
-  assert.equal(store.getState(), state)
-  store.applyOperations([
-    { kind: 'document.reset', id: 'urn:document' },
-    { kind: 'map-group.setVisible', id: null, visible: false },
-  ])
-  assert.deepEqual(store.getState().hiddenMapGroupIds, [null])
-})
-
-test('hidden maps and unmapped concepts filter the graph view', () => {
+test('the graph filter is saved in the workspace without history and never hides concepts', () => {
   const { store } = createNessoStore(fixture())
   store.applyOperations([
     { kind: 'map-group.create', id: 'urn:group', name: 'Group' },
@@ -156,32 +94,115 @@ test('hidden maps and unmapped concepts filter the graph view', () => {
     { kind: 'map.create', id: 'urn:loose', name: 'Loose', conceptIds: ['urn:two'] },
     { kind: 'map.activate', id: null },
   ])
-  const { graph, history } = store.getState()
-  const visible = () => store.getState().mapGraph.concepts.map(({ id }) => id)
-  const hide = (id: string | null) =>
-    store.applyOperations([{ kind: 'map.setVisible', id, visible: false }])
-  hide(null)
-  assert.deepEqual(visible(), ['urn:one', 'urn:two'])
-  assert.equal(store.getState().mapGraph.relations, graph.relations)
-  assert.equal(store.getState().history, history)
-  assert.deepEqual(revealConceptOperations(store.getState(), 'urn:three'), [
-    { kind: 'map.setVisible', id: null, visible: true },
+  const before = store.getState()
+  const match = (terms: [GraphFilterTerm['kind'], string | null, boolean][]) => {
+    store.applyOperations([
+      {
+        kind: 'graph-filter.set',
+        terms: terms.map(([kind, id, exclude]) => ({ kind, id, exclude })),
+      },
+    ])
+    const state = store.getState()
+    assert.equal(state.mapGraph, state.graph)
+    const ids = graphOverlay(state).focus
+    return ids && [...ids]
+  }
+  assert.deepEqual(
+    match([
+      ['map', 'urn:loose', false],
+      ['map', null, false],
+    ]),
+    ['urn:two', 'urn:three'],
+  )
+  assert.deepEqual(match([['group', 'urn:group', true]]), ['urn:two', 'urn:three'])
+  assert.deepEqual(
+    match([
+      ['group', 'urn:group', false],
+      ['map', 'urn:grouped', true],
+    ]),
+    [],
+  )
+  assert.deepEqual(match([['group', null, false]]), ['urn:two'])
+  assert.deepEqual(match([['map', null, true]]), ['urn:one', 'urn:two'])
+  assert.equal(match([]), null)
+  let state = store.getState()
+  assert.deepEqual(state.workspace, before.workspace)
+  assert.equal(state.history, before.history)
+  assert.deepEqual(cycleTerm(cycleTerm([], 'map', 'urn:loose'), 'map', 'urn:loose'), [
+    { kind: 'map', id: 'urn:loose', exclude: true },
   ])
-  hide('urn:grouped')
-  store.applyOperations([{ kind: 'map-group.setVisible', id: 'urn:group', visible: false }])
-  assert.deepEqual(revealConceptOperations(store.getState(), 'urn:one'), [
-    { kind: 'map-group.setVisible', id: 'urn:group', visible: true },
-    { kind: 'map.setVisible', id: 'urn:grouped', visible: true },
+  assert.deepEqual(
+    cycleTerm([{ kind: 'map', id: 'urn:loose', exclude: true }], 'map', 'urn:loose'),
+    [],
+  )
+  for (const operation of [
+    { kind: 'graph-filter.set', terms: [{ kind: 'group', id: 'urn:x', exclude: false }] },
+    { kind: 'graph-filter.setGroupOpen', id: 'urn:x', open: false },
+    { kind: 'graph-filter.highlight', mapId: 'urn:x' },
+  ] as const)
+    assert.throws(() => store.applyOperations([operation]))
+
+  store.applyOperations([
+    {
+      kind: 'graph-filter.set',
+      terms: [
+        { kind: 'map', id: 'urn:loose', exclude: false },
+        { kind: 'group', id: 'urn:group', exclude: false },
+      ],
+    },
+    { kind: 'graph-filter.setGroupOpen', id: 'urn:group', open: false },
+    { kind: 'graph-filter.highlight', mapId: 'urn:grouped' },
   ])
-  store.applyOperations([{ kind: 'map-group.setVisible', id: 'urn:group', visible: true }])
-  assert.deepEqual(visible(), ['urn:two'])
+  state = store.getState()
+  assert.deepEqual(state.workspace.collapsedFilterGroupIds, ['urn:group'])
+  assert.equal(state.workspace.collapsedMapGroupIds, undefined)
+  assert.equal(state.history, before.history)
+  const overlay = graphOverlay(state)
+  assert.deepEqual([...overlay.focus!], ['urn:one', 'urn:two'])
+  assert.deepEqual(
+    overlay.outlines.map(({ id, members }) => [id, [...members]]),
+    [
+      ['urn:loose', ['urn:two']],
+      ['urn:grouped', ['urn:one', 'urn:two']],
+    ],
+  )
+  assert.deepEqual([...overlay.unmapped], ['urn:three'])
+  assert.equal(graphOverlay(store.getState()), overlay)
+
   store.applyOperations([{ kind: 'map.remove', id: 'urn:grouped' }])
-  assert.deepEqual(store.getState().hiddenMapIds, [null])
+  store.applyOperations([{ kind: 'map-group.remove', id: 'urn:group' }])
+  state = store.getState()
+  assert.deepEqual(state.workspace.graphFilterTerms, [
+    { kind: 'map', id: 'urn:loose', exclude: false },
+  ])
+  assert.equal(state.workspace.collapsedFilterGroupIds, undefined)
+  assert.equal(state.highlightedMapId, null)
   store.undo()
-  assert.deepEqual(visible(), ['urn:one', 'urn:two'])
-  hide('urn:loose')
   store.undo()
-  assert.deepEqual(store.getState().hiddenMapIds, [null])
+  assert.deepEqual(store.getState().workspace.graphFilterTerms, state.workspace.graphFilterTerms)
+  store.applyOperations([
+    { kind: 'map.create', id: 'null', name: 'Null', conceptIds: [] },
+    {
+      kind: 'graph-filter.set',
+      terms: [
+        { kind: 'map', id: 'null', exclude: false },
+        { kind: 'map', id: null, exclude: false },
+      ],
+    },
+  ])
   store.applyOperations([{ kind: 'document.reset', id: 'urn:document' }])
-  assert.deepEqual(store.getState().hiddenMapIds, [])
+  assert.equal(store.getState().workspace.graphFilterTerms, undefined)
+})
+
+test('highlighted maps get distinct colors, at least a quarter turn apart up to four', () => {
+  const ids = Array.from({ length: 9 }, (_, index) => `urn:map:${index}`)
+  assert.equal(new Set(outlineColors(ids.slice(0, 8))).size, 8)
+  const hue = (color: string) => Number(color.match(/(\d+)\)$/)![1])
+  for (let start = 0; start < 6; start++) {
+    const spread = outlineColors(ids.slice(start, start + 4)).map(hue)
+    for (const [index, a] of spread.entries())
+      for (const b of spread.slice(index + 1))
+        assert.ok(Math.min(Math.abs(a - b), 360 - Math.abs(a - b)) >= 90, `${a} ${b}`)
+  }
+  assert.deepEqual(outlineColors(ids.slice(0, 2)), outlineColors(ids).slice(0, 2))
 })

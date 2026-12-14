@@ -51,7 +51,7 @@ The Inspector, trusted renderers, and AI tools reach the same editing API. They 
 
 - A renderer turns a drag into coordinates.
 - The [workspace](../src/components/app/GraphWorkspace.tsx) handles shared commands such as cut and delete.
-- The [MCP host](../src/ai/visibility.ts) checks changes against the map active after the batch, or the Graph view's map filters. Visible edits apply immediately with an undo notification; changes outside that view, including pins and map groups, wait for approval. See [the MCP tool contract](../packages/ai/README.md#tools) for the full rule.
+- The [MCP host](../src/ai/visibility.ts) checks changes against the map active after the batch; in the Graph view every concept counts as visible, including dimmed ones. Visible edits apply immediately with an undo notification; changes outside that view, including pins and map groups, wait for approval. See [the MCP tool contract](../packages/ai/README.md#tools) for the full rule.
 
 ## From memory to disk
 

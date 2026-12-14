@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { draw, readTheme } from './draw.ts'
+import type { GraphOverlay } from './overlay.ts'
 
 const bubbles = ['a', 'b', 'c'].map((id, index) => ({
   id,
@@ -10,7 +11,7 @@ const bubbles = ['a', 'b', 'c'].map((id, index) => ({
   radius: 10,
 }))
 
-function render(k: number, relations = new Set<string>()) {
+function render(k: number, relations = new Set<string>(), overlay?: GraphOverlay) {
   const labels: {
     label: string
     font: string
@@ -21,6 +22,9 @@ function render(k: number, relations = new Set<string>()) {
     alpha: number
   }[] = []
   const boxes: { x: number; y: number; width: number; height: number; color: string }[] = []
+  const strokes: { color: string; dashed: boolean; width: number; path: number[] }[] = []
+  let dashed = false
+  let path: number[] = []
   const context = {
     canvas: { width: 800, height: 600 },
     font: '',
@@ -30,12 +34,22 @@ function render(k: number, relations = new Set<string>()) {
     fillRect: (x: number, y: number, width: number, height: number) => {
       boxes.push({ x, y, width, height, color: context.fillStyle as string })
     },
-    beginPath: () => {},
-    moveTo: () => {},
+    beginPath: () => (path = []),
+    save: () => {},
+    restore: () => {},
+    moveTo: (x: number, y: number) => path.push(x, y),
     lineTo: () => {},
-    arc: () => {},
+    arc: (_x: number, _y: number, _radius: number, start: number, end: number) =>
+      path.push(start / Math.PI, end / Math.PI),
     fill: () => {},
-    stroke: () => {},
+    stroke: () =>
+      strokes.push({
+        color: context.strokeStyle as string,
+        dashed,
+        width: context.lineWidth,
+        path: path.map((value) => Math.round(value * 1000) / 1000),
+      }),
+    setLineDash: (segments: number[]) => (dashed = segments.length > 0),
     strokeText: () => {},
     fillText: (label: string, x: number, y: number) => {
       labels.push({
@@ -60,8 +74,9 @@ function render(k: number, relations = new Set<string>()) {
     { ...readTheme((token) => token), 'font-sans': 'sans-serif' },
     { x: 0, y: 0, k },
     { concepts: new Set(['a']), relations, hovered: 'b' },
+    overlay,
   )
-  return { labels, boxes }
+  return { labels, boxes, strokes }
 }
 
 test('all labels and backgrounds shrink with zoom and stop growing at natural size', () => {
@@ -118,4 +133,58 @@ test('selected relation labels use the foreground color', () => {
       [[color, alpha]],
     )
   }
+})
+
+test('the overlay dims concepts outside its focus, splits shared rings and lanes by map and dashes unmapped ones', () => {
+  const { labels, strokes } = render(1, undefined, {
+    focus: new Set(['a', 'c']),
+    outlines: [
+      { id: 'urn:one', color: 'one', members: new Set(['a', 'b']) },
+      { id: 'urn:two', color: 'two', members: new Set(['a', 'b', 'c']) },
+    ],
+    unmapped: new Set(['b']),
+  })
+  assert.deepEqual(
+    labels.slice(0, 3).map(({ label, alpha }) => [label, alpha]),
+    [
+      ['a', 1],
+      ['b', 0.15],
+      ['c', 0.4],
+    ],
+  )
+  assert.deepEqual(
+    strokes.flatMap(({ color, width, path }) =>
+      color === 'one' || color === 'two' ? [[color, width, path]] : [],
+    ),
+    [
+      ['one', 3, [100, 48.5]],
+      ['two', 3, [100, 51.5]],
+      ['one', 6, [-0.5, 0.5]],
+      ['two', 6, [0.5, 1.5]],
+      ['one', 6, [-0.5, 0.5]],
+      ['two', 6, [0.5, 1.5]],
+      ['two', 6, [-0.5, 1.5]],
+    ],
+  )
+  assert.equal(strokes.filter(({ dashed }) => dashed).length, 1)
+})
+
+test('zoomed out, lanes keep a minimum width so the relation line never covers one', () => {
+  const { strokes } = render(0.3, undefined, {
+    focus: null,
+    outlines: ['one', 'two', 'three'].map((color) => ({
+      id: `urn:${color}`,
+      color,
+      members: new Set(['a', 'b']),
+    })),
+    unmapped: new Set(),
+  })
+  assert.deepEqual(
+    strokes.slice(0, 3).map(({ color, width, path }) => [color, width, path]),
+    [
+      ['one', 1.5, [30, 13.5]],
+      ['two', 1.5, [30, 15]],
+      ['three', 1.5, [30, 16.5]],
+    ],
+  )
 })

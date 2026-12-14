@@ -7,7 +7,6 @@ import { useTranslation } from '@/i18n'
 import { notifications } from '@/notifications'
 import { openCanvasTab } from '@/plugins'
 import { host, useNessoStore } from '@/store'
-import { graphConceptCount } from '@/store/operations'
 import { CanvasIcon } from '@/components/app/CanvasIcon'
 import { mapSections } from '@/components/app/map-sections'
 import { useDark } from './dark'
@@ -127,7 +126,7 @@ export function Explore({
 }) {
   const t = useTranslation()
   const workspace = useNessoStore((state) => state.workspace)
-  const conceptCount = useNessoStore(graphConceptCount)
+  const conceptCount = useNessoStore((state) => state.graph.concepts.length)
   const dark = useDark()
   const maps = new Map(workspace.maps.map((map) => [map.id, map]))
   const last = (lastMapId !== null ? maps.get(lastMapId) : undefined) ?? workspace.maps[0]

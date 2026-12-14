@@ -19,7 +19,8 @@ import {
 } from '@nesso-how/schema'
 import { fail, parsePreferences } from './settings.ts'
 import { checkGraphChanges, checkWorkspaceChanges, type GraphChanges } from './validation.ts'
-import type { HostOperation, HostState, MapVisibility } from './types.ts'
+import type { HostOperation, HostState } from './types.ts'
+import { applyGraphFilterOperation, pruneGraphFilter } from './graph-filter.ts'
 import {
   indexOf,
   ListEdit,
@@ -111,103 +112,6 @@ const carryAdjacency = (
   if (updates.size <= 256) adjacency.set(relations, { ...previous, updates })
 }
 
-const allVisible: MapVisibility = { hiddenMapGroupIds: [], hiddenMapIds: [] }
-
-const showsAll = ({ hiddenMapGroupIds, hiddenMapIds }: MapVisibility): boolean =>
-  !hiddenMapGroupIds.length && !hiddenMapIds.length
-
-export const hiddenConceptIds = (
-  graph: GraphSnapshot,
-  maps: readonly WorkspaceMap[],
-  hidden: MapVisibility,
-): Set<string> => {
-  if (showsAll(hidden)) return new Set()
-  const isHidden = ({ id, groupId }: WorkspaceMap) =>
-    hidden.hiddenMapGroupIds.includes(groupId ?? null) || hidden.hiddenMapIds.includes(id)
-  const members = (list: readonly WorkspaceMap[]) =>
-    list.flatMap((map) => map.members.map(({ id }) => id))
-  const visible = new Set(members(maps.filter((map) => !isHidden(map))))
-  const candidates = hidden.hiddenMapIds.includes(null)
-    ? graph.concepts.map(({ id }) => id)
-    : members(maps.filter(isHidden))
-  return new Set(candidates.filter((id) => !visible.has(id)))
-}
-
-export const graphConceptCount = (state: HostState): number =>
-  state.workspace.activeMapId === null
-    ? state.mapGraph.concepts.length
-    : state.graph.concepts.length - hiddenConceptIds(state.graph, state.workspace.maps, state).size
-
-const visibleGraph = (
-  graph: GraphSnapshot,
-  workspace: WorkspaceState,
-  hidden: MapVisibility,
-  previous?: HostState,
-): GraphSnapshot => {
-  if (showsAll(hidden)) return graph
-  if (
-    previous?.workspace.activeMapId === null &&
-    previous.graph === graph &&
-    previous.workspace.maps === workspace.maps &&
-    previous.hiddenMapGroupIds === hidden.hiddenMapGroupIds &&
-    previous.hiddenMapIds === hidden.hiddenMapIds
-  )
-    return previous.mapGraph
-  const excluded = hiddenConceptIds(graph, workspace.maps, hidden)
-  if (!excluded.size) return graph
-  const last = previous?.workspace.activeMapId === null ? previous.mapGraph : graph
-  const reuse = <T>(next: readonly T[], prior: readonly T[]) =>
-    sameItems(next, prior, () => false) ? prior : next
-  const concepts = reuse(
-    graph.concepts.filter(({ id }) => !excluded.has(id)),
-    last.concepts,
-  )
-  const relations = reuse(
-    graph.relations.filter(({ source, target }) => !excluded.has(source) && !excluded.has(target)),
-    last.relations,
-  )
-  return last.concepts === concepts &&
-    last.relations === relations &&
-    last.relationTypes === graph.relationTypes
-    ? last
-    : { concepts, relations, relationTypes: graph.relationTypes }
-}
-
-const pruneHidden = (
-  hidden: readonly (string | null)[],
-  items: readonly { readonly id: string }[],
-  previous: readonly (string | null)[],
-): readonly (string | null)[] => {
-  const kept = hidden.filter((id) => id === null || items.some((item) => item.id === id))
-  return kept.length === previous.length && kept.every((id) => previous.includes(id))
-    ? previous
-    : kept
-}
-
-export const pruneMapVisibility = (
-  hidden: MapVisibility,
-  workspace: WorkspaceState,
-  previous: MapVisibility = hidden,
-): MapVisibility => ({
-  hiddenMapGroupIds: pruneHidden(
-    hidden.hiddenMapGroupIds,
-    workspace.mapGroups,
-    previous.hiddenMapGroupIds,
-  ),
-  hiddenMapIds: pruneHidden(hidden.hiddenMapIds, workspace.maps, previous.hiddenMapIds),
-})
-
-const setHidden = (
-  hidden: readonly (string | null)[],
-  id: string | null,
-  visible: boolean,
-): readonly (string | null)[] =>
-  hidden.includes(id) !== visible
-    ? hidden
-    : visible
-      ? hidden.filter((item) => item !== id)
-      : [...hidden, id]
-
 const relationPositions = (
   relations: GraphSnapshot['relations'],
   members: ReadonlySet<string>,
@@ -251,11 +155,10 @@ export const materialize = (
   graph: GraphSnapshot,
   workspace: WorkspaceState,
   previous?: HostState,
-  hidden: MapVisibility = previous ?? allVisible,
   changes?: GraphChanges,
 ): MapGraphSnapshot => {
   carryAdjacency(previous?.graph.relations, graph.relations, changes?.relations)
-  if (workspace.activeMapId === null) return visibleGraph(graph, workspace, hidden, previous)
+  if (workspace.activeMapId === null) return graph
   const map = workspace.maps.find(({ id }) => id === workspace.activeMapId)
   const previousMap =
     previous?.workspace.activeMapId === workspace.activeMapId
@@ -381,6 +284,12 @@ export const sameWorkspace = (left: WorkspaceState, right: WorkspaceState): bool
   sameIds(left.pinnedMapIds, right.pinnedMapIds) &&
   sameItems(left.mapGroups, right.mapGroups, sameMapGroup) &&
   sameIds(left.collapsedMapGroupIds ?? [], right.collapsedMapGroupIds ?? []) &&
+  sameItems(
+    left.graphFilterTerms ?? [],
+    right.graphFilterTerms ?? [],
+    (a, b) => a.kind === b.kind && a.id === b.id && a.exclude === b.exclude,
+  ) &&
+  sameIds(left.collapsedFilterGroupIds ?? [], right.collapsedFilterGroupIds ?? []) &&
   Object.keys(left.viewports).length === Object.keys(right.viewports).length &&
   Object.entries(left.viewports).every(([id, a]) => {
     const b = right.viewports[id]
@@ -453,8 +362,7 @@ export const applyStateOperations = (
   let pluginStorage = state.pluginStorage
   let selected = state.selected
   let explicitSelection = state.selected
-  let hiddenMapGroupIds = state.hiddenMapGroupIds
-  let hiddenMapIds = state.hiddenMapIds
+  let highlightedMapId = state.highlightedMapId
   let reset = false
 
   const creationSource = () => {
@@ -878,8 +786,7 @@ export const applyStateOperations = (
         workspace = document.workspace
         selected = []
         explicitSelection = selected
-        hiddenMapGroupIds = []
-        hiddenMapIds = []
+        highlightedMapId = null
         reset = true
         break
       }
@@ -901,8 +808,6 @@ export const applyStateOperations = (
                 relationTypes: types.items,
               },
               workspace,
-              undefined,
-              { hiddenMapGroupIds, hiddenMapIds },
             ),
             selected,
           )
@@ -990,17 +895,16 @@ export const applyStateOperations = (
         }
         break
       }
-      case 'map-group.setVisible': {
-        if (operation.id !== null && !mapGroups.get(operation.id))
-          fail('map-group.id', 'Unknown group')
-        if (typeof operation.visible !== 'boolean') fail('map-group.visible', 'Expected a boolean')
-        hiddenMapGroupIds = setHidden(hiddenMapGroupIds, operation.id, operation.visible)
+      case 'graph-filter.set':
+      case 'graph-filter.setGroupOpen':
+        workspace = applyGraphFilterOperation(workspace, operation, {
+          map: (id) => !!maps.get(id),
+          group: (id) => !!mapGroups.get(id),
+        })
         break
-      }
-      case 'map.setVisible':
-        if (operation.id !== null && !maps.get(operation.id)) fail('map.id', 'Unknown map')
-        if (typeof operation.visible !== 'boolean') fail('map.visible', 'Expected a boolean')
-        hiddenMapIds = setHidden(hiddenMapIds, operation.id, operation.visible)
+      case 'graph-filter.highlight':
+        if (operation.mapId !== null && !maps.get(operation.mapId)) fail('map.id', 'Unknown map')
+        highlightedMapId = operation.mapId
         break
       case 'map.membership':
         if (!concepts.get(operation.conceptId)) fail('map.conceptId', 'Unknown concept')
@@ -1102,6 +1006,7 @@ export const applyStateOperations = (
     workspace = { ...workspace, pinnedMapIds: pinEdit.items }
   if (mapGroupEdit.items !== workspace.mapGroups)
     workspace = pruneCollapsedMapGroups({ ...workspace, mapGroups: mapGroupEdit.items })
+  workspace = pruneGraphFilter(workspace)
   if (workspace !== state.workspace) {
     checkWorkspaceChanges(candidate, workspace, state.workspace, changes)
     if (sameWorkspace(workspace, state.workspace)) workspace = state.workspace
@@ -1110,8 +1015,9 @@ export const applyStateOperations = (
     parsePreferences(preferences)
     if (samePreferences(preferences, state.preferences)) preferences = state.preferences
   }
-  const visibility = pruneMapVisibility({ hiddenMapGroupIds, hiddenMapIds }, workspace, state)
-  const mapGraph = materialize(candidate, workspace, state, visibility, changes)
+  if (highlightedMapId !== null && !workspace.maps.some(({ id }) => id === highlightedMapId))
+    highlightedMapId = null
+  const mapGraph = materialize(candidate, workspace, state, changes)
   selected = reconcileSelection(mapGraph, selected)
   if (sameItems(selected, state.selected, (a, b) => a.kind === b.kind && a.id === b.id))
     selected = state.selected
@@ -1127,8 +1033,7 @@ export const applyStateOperations = (
     selected === state.selected &&
     documentId === state.documentId &&
     pluginStorage === state.pluginStorage &&
-    visibility.hiddenMapGroupIds === state.hiddenMapGroupIds &&
-    visibility.hiddenMapIds === state.hiddenMapIds
+    highlightedMapId === state.highlightedMapId
   const next = unchanged
     ? state
     : {
@@ -1139,7 +1044,7 @@ export const applyStateOperations = (
         documentId,
         pluginStorage,
         selected,
-        ...visibility,
+        highlightedMapId,
         mapGraph,
       }
   const relationRewrites = [...relationOrigins].flatMap(([after, before]) => {

@@ -394,23 +394,6 @@ test('MCP edits apply immediately only when every change shows on the active map
   ]
   for (const [name, operations, expected] of cases)
     assert.equal(isVisibleEdit({ base, ...previewOperations(base, operations) }), expected, name)
-  store.applyOperations([
-    { kind: 'map.activate', id: null },
-    { kind: 'map.setVisible', id: other, visible: false },
-  ])
-  const filtered = store.getState()
-  for (const [id, expected] of [
-    ['urn:one', true],
-    ['urn:three', false],
-  ] as const)
-    assert.equal(
-      isVisibleEdit({
-        base: filtered,
-        ...previewOperations(filtered, [{ kind: 'concept.label', id, value: 'A' }]),
-      }),
-      expected,
-      id,
-    )
 })
 
 test('MCP undo toast covers recent AI changes until the user edits or it closes', async () => {

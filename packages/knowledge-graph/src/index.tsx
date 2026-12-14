@@ -12,6 +12,7 @@ import { Maximize, Redo2, Undo2 } from 'lucide-react'
 import { viewportKey, type NessoStore, type Selection } from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
 import { bounds, draw, readTheme, relationLabels, type Transform } from './draw.ts'
+import type { GraphOverlay } from './overlay.ts'
 import {
   cool,
   remember,
@@ -68,6 +69,7 @@ export function KnowledgeGraph({
   floatingControls = false,
   bottomInset = 0,
   focusRef,
+  overlay,
   onOpen,
 }: {
   ref?: Ref<KnowledgeGraphHandle>
@@ -77,6 +79,7 @@ export function KnowledgeGraph({
   floatingControls?: boolean
   bottomInset?: number
   focusRef?: RefObject<HTMLDivElement | null>
+  overlay?: () => GraphOverlay
   onOpen?: (id: string, point: Point) => void
 }) {
   const t = translate(
@@ -93,10 +96,12 @@ export function KnowledgeGraph({
   const focus = useRef<(id: string) => void>(() => {})
   const open = useRef(onOpen)
   const inset = useRef(bottomInset)
+  const emphasis = useRef(overlay)
   useLayoutEffect(() => {
     open.current = onOpen
     inset.current = bottomInset
-  }, [onOpen, bottomInset])
+    emphasis.current = overlay
+  }, [onOpen, bottomInset, overlay])
   useImperativeHandle(ref, () => ({ focusConcept: (id) => focus.current(id) }), [])
 
   useEffect(() => {
@@ -145,6 +150,7 @@ export function KnowledgeGraph({
           relations: ids('relation'),
           hovered,
         },
+        emphasis.current?.(),
       )
     }
     const invalidate = () => {

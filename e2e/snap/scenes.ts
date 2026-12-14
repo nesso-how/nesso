@@ -31,11 +31,16 @@ export function labels(lang: Locale) {
   const t = translate(lang)
   const { graph, workspace } = createSeedDocument(lang)
   const coffee = workspace.maps.find(({ id }) => id === 'coffee')!
+  const rest = workspace.maps.find(({ id }) => id === 'rest')!
+  const filterRow = (map: typeof coffee) =>
+    `${map.name}, ${t('conceptCount', { count: map.members.length })}`
   const name = ({ i18n }: { i18n: { metadata: { name: Partial<Record<Locale, string>> } } }) =>
     i18n.metadata.name[lang] ?? i18n.metadata.name.en!
   const review = name(reviewPackage)
   return {
     coffeeMap: `${coffee.name} ${t('conceptCount', { count: coffee.members.length })}`,
+    coffeeFilter: filterRow(coffee),
+    restFilter: filterRow(rest),
     asyncMap: `Async ${t('conceptCount', { count: 4 })}`,
     graph: `${t('completeGraph')} ${t('conceptCount', { count: graph.concepts.length })}`,
     coffee: graph.concepts.find(({ id }) => id === 'urn:nesso:example:coffee')!.label,
@@ -121,6 +126,21 @@ export const scenes: Record<string, Scene> = {
       { kind: 'map-group.setOpen', id: 'urn:nesso:snap:archive', open: false },
       { kind: 'map.pin', id: 'coffee', pinned: true },
     ],
+  },
+  'graph-filter': {
+    compact: false,
+    fixture: () => [
+      seen,
+      { kind: 'map-group.create', id: 'urn:nesso:snap:study', name: 'Study' },
+      { kind: 'map.group', id: 'energy', groupId: 'urn:nesso:snap:study' },
+      { kind: 'map.group', id: 'coffee', groupId: 'urn:nesso:snap:study' },
+      { kind: 'map.activate', id: null },
+      { kind: 'selection.set', value: [] },
+      { kind: 'concept.add', id: 'urn:nesso:snap:water', position: { x: 0, y: 0 } },
+      { kind: 'concept.label', id: 'urn:nesso:snap:water', value: 'Water' },
+      { kind: 'selection.set', value: [] },
+    ],
+    steps: (labels) => [click('button', labels.coffeeFilter), click('button', labels.restFilter)],
   },
   'relation-group': {
     fixture: () => {

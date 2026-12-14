@@ -14,13 +14,9 @@ import {
   type DocumentDelta,
   type MapChange,
 } from './delta.ts'
-import {
-  materialize,
-  pruneCollapsedMapGroups,
-  pruneMapVisibility,
-  reconcileSelection,
-} from './operations.ts'
+import { materialize, pruneCollapsedMapGroups, reconcileSelection } from './operations.ts'
 import { checkGraphChanges, checkWorkspaceChanges } from './validation.ts'
+import { pruneGraphFilter } from './graph-filter.ts'
 
 export const historyLimit = 100
 
@@ -182,24 +178,28 @@ const restore = (
     mapGroups === state.workspace.mapGroups &&
     activeMapId === state.workspace.activeMapId
       ? state.workspace
-      : pruneCollapsedMapGroups({
-          ...state.workspace,
-          maps,
-          pinnedMapIds,
-          mapGroups,
-          activeMapId,
-          ...(collapsed && { collapsedMapGroupIds: collapsed }),
-        })
+      : pruneGraphFilter(
+          pruneCollapsedMapGroups({
+            ...state.workspace,
+            maps,
+            pinnedMapIds,
+            mapGroups,
+            activeMapId,
+            ...(collapsed && { collapsedMapGroupIds: collapsed }),
+          }),
+        )
   if (workspace !== state.workspace)
     checkWorkspaceChanges(graph, workspace, state.workspace, changes)
-  const visibility = pruneMapVisibility(state, workspace)
-  const mapGraph = materialize(graph, workspace, state, visibility, changes)
+  const highlightedMapId = maps.some(({ id }) => id === state.highlightedMapId)
+    ? state.highlightedMapId
+    : null
+  const mapGraph = materialize(graph, workspace, state, changes)
   return {
     ...state,
     graph,
     workspace,
     selected: reconcileSelection(mapGraph, state.selected),
-    ...visibility,
+    highlightedMapId,
     mapGraph,
   }
 }

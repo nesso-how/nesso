@@ -59,8 +59,7 @@ export const createNessoStore = (graph: Graph | null, restored: RestoredState = 
     selected: [],
     vocabs: [],
     persistenceIssues: [],
-    hiddenMapGroupIds: [],
-    hiddenMapIds: [],
+    highlightedMapId: null,
     history: { canUndo: false, canRedo: false },
   }))
 

@@ -128,12 +128,20 @@ export type Viewport = {
   readonly zoom: number
 }
 
+export type GraphFilterTerm = {
+  readonly kind: 'map' | 'group'
+  readonly id: string | null
+  readonly exclude: boolean
+}
+
 export type WorkspaceState = {
   readonly activeMapId: string | null
   readonly maps: readonly WorkspaceMap[]
   readonly pinnedMapIds: readonly string[]
   readonly mapGroups: readonly WorkspaceMapGroup[]
   readonly collapsedMapGroupIds?: readonly string[]
+  readonly graphFilterTerms?: readonly GraphFilterTerm[]
+  readonly collapsedFilterGroupIds?: readonly string[]
   readonly viewports: Readonly<Partial<Record<string, Viewport>>>
 }
 
