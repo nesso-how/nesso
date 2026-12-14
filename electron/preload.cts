@@ -186,9 +186,7 @@ contextBridge.exposeInMainWorld('nessoPlugins', plugins)
 const mcp: McpBridge = {
   getState: () => ipcRenderer.invoke('mcp:state'),
   setEnabled: (enabled) => ipcRenderer.invoke('mcp:enabled', enabled),
-  copyUrl: () => ipcRenderer.invoke('mcp:copy-url'),
-  copyToken: () => ipcRenderer.invoke('mcp:copy-token'),
-  regenerateAccess: () => ipcRenderer.invoke('mcp:regenerate'),
+  copyCommand: () => ipcRenderer.invoke('mcp:copy-command'),
   connect: (client) => ipcRenderer.invoke('mcp:connect', client),
   subscribeState: (listener) => {
     const receive = (_event: unknown, state: McpState) => listener(state)

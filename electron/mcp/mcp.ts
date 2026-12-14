@@ -1,25 +1,21 @@
-import {
-  app,
-  clipboard,
-  ipcMain,
-  safeStorage,
-  shell,
-  type IpcMainInvokeEvent,
-  type WebContents,
-} from 'electron'
-import { execFile } from 'node:child_process'
+import { app, clipboard, ipcMain, shell, type WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { promisify } from 'node:util'
 import { z } from 'zod'
 import type { AiResult } from '@nesso-how/ai'
 import { ElectronError } from '../errors.ts'
+import { logError } from '../logs.ts'
 import { startMcpServer } from './server.ts'
 import type { McpClient, McpEvent, McpState } from './bridge.ts'
-import { createMcpAccess } from './access.ts'
-import { claudeExtension, codexConfigFile, connectCodex, lmStudioLink } from './clients.ts'
-import { createSecureStorage } from './storage.ts'
+import { mcpAddress } from './address.ts'
+import {
+  claudeExtension,
+  codexConfigFile,
+  commandLine,
+  connectCodex,
+  lmStudioLink,
+} from './clients.ts'
 import type { TrustedRequest } from '../ipc.ts'
 import { onDocumentNavigation } from '../shell/navigation.ts'
 import type { DataLocation } from '../persistence/data-location/index.ts'
@@ -62,50 +58,33 @@ const capturePanel = async (owner: WebContents, value: unknown): Promise<AiResul
   }
 }
 
-const stoppedUrl = 'http://127.0.0.1:3210/mcp'
-
-const hasLinuxHandler = (scheme: string) =>
-  promisify(execFile)('xdg-mime', ['query', 'default', `x-scheme-handler/${scheme}`]).then(
-    ({ stdout }) => !!stdout.trim(),
-    () => false,
-  )
-
 export function connectMcp(trusted: TrustedRequest, location: DataLocation) {
-  const access = createMcpAccess(
-    createSecureStorage(path.join(app.getPath('userData'), 'mcp-access.enc'), safeStorage),
-  )
-  const extensions = path.join(app.getPath('userData'), 'mcp-extensions')
+  const userData = app.getPath('userData')
+  const address = mcpAddress(userData)
+  const command = {
+    command: process.env.APPIMAGE || process.execPath,
+    args: app.isPackaged ? ['mcp'] : [app.getAppPath(), 'mcp'],
+  }
+  const extensions = path.join(userData, 'mcp-extensions')
   const claudeFile = path.join(extensions, 'Nesso.mcpb')
-  const removeExtensions = () => rm(extensions, { recursive: true, force: true })
-  void removeExtensions()
+  const cleanup = Promise.all(
+    [extensions, path.join(userData, 'mcp-access.enc')].map((legacy) =>
+      rm(legacy, { recursive: true, force: true }).catch(logError),
+    ),
+  )
   let host: WebContents | undefined
   let stopNavigation = () => {}
   let server: Awaited<ReturnType<typeof startMcpServer>> | undefined
   let changing = false
   let pending: { id: string; finish: (result: AiResult<unknown>) => void } | undefined
-  const snapshot = (): McpState => ({
-    url: server?.state.url ?? stoppedUrl,
-    token: access.get(),
+  const current = (): McpState => ({
+    command: commandLine(command),
     running: !!server,
     changing,
     configFiles: { codex: codexConfigFile() },
   })
-  const current = (): AiResult<McpState> => {
-    try {
-      return { value: snapshot() }
-    } catch (error) {
-      return {
-        issues:
-          error instanceof ElectronError
-            ? error.issues
-            : [{ path: 'mcp', message: 'MCP server operation failed' }],
-      }
-    }
-  }
   const publish = () => {
-    if (!host || host.isDestroyed()) return
-    const state = current()
-    if ('value' in state) host.send('mcp:state', state.value)
+    if (host && !host.isDestroyed()) host.send('mcp:state', current())
   }
   const stop = async () => {
     const previous = server
@@ -150,7 +129,7 @@ export function connectMcp(trusted: TrustedRequest, location: DataLocation) {
             : result,
         ),
       app.getVersion(),
-      access.get(),
+      address,
     )
     if (host !== owner || owner.isDestroyed()) {
       await next.close()
@@ -192,77 +171,39 @@ export function connectMcp(trusted: TrustedRequest, location: DataLocation) {
     )
   })
   ipcMain.handle('mcp:state', (event): AiResult<McpState> =>
-    trusted(event) ? current() : { issues: [{ path: 'mcp', message: 'Untrusted request' }] },
+    trusted(event)
+      ? { value: current() }
+      : { issues: [{ path: 'mcp', message: 'Untrusted request' }] },
   )
-  const copyOf = (event: IpcMainInvokeEvent, text: (state: McpState) => string): AiResult<true> => {
-    if (!trusted(event)) return { issues: [{ path: 'mcp', message: 'Untrusted request' }] }
-    const state = current()
-    if ('issues' in state) return state
-    return copyText(text(state.value))
-  }
-  ipcMain.handle('mcp:copy-url', (event): AiResult<true> => copyOf(event, ({ url }) => url))
-  ipcMain.handle('mcp:copy-token', (event): AiResult<true> => copyOf(event, ({ token }) => token))
-  ipcMain.handle('mcp:regenerate', async (event): Promise<AiResult<McpState>> => {
-    if (!trusted(event)) return { issues: [{ path: 'mcp', message: 'Untrusted request' }] }
-    if (changing)
-      return { issues: [{ path: 'mcp', message: 'MCP server is starting or stopping' }] }
-    changing = true
-    publish()
-    try {
-      const wasRunning = !!server
-      const owner = host
-      await stop()
-      access.revoke()
-      if (wasRunning && owner && !owner.isDestroyed() && host === owner) await start(owner)
-      else publish()
-    } catch (error) {
-      changing = false
-      publish()
-      return {
-        issues:
-          error instanceof ElectronError
-            ? error.issues
-            : [{ path: 'mcp', message: 'Could not regenerate the MCP token' }],
-      }
-    }
-    changing = false
-    publish()
-    await removeExtensions().catch(() => {})
-    const { url, token } = snapshot()
-    if ((await connectCodex(url, token, true).catch(() => 'unsafe')) === 'unsafe')
-      return { issues: [{ path: 'mcp', message: 'mcpCodexStale' }] }
-    return current()
-  })
-  const clients: Record<McpClient, (state: McpState) => Promise<string | undefined>> = {
-    claude: async ({ url, token }) => {
+  ipcMain.handle('mcp:copy-command', (event): AiResult<true> =>
+    trusted(event)
+      ? copyText(current().command)
+      : { issues: [{ path: 'mcp', message: 'Untrusted request' }] },
+  )
+  const clients: Record<McpClient, () => Promise<string | undefined>> = {
+    claude: async () => {
+      await cleanup
       const icon = await readFile(path.join(app.getAppPath(), 'dist', 'icon-512.png')).catch(
         () => undefined,
       )
       await mkdir(extensions, { recursive: true, mode: 0o700 })
-      await writeFile(claudeFile, claudeExtension(url, token, app.getVersion(), icon), {
+      await writeFile(claudeFile, claudeExtension(address, app.getVersion(), icon), {
         mode: 0o600,
       })
       return (await shell.openPath(claudeFile)) ? 'mcpClaudeOpenFailure' : undefined
     },
-    codex: async ({ url, token }) =>
-      (await connectCodex(url, token)) === 'unsafe' ? 'mcpCodexUnsafe' : undefined,
-    lmstudio: async () => {
-      if (process.platform === 'linux' && !(await hasLinuxHandler('lmstudio')))
-        return 'mcpLmStudioOpenFailure'
-      if (!server) return 'mcpConnectFailure'
-      return shell.openExternal(lmStudioLink(server.state.url, server.token)).then(
+    codex: async () => ((await connectCodex(command)) ? undefined : 'mcpCodexUnsafe'),
+    lmstudio: () =>
+      shell.openExternal(lmStudioLink(command)).then(
         () => undefined,
         () => 'mcpLmStudioOpenFailure',
-      )
-    },
+      ),
   }
   ipcMain.handle('mcp:connect', async (event, client: unknown): Promise<AiResult<true>> => {
     if (!trusted(event) || typeof client !== 'string' || !Object.hasOwn(clients, client))
       return { issues: [{ path: 'mcp', message: 'Invalid request' }] }
-    const state = current()
-    if ('issues' in state) return state
     try {
-      const issue = await clients[client as McpClient](state.value)
+      const issue = await clients[client as McpClient]()
       return issue ? { issues: [{ path: 'mcp', message: issue }] } : { value: true }
     } catch {
       return { issues: [{ path: 'mcp', message: 'mcpConnectFailure' }] }
@@ -294,7 +235,7 @@ export function connectMcp(trusted: TrustedRequest, location: DataLocation) {
     }
     changing = false
     publish()
-    return current()
+    return { value: current() }
   })
   app.on('before-quit', () => {
     if (!location.state().moving) void stop()

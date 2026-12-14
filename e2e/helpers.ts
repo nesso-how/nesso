@@ -46,8 +46,7 @@ export function connectFixtureStorage(settings: FixtureSettings = {}) {
     },
   }))
   let mcp = settings.mcp ?? {
-    url: 'http://127.0.0.1/mcp',
-    token: '',
+    command: 'nesso mcp',
     running: false,
     changing: false,
     configFiles: { codex: '~/.codex/config.toml' },

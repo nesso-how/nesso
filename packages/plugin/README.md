@@ -25,7 +25,7 @@ Use an agent that can create files and run commands on your computer, such as Cl
 1. In the desktop app, open **Settings → AI → MCP server** and connect your client:
    - **Claude Desktop:** choose **Connect** next to **Claude Desktop**, then approve the extension in Claude Desktop.
    - **ChatGPT Desktop or Codex:** choose **Connect** next to **ChatGPT and Codex**, then approve the configuration change in Nesso.
-   - **Claude Code and other MCP clients:** choose **Start server** and copy the URL and access token from **Other clients** into the client's MCP configuration. Use Streamable HTTP and an `Authorization: Bearer <token>` header. Keep the token out of chat messages, source files, and repositories.
+   - **Claude Code and other MCP clients:** choose **Start server**, then copy the command from **Other clients** and add it to the client's MCP configuration as a local (stdio) server. In Claude Code, run `claude mcp add nesso -- <command>`.
 2. Keep Nesso open. If `plugins`, `propose_plugin`, or `capture_plugin_panel` are missing in the agent, update Nesso.
 3. Describe the plugin you want, or use this prompt:
 

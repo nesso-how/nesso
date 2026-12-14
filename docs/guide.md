@@ -69,7 +69,7 @@ Press **Space** to reveal the answer, then **1–4** to rate it **Again**, **Har
 | Send someone an editable map                               | Choose **Export json** on the map for JSON-LD with concept and map notes, relations, layout, and styles. Exporting from **Graph** includes all concepts without map layouts. |
 | Share a picture                                            | Choose **Export PNG**. It captures the whole canvas in the current theme, without selection highlights or controls.                                                          |
 | Bring another map into your graph                          | **Import json** creates concepts with new IDs and recreates any maps in the file. Without maps, the concepts are added to the graph only. The import is one undo step.       |
-| Recover map notes, review progress, and workspace together | Use **Settings → General → Local data → Backup** on desktop. Restoring a backup also brings back preferences. It doesn't reinstall plugins or restore the MCP access token.  |
+| Recover map notes, review progress, and workspace together | Use **Settings → General → Local data → Backup** on desktop. Restoring a backup also brings back preferences. It doesn't reinstall plugins.                                  |
 
 ## Connect an AI assistant
 
@@ -78,6 +78,6 @@ In the desktop app, open **Settings → AI → MCP server**:
 - For **Claude Desktop**, choose **Connect** and approve the extension in Claude Desktop.
 - For **ChatGPT Desktop** or **Codex**, choose **Connect** next to **ChatGPT and Codex** and approve the configuration change in Nesso.
 - For **LM Studio** 0.3.17 or later, choose **Connect**, confirm in LM Studio, and chat with a model that supports tools.
-- For another assistant, choose **Start server** and copy the URL and access token from **Other clients** into that assistant's configuration. Use Streamable HTTP with an `Authorization: Bearer <token>` header.
+- For another assistant, choose **Start server**, then copy the command from **Other clients** and add it to that assistant's configuration as a local (stdio) MCP server. The command connects the assistant to the running server in Nesso.
 
 Keep Nesso open while you use the assistant. Once connected, it can read your graph. Changes visible in the open map or graph can apply immediately; edits to other existing maps, pins, map groups, or items hidden by Graph's filters ask for approval. The **Undo** notification groups recent AI edits and undoes them together. Its 10-second timer restarts with each edit, and it closes if you dismiss it or make a document edit. You can still step through the changes with the toolbar's **Undo** after the notification closes.

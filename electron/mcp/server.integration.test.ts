@@ -1,52 +1,44 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
-import { request } from 'node:http'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import test, { type TestContext } from 'node:test'
+import { once } from 'node:events'
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { createConnection, createServer } from 'node:net'
+import { PassThrough } from 'node:stream'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { aiMcpTools, aiTools } from '@nesso-how/ai'
+import { mcpAddress } from './address.ts'
 import { claudeRelay } from './clients.ts'
+import { relay } from './relay.ts'
 import { startMcpServer } from './server.ts'
 import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 
-const headers = (token: string) => ({
-  Authorization: `Bearer ${token}`,
-  'Content-Type': 'application/json',
-  Accept: 'application/json, text/event-stream',
-})
-const call = {
-  jsonrpc: '2.0',
-  id: 1,
-  method: 'tools/call',
-  params: { name: 'context', arguments: {} },
+const addressFor = async (t: TestContext) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'nesso-mcp-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  return mcpAddress(root)
 }
-const token = '1'.repeat(64)
-const post = (url: string, override: Record<string, string>, body = JSON.stringify(call)) =>
-  new Promise<number>((resolve, reject) => {
-    const req = request(
-      url,
-      { method: 'POST', headers: { ...headers(token), ...override } },
-      (response) => {
-        response.resume()
-        resolve(response.statusCode!)
-      },
-    )
-    req.on('error', reject)
-    req.end(body)
-  })
-const connect = async (url: string) => {
+const open = async (t: TestContext, address: string) => {
+  const socket = createConnection(address)
+  await once(socket, 'connect')
+  t.after(() => socket.destroy())
+  return socket
+}
+const connect = async (t: TestContext, address: string) => {
+  const socket = await open(t, address)
   const client = new Client({ name: 'test', version: '1' })
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: headers(token) } }),
-  )
-  return client
+  await client.connect(new StdioServerTransport(socket, socket))
+  t.after(() => client.close())
+  return { client, socket }
 }
 
-test('MCP authenticates local requests and exposes validated tools with host results and errors', async (t) => {
+test('MCP serves validated tools with host results and errors on a socket only its user can open', async (t) => {
   const calls: unknown[] = []
+  const address = await addressFor(t)
+  if (process.platform !== 'win32') t.after(process.umask.bind(process, process.umask(0o002)))
   const server = await startMcpServer(
     async (name, input) => {
       calls.push({ name, input })
@@ -56,21 +48,18 @@ test('MCP authenticates local requests and exposes validated tools with host res
         : { value: { status: 'applied' } }
     },
     'test',
-    token,
-    0,
+    address,
   )
   t.after(() => server.close())
-  for (const [override, status, body = JSON.stringify(call)] of [
-    [{ Authorization: '' }, 401],
-    [{ Authorization: `Bearer ${'0'.repeat(64)}` }, 401],
-    [{ Origin: 'https://evil.example' }, 403],
-    [{ Host: 'evil.example' }, 403],
-    [{}, 413, 'x'.repeat(1_048_577)],
-  ] as const)
-    assert.equal(await post(server.state.url, override, body), status)
+  if (process.platform !== 'win32') {
+    assert.equal(process.umask(), 0o002)
+    assert.equal((await stat(address)).mode & 0o777, 0o700)
+  }
+  const oversized = await open(t, address)
+  oversized.write('x'.repeat(1_048_577))
+  await once(oversized, 'close')
   assert.equal(calls.length, 0)
-  const client = await connect(server.state.url)
-  t.after(() => client.close())
+  const { client } = await connect(t, address)
   const { tools } = await client.listTools()
   assert.deepEqual(
     tools.map(({ name }) => name).sort(),
@@ -117,47 +106,77 @@ test('MCP authenticates local requests and exposes validated tools with host res
   assert.equal(calls.length, 3)
 })
 
-test('MCP clients keep working across server restarts and stale sessions', async (t) => {
+test('The relay forwards stdio to the socket, explains when Nesso is unreachable and recovers', async (t) => {
+  const address = await addressFor(t)
   const execute = async () => ({ value: { status: 'applied' } })
-  const first = await startMcpServer(execute, 'test', token, 0)
-  const client = await connect(first.state.url)
-  t.after(() => client.close())
-  await first.close()
-  const second = await startMcpServer(execute, 'test', token, Number(new URL(first.state.url).port))
-  t.after(() => second.close())
-  assert.equal((await client.callTool({ name: 'context', arguments: {} })).isError, false)
-  assert.equal(await post(second.state.url, { 'Mcp-Session-Id': 'stale' }), 200)
-})
-
-test('The Claude Desktop relay forwards stdio to the server and explains connection failures', async (t) => {
-  const server = await startMcpServer(
-    async () => ({ value: { status: 'applied' } }),
-    'test',
-    token,
-    0,
-  )
-  t.after(() => server.close())
-  const relay = async (secret: string) => {
+  const relay = async () => {
     const client = new Client({ name: 'test', version: '1' })
     await client.connect(
       new StdioClientTransport({
         command: process.execPath,
         args: ['-e', claudeRelay],
-        env: { NESSO_MCP_URL: server.state.url, NESSO_MCP_TOKEN: secret },
+        env: { NESSO_MCP_SOCKET: address },
       }),
     )
     t.after(() => client.close())
     return client
   }
-  await assert.rejects(relay('0'.repeat(64)), /Connect Claude Desktop again/)
-  const client = await relay(token)
-  const { content } = await client.callTool({ name: 'context', arguments: {} })
-  assert.deepEqual(content, [{ type: 'text', text: '{"status":"applied"}' }])
-  await server.close()
+  await assert.rejects(relay(), /Nesso is not reachable/)
+  const first = await startMcpServer(execute, 'test', address)
+  const client = await relay()
+  const call = () => client.callTool({ name: 'context', arguments: {} })
+  assert.deepEqual((await call()).content, [{ type: 'text', text: '{"status":"applied"}' }])
   await assert.rejects(
-    client.callTool({ name: 'context', arguments: {} }),
-    /Nesso is not reachable/,
+    client.callTool({ name: 'concepts', arguments: { query: 'x'.repeat(1_048_576) } }),
+    /Request exceeds 1 MiB/,
   )
+  assert.equal((await call()).isError, false)
+  await first.close()
+  await assert.rejects(call(), /Nesso is not reachable/)
+  const second = await startMcpServer(execute, 'test', address)
+  t.after(() => second.close())
+  assert.equal((await call()).isError, false)
+})
+
+test('The relay fails only requests left unanswered and not cancelled when Nesso stops', async (t) => {
+  const address = await addressFor(t)
+  const methods: unknown[] = []
+  const server = createServer((socket) => {
+    let buffer = ''
+    socket.on('data', (data) => {
+      const lines = (buffer + data).split('\n')
+      buffer = lines.pop()!
+      for (const line of lines) {
+        const { id, method } = JSON.parse(line)
+        methods.push(method)
+        if (id === 3) socket.destroy()
+      }
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(address, resolve))
+  t.after(() => server.close())
+  const input = new PassThrough()
+  const output = new PassThrough()
+  let written = ''
+  output.on('data', (chunk) => (written += chunk))
+  const done = Promise.withResolvers<void>()
+  relay(createConnection, address, input, output, done.resolve)
+  const send = (message: object) =>
+    input.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)
+  send({ id: 1, method: 'tools/call' })
+  send({ method: 'notifications/cancelled', params: { requestId: 1 } })
+  send({ id: 2, method: 'tools/call' })
+  send({ id: 3, method: 'ping' })
+  input.end()
+  await done.promise
+  assert.deepEqual(
+    written
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line).id),
+    [2, 3],
+  )
+  assert.deepEqual(methods, ['tools/call', 'notifications/cancelled', 'tools/call', 'ping'])
 })
 
 test('MCP plugin proposals forward only the package entry read from its directory', async (t) => {
@@ -184,18 +203,17 @@ test('MCP plugin proposals forward only the package entry read from its director
   await writeFile(path.join(directory, 'fonts/unused.woff2'), 'wOF2')
   await writeFile(path.join(root, 'outside.woff2'), 'wOF2')
   const calls: unknown[] = []
+  const address = await addressFor(t)
   const server = await startMcpServer(
     async (name, input) => {
       calls.push({ name, input })
       return { value: { status: 'cancelled' } }
     },
     'test',
-    token,
-    0,
+    address,
   )
   t.after(() => server.close())
-  const client = await connect(server.state.url)
-  t.after(() => client.close())
+  const { client } = await connect(t, address)
   const propose = async (target: string) =>
     JSON.parse(
       (
@@ -233,6 +251,7 @@ test(
   'MCP cancellation, disconnect and shutdown abort pending host requests',
   { timeout: 5000 },
   async (t) => {
+    const address = await addressFor(t)
     for (const action of ['cancel', 'disconnect', 'stop']) {
       const started = Promise.withResolvers<void>()
       const aborted = Promise.withResolvers<void>()
@@ -252,21 +271,20 @@ test(
           )
         },
         'test',
-        token,
-        0,
+        address,
       )
       t.after(() => server.close())
-      const client = await connect(server.state.url)
-      t.after(() => client.close())
+      const { client, socket } = await connect(t, address)
       const controller = new AbortController()
       const response = client
         .callTool({ name: 'context', arguments: {} }, undefined, { signal: controller.signal })
         .catch(() => null)
       await started.promise
       if (action === 'cancel') controller.abort()
-      else if (action === 'disconnect') await client.close()
+      else if (action === 'disconnect') socket.destroy()
       else await server.close()
       await aborted.promise
+      if (action !== 'cancel') await client.close()
       await response
       if (action === 'cancel')
         assert.equal((await client.callTool({ name: 'selection', arguments: {} })).isError, false)

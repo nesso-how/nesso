@@ -1,13 +1,7 @@
-import { timingSafeEqual } from 'node:crypto'
-import { createServer, type IncomingMessage } from 'node:http'
+import { rm } from 'node:fs/promises'
+import { createServer, type Socket } from 'node:net'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import {
-  CancelledNotificationSchema,
-  isJSONRPCRequest,
-  JSONRPCMessageSchema,
-  type RequestId,
-} from '@modelcontextprotocol/sdk/types.js'
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { aiMcpTools, aiTools, type AiResult } from '@nesso-how/ai'
 import { NessoError } from '@nesso-how/errors'
@@ -40,27 +34,9 @@ const proposeDirectory = async (
   return forward({ package: read, ...(replacing ? { replacing } : {}) })
 }
 
-const bodyOf = async (request: IncomingMessage) => {
-  let length = 0
-  const chunks: Buffer[] = []
-  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
-    length += chunk.length
-    if (length > 1_048_576) throw failure('Request exceeds 1 MiB')
-    chunks.push(chunk)
-  }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
-}
-
-export async function startMcpServer(
-  execute: Execute,
-  version: string,
-  token: string,
-  port = 3210,
-) {
-  const authorization = Buffer.from(`Bearer ${token}`)
-  const lifetime = new AbortController()
-  const active = new Map<RequestId, Set<AbortController>>()
-  const connect = async (signal: AbortSignal) => {
+export async function startMcpServer(execute: Execute, version: string, address: string) {
+  const sockets = new Set<Socket>()
+  const connect = async (socket: Socket) => {
     const mcp = new McpServer(
       { name: 'nesso', version },
       {
@@ -75,10 +51,7 @@ export async function startMcpServer(
         maxToolInputElements: 20_000,
       },
     )
-    const transport = new StreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-      enableJsonResponse: true,
-    })
+    const transport = new StdioServerTransport(socket, socket, { maxBufferSize: 1_048_576 })
     for (const [name, definition] of Object.entries(mcpTools)) {
       const write = name === 'edit' || name === 'history' || name === 'propose_plugin'
       mcp.registerTool(
@@ -94,7 +67,7 @@ export async function startMcpServer(
           annotations: { readOnlyHint: !write, destructiveHint: write, openWorldHint: false },
         },
         async (input: unknown, extra: { signal: AbortSignal }) => {
-          const aborted = AbortSignal.any([signal, extra.signal])
+          const aborted = AbortSignal.any([extra.signal, AbortSignal.timeout(120_000)])
           const result =
             name === 'propose_plugin'
               ? await proposeDirectory(input, (forwarded) => execute(name, forwarded, aborted))
@@ -117,109 +90,40 @@ export async function startMcpServer(
         },
       )
     }
+    transport.onclose = () => socket.destroy()
+    socket.once('close', () => void mcp.close())
     await mcp.connect(transport)
-    return { mcp, transport }
   }
-  let requests = 0
-  let host = ''
-  const server = createServer(async (request, response) => {
-    response.setHeader('Cache-Control', 'no-store')
-    if (request.headers.host !== host || request.headers.origin !== undefined) {
-      response.writeHead(403).end()
-      return
-    }
-    const supplied = Buffer.from(request.headers.authorization ?? '')
-    if (supplied.length !== authorization.length || !timingSafeEqual(supplied, authorization)) {
-      response.setHeader('WWW-Authenticate', 'Bearer')
-      response.writeHead(401).end()
-      return
-    }
-    if (request.url !== '/mcp') {
-      response.writeHead(404).end()
-      return
-    }
-    if (request.method !== 'POST') {
-      response.setHeader('Allow', 'POST')
-      response.writeHead(405).end()
-      return
-    }
-    if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
-      response.writeHead(415).end()
-      return
-    }
-    if (requests >= 16) {
-      response.writeHead(429).end()
-      return
-    }
-    requests++
-    const controller = new AbortController()
-    const signal = AbortSignal.any([
-      controller.signal,
-      lifetime.signal,
-      AbortSignal.timeout(120_000),
-    ])
-    const cancel = () => controller.abort()
-    const expire = () => {
-      controller.abort()
-      if (!response.writableFinished) response.destroy()
-    }
-    signal.addEventListener('abort', expire, { once: true })
-    response.once('close', cancel)
-    let connection: Awaited<ReturnType<typeof connect>> | undefined
-    let id: RequestId | undefined
-    try {
-      const body = JSONRPCMessageSchema.parse(await bodyOf(request))
-      signal.throwIfAborted()
-      const cancelled = CancelledNotificationSchema.safeParse(body)
-      if (cancelled.success) {
-        const { requestId } = cancelled.data.params
-        if (requestId !== undefined)
-          for (const pending of active.get(requestId) ?? []) pending.abort()
-        response.writeHead(202).end()
-        return
-      }
-      if (isJSONRPCRequest(body)) {
-        id = body.id
-        active.set(id, (active.get(id) ?? new Set()).add(controller))
-      }
-      connection = await connect(signal)
-      await connection.transport.handleRequest(request, response, body)
-    } catch (error) {
-      if (!response.headersSent && !response.destroyed)
-        response.writeHead(error instanceof ElectronError ? 413 : 400).end()
-    } finally {
-      signal.removeEventListener('abort', expire)
-      controller.abort()
-      response.removeListener('close', cancel)
-      if (id !== undefined) {
-        const pending = active.get(id)!
-        pending.delete(controller)
-        if (!pending.size) active.delete(id)
-      }
-      await connection?.mcp.close()
-      requests--
-    }
+  const server = createServer((socket) => {
+    sockets.add(socket)
+    socket.once('close', () => sockets.delete(socket))
+    socket.on('error', () => socket.destroy())
+    connect(socket).catch(() => socket.destroy())
   })
-  server.requestTimeout = 120_000
-  server.headersTimeout = 10_000
   server.maxConnections = 32
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(port, '127.0.0.1', () => {
-      host = `127.0.0.1:${(server.address() as { port: number }).port}`
-      server.removeListener('error', reject)
-      resolve()
+  const unix = !address.startsWith('\\\\.\\pipe\\')
+  try {
+    if (unix) await rm(address, { force: true })
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      const umask = unix ? process.umask(0o077) : undefined
+      try {
+        server.listen(address, () => {
+          server.removeListener('error', reject)
+          resolve()
+        })
+      } finally {
+        if (umask !== undefined) process.umask(umask)
+      }
     })
-  }).catch(() => {
-    throw failure('mcpPortUnavailable')
-  })
+  } catch {
+    server.close()
+    throw failure('mcpSocketUnavailable')
+  }
   return {
-    state: { url: `http://${host}/mcp` },
-    token,
     close: async () => {
-      lifetime.abort()
       const closed = new Promise<void>((resolve) => server.close(() => resolve()))
-      server.closeAllConnections()
+      for (const socket of sockets) socket.destroy()
       await closed
     },
   }

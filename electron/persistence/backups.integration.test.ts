@@ -44,7 +44,7 @@ test('manual backups round-trip every record, exclude device secrets and bind co
   const persistence = connectPersistence(host, storage, await loadPersistence(storage))
   assert.equal(await persistence.flush(), true)
   await persistence.dispose()
-  await writeFile(path.join(directory, 'mcp-access.enc'), 'secret')
+  await writeFile(path.join(directory, 'unrelated.txt'), 'secret')
   const backups = createBackups(() => directory, '1.0.0-alpha.33')
   const file = path.join(root, 'backup.json')
   await backups.save(file)

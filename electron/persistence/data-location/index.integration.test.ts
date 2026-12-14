@@ -58,10 +58,10 @@ async function fixture(context: TestContext, committed?: boolean, version: 0 | 1
   return { root, source, destination, bootstrap, identity, files }
 }
 
-test('moves JSON records live and restores the default, leaving credentials and profile files local', async (context) => {
+test('moves JSON records live and restores the default, leaving profile files local', async (context) => {
   const { source, destination } = await fixture(context)
   await mkdir(path.join(source, 'Cache'))
-  await writeFile(path.join(source, 'mcp-access.enc'), 'local secret')
+  await writeFile(path.join(source, 'automatic-backups.json'), 'local settings')
   const location = await createDataLocation(source)
   const storage = createFileStorage(location.directory)
   for (const section of persistenceSections) await storage.write(section, { version: 1 })
@@ -70,8 +70,8 @@ test('moves JSON records live and restores the default, leaving credentials and 
   assert.equal(location.state().cleanupPending, false)
   assert.deepEqual((await readdir(source)).sort(), [
     'Cache',
+    'automatic-backups.json',
     'data-location.json',
-    'mcp-access.enc',
   ])
   assert.deepEqual(
     (await readdir(destination)).sort(),
@@ -87,7 +87,10 @@ test('moves JSON records live and restores the default, leaving credentials and 
   assert.equal(await readFile(path.join(source, backup), 'utf8'), 'complete backup')
   assert.deepEqual(await readdir(destination), [])
   assert.deepEqual(await storage.read('document'), { version: 2 })
-  assert.equal(await readFile(path.join(source, 'mcp-access.enc'), 'utf8'), 'local secret')
+  assert.equal(
+    await readFile(path.join(source, 'automatic-backups.json'), 'utf8'),
+    'local settings',
+  )
 })
 
 test('rejects occupied, overlapping and invalid destinations, and never transfers symlinked records', async (context) => {

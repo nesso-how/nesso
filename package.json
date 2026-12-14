@@ -6,7 +6,7 @@
   "homepage": "https://nesso.how",
   "license": "MIT",
   "type": "module",
-  "main": "dist-electron/electron/main.js",
+  "main": "dist-electron/electron/index.js",
   "scripts": {
     "postinstall": "pnpm build:packages",
     "dev": "pnpm build:plugins && vite",

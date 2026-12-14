@@ -48,12 +48,11 @@ export function watchMcpState(
 }
 
 const issueKeys = [
-  'mcpPortUnavailable',
+  'mcpSocketUnavailable',
   'mcpCopyFailure',
   'mcpConnectFailure',
   'mcpClaudeOpenFailure',
   'mcpCodexUnsafe',
-  'mcpCodexStale',
   'mcpLmStudioOpenFailure',
 ] as const
 export const mcpIssueText = (message: string, t: (key: (typeof issueKeys)[number]) => string) =>
