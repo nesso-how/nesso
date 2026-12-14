@@ -187,7 +187,7 @@ const mcp: McpBridge = {
   getState: () => ipcRenderer.invoke('mcp:state'),
   setEnabled: (enabled) => ipcRenderer.invoke('mcp:enabled', enabled),
   copyCommand: () => ipcRenderer.invoke('mcp:copy-command'),
-  connect: (client) => ipcRenderer.invoke('mcp:connect', client),
+  connect: (client, configFile) => ipcRenderer.invoke('mcp:connect', client, configFile),
   subscribeState: (listener) => {
     const receive = (_event: unknown, state: McpState) => listener(state)
     ipcRenderer.on('mcp:state', receive)

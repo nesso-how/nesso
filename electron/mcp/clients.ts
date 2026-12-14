@@ -1,8 +1,22 @@
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import { lstatSync } from 'node:fs'
+import {
+  chmod,
+  lstat,
+  lutimes,
+  mkdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { crc32 } from 'node:zlib'
+import { applyEdits, modify, parseTree, type Node, type ParseError } from 'jsonc-parser'
 import { relay } from './relay.ts'
 
 export type McpCommand = { readonly command: string; readonly args: readonly string[] }
@@ -20,6 +34,23 @@ export const commandLine = ({ command, args }: McpCommand, platform = process.pl
 
 export const codexConfigFile = () =>
   path.join(process.env.CODEX_HOME || path.join(homedir(), '.codex'), 'config.toml')
+
+const isMissing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT'
+
+const configEntryExists = (file: string) => {
+  try {
+    return !!lstatSync(file, { throwIfNoEntry: false })
+  } catch {
+    return true
+  }
+}
+
+export function opencodeConfigFile(configHome = process.env.XDG_CONFIG_HOME) {
+  const directory = path.resolve(configHome || path.join(homedir(), '.config'), 'opencode')
+  const jsonc = path.join(directory, 'opencode.jsonc')
+  const json = path.join(directory, 'opencode.json')
+  return !configEntryExists(jsonc) && configEntryExists(json) ? json : jsonc
+}
 
 const keyPath = (key: string) =>
   key.split('.').map((part) => part.trim().replace(/^(["'])(.*)\1$/, '$2'))
@@ -84,31 +115,98 @@ export function withCodexServer(text: string, { command, args }: McpCommand) {
   return lines.join(text.includes('\r\n') ? '\r\n' : '\n')
 }
 
-export async function connectCodex(command: McpCommand) {
-  const config = codexConfigFile()
-  const file = await realpath(config).catch(() =>
-    lstat(config).then(
-      () => '',
-      () => config,
-    ),
-  )
-  if (!file) return false
-  let text = ''
-  try {
-    text = await readFile(file, 'utf8')
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+const opencodeServerPath = ['mcp', 'servers', 'nesso']
+
+function canEditOpencode(root?: Node) {
+  let node = root
+  for (const key of opencodeServerPath) {
+    if (!node) return true
+    if (node.type !== 'object') return false
+    const matches = node.children?.filter(({ children }) => children?.[0]?.value === key) ?? []
+    if (matches.length > 1) return false
+    node = matches[0]?.children?.[1]
   }
-  const next = withCodexServer(text, command)
+  return true
+}
+
+function addOpencodeEntry(text: string, command: readonly string[], eol: string) {
+  const indent = /^([ \t]+)"/m.exec(text)?.[1] ?? '  '
+  const server = { type: 'local', command }
+  const getInsertionIndex = () => 0
+  const [unformatted] = modify(text, opencodeServerPath, server, { getInsertionIndex })
+  const [formatted] = modify(text, opencodeServerPath, server, {
+    formattingOptions: { insertSpaces: !indent.startsWith('\t'), tabSize: indent.length, eol },
+    getInsertionIndex,
+  })
+  const prefix = text.slice(formatted.offset, unformatted.offset)
+  const suffix = text.slice(
+    unformatted.offset + unformatted.length,
+    formatted.offset + formatted.length,
+  )
+  const preservesNeighbors =
+    formatted.content.startsWith(prefix) && formatted.content.endsWith(suffix)
+  return applyEdits(text, [preservesNeighbors ? formatted : unformatted])
+}
+
+function withOpencodeServer(original: string, { command, args }: McpCommand) {
+  const bom = original.startsWith('\uFEFF') ? '\uFEFF' : ''
+  const text = original.slice(bom.length)
+  const errors: ParseError[] = []
+  const root = parseTree(text, errors, { allowTrailingComma: true, allowEmptyContent: true })
+  if (errors.length || !canEditOpencode(root)) return 'unsafe'
+  const eol = text.includes('\r\n') ? '\r\n' : '\n'
+  const next = addOpencodeEntry(root ? text : '', [command, ...args], eol)
+  if (root) return bom + next
+  const comments = text.trim() ? `${text.trimEnd()}${eol}` : ''
+  return `${bom}${comments}${next}${eol}`
+}
+
+const missingEntry = (error: unknown) => {
+  if (!isMissing(error)) throw error
+}
+
+async function readConfig(config: string) {
+  const file = await realpath(config).catch(missingEntry)
+  if (!file) {
+    if (await lstat(config).catch(missingEntry)) return
+    return { file: config, text: '', mode: undefined }
+  }
+  const info = await stat(file)
+  if (!info.isFile()) return
+  return { file, text: await readFile(file, 'utf8'), mode: info.mode & 0o777 }
+}
+
+export const connectCodex = (command: McpCommand) =>
+  updateConfig(codexConfigFile(), (text) => withCodexServer(text, command), false)
+
+export async function connectOpencode(config: string, command: McpCommand) {
+  const updated = await updateConfig(config, (text) => withOpencodeServer(text, command), true)
+  if (updated) await notifyOpencodeConfigWatcher(config).catch(() => undefined)
+  return updated
+}
+
+async function notifyOpencodeConfigWatcher(config: string) {
+  if (!(await lstat(config)).isSymbolicLink()) return
+  const now = new Date()
+  await lutimes(config, now, now)
+}
+
+async function updateConfig(config: string, edit: (text: string) => string, preserveMode: boolean) {
+  const previous = await readConfig(config)
+  if (!previous) return false
+  const { file, text, mode } = previous
+  const next = edit(text)
   if (next === 'unsafe') return false
+  if (preserveMode && next === text) return true
   await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
   const temp = `${file}.${randomUUID()}.tmp`
   try {
     await writeFile(temp, next, { mode: 0o600, flush: true })
+    if (preserveMode && mode !== undefined && process.platform !== 'win32') await chmod(temp, mode)
+    if (!isDeepStrictEqual(await readConfig(config), previous)) return false
     await rename(temp, file)
-  } catch (error) {
+  } finally {
     await rm(temp, { force: true })
-    throw error
   }
   return true
 }

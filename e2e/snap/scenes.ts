@@ -210,7 +210,10 @@ export const scenes: Record<string, Scene> = {
         command: '/Applications/Nesso.app/Contents/MacOS/Nesso mcp',
         running: false,
         changing: false,
-        configFiles: { codex: '~/.codex/config.toml' },
+        configFiles: {
+          codex: '~/.codex/config.toml',
+          opencode: '~/.config/opencode/opencode.jsonc',
+        },
       },
     },
     steps: (labels) => [

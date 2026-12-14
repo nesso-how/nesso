@@ -45,6 +45,12 @@ const clients: Record<
     description: 'mcpLmStudioDescription',
     connected: 'mcpLmStudioOpened',
   },
+  opencode: {
+    title: 'mcpOpencode',
+    description: 'mcpOpencodeDescription',
+    connected: 'mcpOpencodeConnected',
+    confirm: { title: 'mcpOpencodeConfirmTitle', description: 'mcpOpencodeConfirmDescription' },
+  },
 }
 const warn = (t: Translate, issue?: string, title = t('mcpFailure')) =>
   notifications.api.notify({ tone: 'warning', title, description: issue && mcpIssueText(issue, t) })
@@ -205,7 +211,7 @@ function McpClients({
         const started = await setMcpEnabled(bridge, host.store, true)
         if ('issues' in started) return warn(t, issues(started), t(title))
       }
-      const result = await bridge.connect(client)
+      const result = await bridge.connect(client, state.configFiles[client])
       if ('issues' in result) warn(t, issues(result), t(title))
       else notifications.api.notify({ tone: 'info', title: t(title), description: t(connected) })
     } catch {

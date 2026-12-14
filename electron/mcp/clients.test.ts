@@ -1,6 +1,25 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
-import { commandLine, lmStudioLink, withCodexServer } from './clients.ts'
+import {
+  chmod,
+  lstat,
+  lutimes,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import test, { type TestContext } from 'node:test'
+import {
+  commandLine,
+  connectOpencode,
+  lmStudioLink,
+  opencodeConfigFile,
+  withCodexServer,
+} from './clients.ts'
 
 const command = { command: '/Applications/Nesso Beta.app/Contents/MacOS/Nesso', args: ['mcp'] }
 const block = `[mcp_servers.nesso]
@@ -83,3 +102,88 @@ test('The LM Studio link and the copied command run the Nesso executable as a br
     '/opt/Nesso-x64.AppImage mcp',
   )
 })
+
+async function temporaryHome(t: TestContext) {
+  const home = await mkdtemp(path.join(tmpdir(), 'nesso-opencode-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  return home
+}
+
+test('OpenCode creates JSONC and prefers it when both global config files exist', async (t) => {
+  const home = await temporaryHome(t)
+  const json = path.join(home, 'opencode', 'opencode.json')
+  const jsonc = `${json}c`
+  assert.equal(opencodeConfigFile(home), jsonc)
+  assert.equal(await connectOpencode(jsonc, command), true)
+  assert.deepEqual(JSON.parse(await readFile(jsonc, 'utf8')), {
+    mcp: { servers: { nesso: { type: 'local', command: [command.command, 'mcp'] } } },
+  })
+  await writeFile(json, '{ "model" :   "original" }')
+  assert.equal(opencodeConfigFile(home), jsonc)
+  await rm(jsonc)
+  assert.equal(opencodeConfigFile(home), json)
+  assert.equal(await connectOpencode(json, command), true)
+  assert.match(await readFile(json, 'utf8'), / "model" :   "original" \}$/)
+})
+
+test('OpenCode replaces just the legacy Nesso entry and preserves comments and line endings', async (t) => {
+  const file = path.join(await temporaryHome(t), 'opencode.jsonc')
+  const legacy = '{"type":"remote","headers":{"Authorization":"Bearer {env:EXAMPLE}"}}'
+  const previous = `{
+\t"mcp": {
+\t\t"servers": {
+\t\t\t"nesso": ${legacy}, // keep
+\t\t\t"other": {},
+\t\t},
+\t},
+}
+`.replaceAll('\n', '\r\n')
+  await writeFile(file, previous)
+  const dev = { ...command, args: ['/checkout/Nesso dev', 'mcp'] }
+  const local = { type: 'local', command: [dev.command, ...dev.args] }
+  const replacement = JSON.stringify(local, null, '\t').replaceAll('\n', '\r\n\t\t\t')
+  assert.equal(await connectOpencode(file, dev), true)
+  assert.equal(await readFile(file, 'utf8'), previous.replace(legacy, replacement))
+  const { ino } = await stat(file)
+  assert.equal(await connectOpencode(file, dev), true)
+  assert.equal((await stat(file)).ino, ino)
+})
+
+test('OpenCode leaves unsafe or ambiguous files unchanged', async (t) => {
+  const file = path.join(await temporaryHome(t), 'opencode.jsonc')
+  for (const text of [
+    '{',
+    '[]',
+    '{"mcp":[]}',
+    '{"mcp":{"servers":null}}',
+    '{"mcp":{},"mcp":{}}',
+    '{"mcp":{"servers":{"nesso":{},"nesso":{}}}}',
+  ]) {
+    await writeFile(file, text)
+    assert.equal(await connectOpencode(file, command), false, text)
+    assert.equal(await readFile(file, 'utf8'), text)
+  }
+})
+
+test(
+  'OpenCode keeps config symlinks, preserves target permissions and notifies the config watcher',
+  {
+    skip: process.platform === 'win32',
+  },
+  async (t) => {
+    const home = await temporaryHome(t)
+    const file = path.join(home, 'opencode.jsonc')
+    const target = path.join(home, 'dotfiles.jsonc')
+    await symlink(target, file)
+    assert.equal(await connectOpencode(file, command), false)
+    await writeFile(target, '// config for OpenCode\n')
+    await chmod(target, 0o664)
+    await lutimes(file, 0, 0)
+    assert.equal(await connectOpencode(file, command), true)
+    const link = await lstat(file)
+    assert.equal(link.isSymbolicLink(), true)
+    assert.ok(link.mtimeMs > 0)
+    assert.equal((await stat(target)).mode & 0o777, 0o664)
+    assert.match(await readFile(target, 'utf8'), /^\/\/ config for OpenCode\n\{\n/)
+  },
+)
