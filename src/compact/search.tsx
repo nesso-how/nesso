@@ -4,7 +4,7 @@ import { ChevronRight, Search } from 'lucide-react'
 import type { ComponentProps } from 'react'
 import { useTranslation } from '@/i18n'
 import { useNessoStore } from '@/store'
-import { conceptHomes, noteExcerpt, withContainingMaps } from '@/graph/search'
+import { conceptHomes, withContainingMaps } from '@/graph/search'
 import {
   SearchDialog,
   type SearchLook,
@@ -13,7 +13,7 @@ import {
 import { CanvasIcon } from '@/components/app/CanvasIcon'
 import { ConceptSwatch } from '@/components/app/ConceptSwatch'
 
-function Result({ result, query, highlight }: SearchResultProps) {
+function Result({ result, excerpt, highlight }: SearchResultProps) {
   const t = useTranslation()
   const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale)
   const maps = useNessoStore((state) => state.workspace.maps)
@@ -25,6 +25,9 @@ function Result({ result, query, highlight }: SearchResultProps) {
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-base leading-[22px] break-words">{highlight(result.label)}</span>
+          {excerpt && (
+            <span className="truncate text-sm leading-5 text-muted-foreground">{excerpt}</span>
+          )}
           <span className="truncate text-sm leading-5 text-muted-foreground">
             {t('conceptCount', { count: result.count })}
           </span>
@@ -33,22 +36,19 @@ function Result({ result, query, highlight }: SearchResultProps) {
       </ComboboxItem>
     )
   }
-  const home = conceptHomes(maps, result.id)
-  const homes = home.homes
-  const color = result.color ?? home.color
-  const excerpt = noteExcerpt(result.label, result.notes, query)
-  const detail = excerpt
-    ? highlight(excerpt)
-    : homes.length > 0
+  const { homes, color } = conceptHomes(maps, result.id)
+  const detail =
+    excerpt ??
+    (homes.length > 0
       ? t('searchInMaps', {
           names: new Intl.ListFormat(locale, { type: 'conjunction' }).format(
             homes.map(({ name }) => name),
           ),
         })
-      : null
+      : null)
   return (
     <ComboboxItem value={result} className="search-row">
-      <ConceptSwatch color={color} />
+      <ConceptSwatch color={result.color ?? color} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-base leading-[22px] break-words">
           {highlight(result.label || t('concept'))}

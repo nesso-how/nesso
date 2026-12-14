@@ -11,7 +11,7 @@ import { matchesShortcut, type WorkspaceMap } from '@nesso-how/core'
 import { CornerDownLeft, Plus, Search, Workflow, X } from 'lucide-react'
 import { useNessoStore } from '@/store'
 import { useTranslation } from '@/i18n'
-import { searchGraph, type SearchResult } from '@/graph/search'
+import { noteExcerpt, searchGraph, type SearchResult } from '@/graph/search'
 import type { HostStore } from '@/store/types'
 import { ConceptSwatch } from './ConceptSwatch'
 
@@ -19,7 +19,7 @@ type SearchFilter = 'all' | 'here' | SearchResult['kind']
 
 export type SearchResultProps = {
   result: SearchResult
-  query: string
+  excerpt?: ReactNode
   highlight: (label: string) => ReactNode
   onAdd?: () => void
 }
@@ -53,7 +53,7 @@ export type SearchLook = {
   readonly Footer?: ComponentType<{ inMap: boolean }>
 }
 
-function DesktopResult({ result, highlight, onAdd }: SearchResultProps) {
+function DesktopResult({ result, excerpt, highlight, onAdd }: SearchResultProps) {
   const t = useTranslation()
   return (
     <ComboboxItem value={result} className="group flex min-h-11 items-center gap-3 px-3 py-2.5">
@@ -64,8 +64,9 @@ function DesktopResult({ result, highlight, onAdd }: SearchResultProps) {
           <ConceptSwatch color={result.color} />
         )}
       </span>
-      <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px]">
-        {highlight(result.label || t('concept'))}
+      <span className="min-w-0 flex-1 text-[13px] leading-[18px]">
+        <span className="block truncate">{highlight(result.label || t('concept'))}</span>
+        {excerpt && <span className="block truncate text-muted-foreground">{excerpt}</span>}
       </span>
       {result.kind === 'map' && (
         <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
@@ -372,15 +373,18 @@ export function SearchDialog({
                 </Combobox.GroupLabel>
                 <div className={classes.group}>
                   <Combobox.Collection>
-                    {(result: SearchResult) => (
-                      <Result
-                        key={`${result.kind}:${result.id}`}
-                        result={result}
-                        query={query}
-                        highlight={highlight}
-                        onAdd={outside(result) ? () => choose(result, true) : undefined}
-                      />
-                    )}
+                    {(result: SearchResult) => {
+                      const excerpt = noteExcerpt(result.label, result.notes, query)
+                      return (
+                        <Result
+                          key={`${result.kind}:${result.id}`}
+                          result={result}
+                          excerpt={excerpt && highlight(excerpt)}
+                          highlight={highlight}
+                          onAdd={outside(result) ? () => choose(result, true) : undefined}
+                        />
+                      )
+                    }}
                   </Combobox.Collection>
                 </div>
               </Combobox.Group>
