@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createNessoStore } from './create.ts'
-import { cycleTerm, graphOverlay } from './graph-filter.ts'
+import { cycleTerm, graphOverlay, outlineColors } from './graph-filter.ts'
 import { buildDeleteMapOperations, exclusiveConceptIds } from './maps.ts'
 import type { GraphFilterTerm } from '@nesso-how/core'
 
@@ -192,4 +192,17 @@ test('the graph filter is saved in the workspace without history and never hides
   ])
   store.applyOperations([{ kind: 'document.reset', id: 'urn:document' }])
   assert.equal(store.getState().workspace.graphFilterTerms, undefined)
+})
+
+test('highlighted maps get distinct colors, at least a quarter turn apart up to four', () => {
+  const ids = Array.from({ length: 9 }, (_, index) => `urn:map:${index}`)
+  assert.equal(new Set(outlineColors(ids.slice(0, 8))).size, 8)
+  const hue = (color: string) => Number(color.match(/(\d+)\)$/)![1])
+  for (let start = 0; start < 6; start++) {
+    const spread = outlineColors(ids.slice(start, start + 4)).map(hue)
+    for (const [index, a] of spread.entries())
+      for (const b of spread.slice(index + 1))
+        assert.ok(Math.min(Math.abs(a - b), 360 - Math.abs(a - b)) >= 90, `${a} ${b}`)
+  }
+  assert.deepEqual(outlineColors(ids.slice(0, 2)), outlineColors(ids).slice(0, 2))
 })

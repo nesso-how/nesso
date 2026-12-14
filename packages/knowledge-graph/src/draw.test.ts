@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { draw, readTheme } from './draw.ts'
-import { outlineColors, type GraphOverlay } from './overlay.ts'
+import type { GraphOverlay } from './overlay.ts'
 
 const bubbles = ['a', 'b', 'c'].map((id, index) => ({
   id,
@@ -187,17 +187,4 @@ test('zoomed out, lanes keep a minimum width so the relation line never covers o
       ['three', 1.5, [30, 16.5]],
     ],
   )
-})
-
-test('highlighted maps get distinct colors, at least a quarter turn apart up to four', () => {
-  const ids = Array.from({ length: 9 }, (_, index) => `urn:map:${index}`)
-  assert.equal(new Set(outlineColors(ids.slice(0, 8))).size, 8)
-  const hue = (color: string) => Number(color.match(/(\d+)\)$/)![1])
-  for (let start = 0; start < 6; start++) {
-    const spread = outlineColors(ids.slice(start, start + 4)).map(hue)
-    for (const [index, a] of spread.entries())
-      for (const b of spread.slice(index + 1))
-        assert.ok(Math.min(Math.abs(a - b), 360 - Math.abs(a - b)) >= 90, `${a} ${b}`)
-  }
-  assert.deepEqual(outlineColors(ids.slice(0, 2)), outlineColors(ids).slice(0, 2))
 })
