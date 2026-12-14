@@ -10,7 +10,7 @@ import {
   ListRowDetail,
   ListRowTitle,
 } from '@nesso-how/ui'
-import { Check, Copy, Eye, EyeOff, Play, RefreshCw, Square } from 'lucide-react'
+import { Check, Copy, Play, RefreshCw, Square } from 'lucide-react'
 import type { AiResult } from '@nesso-how/ai'
 import type { McpBridge, McpClient, McpState } from '../../../electron/mcp/bridge'
 import { useTranslation } from '@/i18n'
@@ -57,16 +57,12 @@ export function McpSettings({ bridge }: { bridge: McpBridge }) {
   const id = useId()
   const [state, setState] = useState<McpState | null>(null)
   const [busy, setBusy] = useState(false)
-  const [showToken, setShowToken] = useState(false)
-  const [confirming, setConfirming] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [copiedUrl, setCopiedUrl] = useState(false)
-  const [copiedToken, setCopiedToken] = useState(false)
+  const [copied, setCopied] = useState(false)
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const clearCopied = () => {
     clearTimeout(copiedTimer.current)
-    setCopiedUrl(false)
-    setCopiedToken(false)
+    setCopied(false)
   }
   useEffect(() => {
     const unwatch = watchMcpState(
@@ -74,7 +70,6 @@ export function McpSettings({ bridge }: { bridge: McpBridge }) {
       (next) => {
         setState(next)
         clearCopied()
-        setShowToken(false)
       },
       (message) => {
         setFailed(true)
@@ -92,7 +87,6 @@ export function McpSettings({ bridge }: { bridge: McpBridge }) {
     try {
       const result = await action()
       if (!('issues' in result)) setState(result.value)
-      else if (issues(result) === 'mcpCodexStale') warn(t, 'mcpCodexStale', t('mcpCodex'))
       else warn(t, issues(result))
     } catch {
       warn(t)
@@ -100,12 +94,11 @@ export function McpSettings({ bridge }: { bridge: McpBridge }) {
       setBusy(false)
     }
   }
-  const copy = async (kind: 'url' | 'token') => {
+  const copy = async () => {
     try {
-      const result = await (kind === 'url' ? bridge.copyUrl() : bridge.copyToken())
+      const result = await bridge.copyCommand()
       if ('issues' in result) return warn(t, 'mcpCopyFailure')
-      if (kind === 'url') setCopiedUrl(true)
-      else setCopiedToken(true)
+      setCopied(true)
       clearTimeout(copiedTimer.current)
       copiedTimer.current = setTimeout(clearCopied, 2500)
     } catch {
@@ -161,85 +154,30 @@ export function McpSettings({ bridge }: { bridge: McpBridge }) {
           </>
         )}
         {state && (
-          <div className="mcp-credentials">
-            <Field className="mcp-field">
-              <Label htmlFor={`${id}-url`}>{t('mcpUrl')}</Label>
-              <div className="mcp-credential">
-                <Input
-                  id={`${id}-url`}
-                  value={state.url}
-                  readOnly
-                  spellCheck={false}
-                  className="mcp-credential-input"
-                />
-                <div className="mcp-credential-actions">
-                  <IconButton
-                    aria-label={t(copiedUrl ? 'mcpUrlCopied' : 'mcpCopyUrl')}
-                    title={t(copiedUrl ? 'mcpUrlCopied' : 'mcpCopyUrl')}
-                    disabled={working}
-                    onClick={() => void copy('url')}
-                  >
-                    {copiedUrl ? <Check /> : <Copy />}
-                  </IconButton>
-                </div>
+          <Field className="mcp-field">
+            <Label htmlFor={`${id}-command`}>{t('mcpCommand')}</Label>
+            <div className="mcp-credential">
+              <Input
+                id={`${id}-command`}
+                value={state.command}
+                readOnly
+                spellCheck={false}
+                className="mcp-credential-input"
+              />
+              <div className="mcp-credential-actions">
+                <IconButton
+                  aria-label={t(copied ? 'mcpCommandCopied' : 'mcpCopyCommand')}
+                  title={t(copied ? 'mcpCommandCopied' : 'mcpCopyCommand')}
+                  disabled={working}
+                  onClick={() => void copy()}
+                >
+                  {copied ? <Check /> : <Copy />}
+                </IconButton>
               </div>
-            </Field>
-            <Field className="mcp-field">
-              <Label htmlFor={`${id}-token`}>{t('mcpToken')}</Label>
-              <div className="mcp-credential">
-                <Input
-                  id={`${id}-token`}
-                  type={showToken ? 'text' : 'password'}
-                  value={state.token}
-                  readOnly
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="mcp-credential-input mcp-credential-input-multiple"
-                />
-                <div className="mcp-credential-actions">
-                  <IconButton
-                    aria-label={t(showToken ? 'mcpHideToken' : 'mcpShowToken')}
-                    title={t(showToken ? 'mcpHideToken' : 'mcpShowToken')}
-                    aria-pressed={showToken}
-                    disabled={working}
-                    onClick={() => setShowToken(!showToken)}
-                  >
-                    {showToken ? <EyeOff /> : <Eye />}
-                  </IconButton>
-                  <IconButton
-                    aria-label={t('mcpRegenerate')}
-                    title={t('mcpRegenerate')}
-                    disabled={working}
-                    onClick={() => setConfirming(true)}
-                  >
-                    <RefreshCw />
-                  </IconButton>
-                  <IconButton
-                    aria-label={t(copiedToken ? 'mcpTokenCopied' : 'mcpCopyToken')}
-                    title={t(copiedToken ? 'mcpTokenCopied' : 'mcpCopyToken')}
-                    disabled={working}
-                    onClick={() => void copy('token')}
-                  >
-                    {copiedToken ? <Check /> : <Copy />}
-                  </IconButton>
-                </div>
-              </div>
-            </Field>
-          </div>
+            </div>
+          </Field>
         )}
       </section>
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={t('mcpRegenerateTitle')}
-        description={t('mcpRegenerateDescription')}
-        cancelLabel={t('cancel')}
-        confirmLabel={t('mcpRegenerate')}
-        onConfirm={() => {
-          setConfirming(false)
-          void run(bridge.regenerateAccess)
-        }}
-      />
     </>
   )
 }

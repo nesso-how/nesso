@@ -897,10 +897,6 @@
   --mcp-status-dot-opacity: 1;
   color: color-mix(in srgb, #934a35 60%, var(--foreground));
 }
-.mcp-credentials {
-  display: grid;
-  gap: 12px;
-}
 .mcp-field.nesso-field {
   grid-template-columns: 76px minmax(0, 1fr);
   gap: 12px;
@@ -910,9 +906,6 @@
 }
 .mcp-credential-input.nesso-input {
   padding-right: 36px;
-}
-.mcp-credential-input-multiple.nesso-input {
-  padding-right: 96px;
 }
 .mcp-credential-actions {
   position: absolute;

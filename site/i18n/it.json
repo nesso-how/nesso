@@ -73,7 +73,7 @@
   "connect": "Connetti",
   "mcpDescription": "Da Impostazioni → AI puoi collegare Claude Desktop, ChatGPT Desktop, Codex o un altro client MCP.",
   "private": "Privato",
-  "privacyDescription": "Il server MCP è raggiungibile solo dal tuo computer e richiede un token di accesso.",
+  "privacyDescription": "Il server MCP non apre porte di rete.",
   "undoable": "Annullabile",
   "undoDescription": "Le modifiche visibili possono applicarsi subito, con una notifica per annullarle. Le altre attendono la tua approvazione. Puoi annullarle tutte dalla cronologia.",
   "yourData": "I tuoi dati",

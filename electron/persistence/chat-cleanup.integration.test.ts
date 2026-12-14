@@ -16,10 +16,10 @@ test('startup cleanup deletes chat credentials and conversations, leaving other 
     await writeFile(path.join(userData, name), 'secret')
   for (const name of ['conversation.json', `conversation.json.backup-${'b'.repeat(64)}`])
     await writeFile(path.join(data, name), '{}')
-  await writeFile(path.join(userData, 'mcp-access.enc'), 'secret')
+  await writeFile(path.join(userData, 'automatic-backups.json'), '{}')
   await writeFile(path.join(data, 'document.json'), '{}')
   assert.deepEqual(await removeChatData(userData, () => data), [])
-  assert.deepEqual(await readdir(userData), ['mcp-access.enc'])
+  assert.deepEqual(await readdir(userData), ['automatic-backups.json'])
   assert.deepEqual(await readdir(data), ['document.json'])
 })
 

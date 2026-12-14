@@ -14,7 +14,7 @@ flowchart TB
     Definitions -->|Validated definitions| Host
   end
   Host <-->|Restricted IPC| Desktop["Electron main: files, persistence, plugins, MCP"]
-  Desktop <-->|Authenticated local MCP| Assistant["External assistant"]
+  Desktop <-->|Local socket MCP| Assistant["External assistant"]
 ```
 
 ## Glossary
@@ -67,7 +67,7 @@ The desktop data folder shown under **Settings → General → Local data** cont
 
 At startup the host validates these records and migrates supported versions before autosave begins. If a record can't be read, Nesso reports it and won't overwrite it automatically. When you close the desktop app, Nesso waits for pending saves, and if one fails it tells you and lets you keep the app open.
 
-By default the data folder is the Electron user profile. If you move it, the profile still holds `data-location.json` (where to find the records), `plugins/` (installed packages), and `mcp-access.enc` (the encrypted MCP access token). Automatic backups default to `backups/` in that profile and can be placed elsewhere. An app backup includes the three application records, while a JSON-LD export carries only graph data for sharing. See [compatibility and migrations](compatibility.md) for the format index and restore policy.
+By default the data folder is the Electron user profile. If you move it, the profile still holds `data-location.json` (where to find the records), `plugins/` (installed packages), and `mcp.sock` (the MCP socket, created so only your user account can open it; Windows uses a named pipe instead). Automatic backups default to `backups/` in that profile and can be placed elsewhere. An app backup includes the three application records, while a JSON-LD export carries only graph data for sharing. See [compatibility and migrations](compatibility.md) for the format index and restore policy.
 
 ## Where to work
 

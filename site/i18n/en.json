@@ -73,7 +73,7 @@
   "connect": "Connect",
   "mcpDescription": "In Settings → AI, connect Claude Desktop, ChatGPT Desktop, Codex, or another MCP client.",
   "private": "Private",
-  "privacyDescription": "The MCP server listens only on your computer and requires an access token.",
+  "privacyDescription": "The MCP server opens no network port.",
   "undoable": "Undoable",
   "undoDescription": "Visible edits can apply right away with an Undo notification. Other edits wait for your approval. Both go into your undo history.",
   "yourData": "Your data",

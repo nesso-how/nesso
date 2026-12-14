@@ -1,22 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { lmStudioLink, withCodexServer } from './clients.ts'
+import { commandLine, lmStudioLink, withCodexServer } from './clients.ts'
 
-const url = 'http://127.0.0.1:3210/mcp'
-const token = 'a'.repeat(64)
+const command = { command: '/Applications/Nesso Beta.app/Contents/MacOS/Nesso', args: ['mcp'] }
 const block = `[mcp_servers.nesso]
-url = "${url}"
-http_headers = { Authorization = "Bearer ${token}" }`
+command = "${command.command}"
+args = ["mcp"]`
 
 test('Codex configuration gains or replaces only the Nesso server table', () => {
-  assert.equal(withCodexServer('', url, token), `${block}\n`)
+  assert.equal(withCodexServer('', command), `${block}\n`)
   const other = `model = "x" # keep
 
 [mcp_servers.other]
 url = "http://127.0.0.1:1/mcp"
 `
-  assert.equal(withCodexServer(other, url, token), `${other.trimEnd()}\n\n${block}\n`)
-  assert.equal(withCodexServer(other, url, token, true), 'absent')
+  assert.equal(withCodexServer(other, command), `${other.trimEnd()}\n\n${block}\n`)
   const existing = `instructions = """
 \\"""
 [mcp_servers.nesso]
@@ -46,16 +44,9 @@ ${block}
 memories = true
 d = '"""'
 e = "'''"`
-  assert.equal(withCodexServer(existing, url, token), replaced)
-  assert.equal(withCodexServer(existing, url, token, true), 'unsafe')
-  const rotated = replaced.replace(token, 'old')
-  assert.equal(withCodexServer(rotated, url, token, true), replaced)
+  assert.equal(withCodexServer(existing, command), replaced)
   assert.equal(
-    withCodexServer(rotated.replace('" }', '", X-Profile = "p" }'), url, token, true),
-    'unsafe',
-  )
-  assert.equal(
-    withCodexServer(existing.replaceAll('\n', '\r\n'), url, token),
+    withCodexServer(existing.replaceAll('\n', '\r\n'), command),
     replaced.replaceAll('\n', '\r\n'),
   )
 })
@@ -71,15 +62,24 @@ test('Codex configuration is left untouched when Nesso is defined in another for
     '[mcp_servers."\\u006eesso"]\nurl = "x"',
     'instructions = """\n[mcp_servers.nesso]',
   ])
-    assert.equal(withCodexServer(text, url, token), 'unsafe', text)
+    assert.equal(withCodexServer(text, command), 'unsafe', text)
 })
 
-test('The LM Studio link carries the Nesso server URL and bearer token', () => {
-  const link = new URL(lmStudioLink(url, token))
+test('The LM Studio link and the copied command run the Nesso executable as a bridge', () => {
+  const link = new URL(lmStudioLink(command))
   assert.equal(`${link.protocol}//${link.host}`, 'lmstudio://add_mcp')
   assert.equal(link.searchParams.get('name'), 'nesso')
-  assert.deepEqual(JSON.parse(atob(link.searchParams.get('config')!)), {
-    url,
-    headers: { Authorization: `Bearer ${token}` },
-  })
+  assert.deepEqual(JSON.parse(atob(link.searchParams.get('config')!)), command)
+  assert.equal(
+    commandLine({ command: "/Apps/Nesso $Edition's.app/Nesso", args: ['mcp'] }, 'darwin'),
+    `'/Apps/Nesso $Edition'\\''s.app/Nesso' mcp`,
+  )
+  assert.equal(
+    commandLine({ command: 'C:\\Program Files\\Nesso\\Nesso.exe', args: ['mcp'] }, 'win32'),
+    '"C:\\Program Files\\Nesso\\Nesso.exe" mcp',
+  )
+  assert.equal(
+    commandLine({ command: '/opt/Nesso-x64.AppImage', args: ['mcp'] }),
+    '/opt/Nesso-x64.AppImage mcp',
+  )
 })

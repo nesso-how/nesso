@@ -73,7 +73,7 @@
   "connect": "连接助手",
   "mcpDescription": "在「设置 → AI」中连接 Claude Desktop、ChatGPT 桌面版、Codex 或其他 MCP 客户端。",
   "private": "隐私保护",
-  "privacyDescription": "MCP 服务器只在你的电脑上监听，并需要访问令牌。",
+  "privacyDescription": "MCP 服务器不开放任何网络端口。",
   "undoable": "可撤销",
   "undoDescription": "当前视图中可见的修改可以立即生效，通知会提供撤销选项。其他修改需要你批准。两类修改都会进入撤销记录。",
   "yourData": "你的数据",

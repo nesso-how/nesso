@@ -31,8 +31,7 @@ const fixture = (enabled = false, failure?: 'result' | 'reject') => {
   const errors: string[] = []
   let disconnected = false
   const state = {
-    url: 'http://127.0.0.1:3210/mcp',
-    token: '0'.repeat(64),
+    command: '/Applications/Nesso.app/Contents/MacOS/Nesso mcp',
     changing: false,
     configFiles: {},
   }
@@ -46,11 +45,7 @@ const fixture = (enabled = false, failure?: 'result' | 'reject') => {
       if (failure === 'result') return { issues: [{ path: 'mcp', message: 'Port unavailable' }] }
       return { value: { ...state, running: enabled } }
     },
-    copyUrl: async () => ({ value: true }),
-    copyToken: async () => ({ value: true }),
-    regenerateAccess: async () => ({
-      value: { ...state, running: false },
-    }),
+    copyCommand: async () => ({ value: true }),
     connect: async () => ({ value: true }),
     subscribeState: () => () => {},
     subscribeTools: (next) => {
@@ -756,8 +751,7 @@ test('MCP edit results keep changes that exactly fill the size budget and count 
 
 test('MCP status prefers live updates over the initial snapshot and stops after unwatching', async () => {
   const state = {
-    url: 'http://127.0.0.1:3210/mcp',
-    token: '0'.repeat(64),
+    command: '/Applications/Nesso.app/Contents/MacOS/Nesso mcp',
     changing: false,
     configFiles: {},
   }
@@ -821,7 +815,7 @@ test('MCP status prefers live updates over the initial snapshot and stops after 
     ['mcpStopped', 'mcpNotRunning', 'mcpRunning', 'aiSettingsWorking'],
   )
   assert.equal(
-    mcpIssueText('mcpPortUnavailable\nUntrusted request', (key) => `${key}.`),
-    'mcpPortUnavailable.\nUntrusted request',
+    mcpIssueText('mcpSocketUnavailable\nUntrusted request', (key) => `${key}.`),
+    'mcpSocketUnavailable.\nUntrusted request',
   )
 })

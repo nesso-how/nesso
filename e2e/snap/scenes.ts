@@ -207,8 +207,7 @@ export const scenes: Record<string, Scene> = {
     ...desktopSettings,
     settings: {
       mcp: {
-        url: 'http://127.0.0.1:3210/mcp',
-        token: 'example-token',
+        command: '/Applications/Nesso.app/Contents/MacOS/Nesso mcp',
         running: false,
         changing: false,
         configFiles: { codex: '~/.codex/config.toml' },
