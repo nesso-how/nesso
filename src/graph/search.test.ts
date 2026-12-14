@@ -57,6 +57,20 @@ test('search groups maps and concepts, ranks labels before notes, and normalizes
     searchGraph(graph, maps, 'grap', 'Graph').map(({ id }) => id),
     [null],
   )
+  const mapMatches = searchGraph(
+    graph,
+    [
+      { ...maps[0], notes: 'Study with cued recall.' },
+      { id: 'memory-recall', name: 'Memory recall', members: [] },
+    ],
+    'mémory recall',
+    'Graph',
+  ).filter(({ kind }) => kind === 'map')
+  assert.deepEqual(
+    mapMatches.map(({ id }) => id),
+    ['memory-recall', 'memory'],
+  )
+  assert.equal(mapMatches[1].notes, 'Study with cued recall.')
 })
 
 test('suggestions are bounded per group', () => {
@@ -148,15 +162,20 @@ test('adding a concept joins the active map and selects it', () => {
 })
 
 test('compact search adds the maps containing found concepts and excerpts matching notes', () => {
-  const results = searchGraph(graph, maps, 'recall', 'Graph')
+  const relatedMaps = [{ ...maps[0], notes: 'Study with cued recall.' }]
+  const results = withContainingMaps(
+    searchGraph(graph, relatedMaps, 'recall practice', 'Graph'),
+    relatedMaps,
+  )
   assert.deepEqual(
-    withContainingMaps(results, maps).map(({ kind, id }) => [kind, id]),
+    results.map(({ kind, id }) => [kind, id]),
     [
       ['concept', 'urn:test:memory'],
       ['concept', 'urn:test:spacing'],
       ['map', 'memory'],
     ],
   )
+  assert.equal(results[2].notes, undefined)
   assert.equal(
     noteExcerpt(
       'Spaced repetition',
@@ -168,4 +187,6 @@ test('compact search adds the maps containing found concepts and excerpts matchi
   assert.equal(noteExcerpt('Memory', 'Practice recall.', 'mem'), undefined)
   assert.equal(noteExcerpt('Memory', 'Practice recall.', 'memory recall'), 'Practice recall.')
   assert.equal(noteExcerpt('Coffee', 'Un Café al giorno.', 'cafe'), 'Un Café al giorno.')
+  assert.equal(noteExcerpt('Study', '기억을 연습하세요.', '기억'), '기억을 연습하세요.')
+  assert.equal(noteExcerpt('Study', 'See #memory.', '#memory'), 'See #memory.')
 })

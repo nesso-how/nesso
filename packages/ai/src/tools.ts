@@ -10,6 +10,7 @@ const page = {
   limit: z.number().int().min(1).max(100).default(50),
 }
 const scope = z.enum(['active', 'all']).default('active')
+const searchQuery = z.string().max(256).optional()
 const bend = z
   .number()
   .describe(
@@ -109,10 +110,10 @@ export const aiTools = {
   },
   concepts: {
     description:
-      "Read a page of concepts by IDs or label search. Defaults to the active map, where concepts include that map's position and style. Use scope all for the complete graph without presentation.",
+      "Read a page of concepts, optionally filtered by IDs and query. Each query word must occur in the label or notes, ignoring case and accents. Results are ranked with label matches first. Defaults to the active map, where concepts include that map's position and style. Use scope all for the complete graph without presentation.",
     inputSchema: z.strictObject({
       ids: ids.optional(),
-      query: z.string().max(256).optional(),
+      query: searchQuery,
       scope,
       ...page,
     }),
@@ -124,10 +125,11 @@ export const aiTools = {
   },
   maps: {
     description:
-      'List paginated map summaries with group assignments, including the graph. Filter by groupId (null for ungrouped saved maps), or read the notes and a page of membership IDs of one map with id. Map notes are Markdown with task lists, and an empty value clears them. The graph contains every concept, has id null and cannot be deleted. Creating a map makes it active. Deleting the active map falls back to the graph. Deleting a map keeps its concepts. To match the app, also remove concepts that are in no other map in the same batch.',
+      'List paginated map summaries with group assignments, including the graph. Filter the list by groupId (null for ungrouped saved maps) and query. Each query word must occur in the map name or notes, ignoring case and accents. Results are ranked with name matches first. Pass id to read the full notes and a page of membership IDs of one map. When you only need the notes, set limit to 1 to return at most one membership ID. Map notes are Markdown with task lists, and an empty value clears them. The graph contains every concept, has id null and cannot be deleted. Creating a map makes it active. Deleting the active map falls back to the graph. Deleting a map keeps its concepts. To match the app, also remove concepts that are in no other map in the same batch.',
     inputSchema: z.strictObject({
       id: id.nullable().optional(),
       groupId: id.nullable().optional(),
+      query: searchQuery,
       ...page,
     }),
   },

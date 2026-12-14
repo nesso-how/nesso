@@ -30,6 +30,12 @@ If the document context changes while an MCP `edit` waits for approval, Nesso ve
 
 An applied MCP `edit` returns effect counts and `changes`: net changes to the graph, maps, and groups, with IDs and labels. Relation type labels follow the active locale. Notes, presentation, memberships, and pins are counted only. `more` counts entries omitted to fit the 32,000-character limit. Paginated reads show current state only.
 
+## Search
+
+`concepts` and `maps` accept `query` with the same matching as app search. Each query word must appear in the label (map name for `maps`) or notes, ignoring case and accents. Exact label matches rank first, followed by prefix matches, phrase matches, matches with every word in the label, and matches that need notes. Filtering by IDs and scope for `concepts` or by group for `maps` still applies. Matching results are ranked before pagination; omitting the query or passing a blank query keeps the usual order.
+
+`maps` search returns summaries. Pass a map `id` to read its full notes. When you only need the notes, add `limit: 1` to return at most one membership ID.
+
 ## API
 
 - `aiTools`: tool descriptions and Zod input schemas, with `AiToolResults` and `AiEffects` result types.

@@ -126,6 +126,65 @@ test('AI group reads include assignments, pinned maps and empty groups', async (
   })
 })
 
+test('AI concept search ranks scoped matches before pagination', () => {
+  const host = fixture()
+  host.store.createMap('Active', ['urn:n0', 'urn:n1'])
+  host.store.applyOperations([
+    { kind: 'concept.notes', id: 'urn:n0', value: 'Recall from mémory.' },
+    { kind: 'concept.label', id: 'urn:n1', value: 'Recall (mémory)' },
+    { kind: 'concept.label', id: 'urn:n2', value: 'Memory recall' },
+  ])
+  const concepts = (input: object) =>
+    createAiTurn(host).execute('concepts', input) as AiToolResults['concepts']
+  const query = '  MEMORY recall '
+  const first = concepts({ query, limit: 1 })
+  assert.deepEqual(
+    first.items.map(({ id }) => id),
+    ['urn:n1'],
+  )
+  assert.equal(first.total, 2)
+  assert.equal(first.nextOffset, 1)
+  const second = concepts({ query, offset: first.nextOffset })
+  assert.deepEqual(
+    second.items.map(({ notes }) => notes),
+    ['Recall from mémory.'],
+  )
+  assert.equal(second.nextOffset, null)
+  assert.deepEqual(
+    concepts({ query, scope: 'all', ids: ['urn:n0', 'urn:n2'] }).items.map(({ id }) => id),
+    ['urn:n2', 'urn:n0'],
+  )
+})
+
+test('AI map search ranks summaries and composes with group filters', () => {
+  const host = fixture()
+  const notesMatch = host.store.createMap('Study', [])
+  const nameMatch = host.store.createMap('Mémory recall', [])
+  const groupId = 'urn:group'
+  host.store.applyOperations([
+    { kind: 'map.notes', id: notesMatch, value: 'Practice recall from memory.' },
+    { kind: 'map-group.create', id: groupId, name: 'Work' },
+    { kind: 'map.group', id: notesMatch, groupId },
+  ])
+  const maps = (input: object) =>
+    createAiTurn(host).execute('maps', input) as Extract<AiToolResults['maps'], { items: unknown }>
+  const query = 'memory recall'
+  assert.deepEqual(maps({ query, limit: 1 }), {
+    items: [{ id: nameMatch, name: 'Mémory recall', groupId: null, concepts: 0, pinned: false }],
+    total: 2,
+    nextOffset: 1,
+  })
+  assert.deepEqual(maps({ query, groupId }), {
+    items: [{ id: notesMatch, name: 'Study', groupId, concepts: 0, pinned: false }],
+    total: 1,
+    nextOffset: null,
+  })
+  assert.deepEqual(
+    maps({ query: ' ' }).items.map(({ id }) => id),
+    [null, notesMatch, nameMatch],
+  )
+})
+
 test('AI presentation edits are staged, map-local, resettable and undoable', async () => {
   const host = fixture()
   host.store.createMap('Other', ['urn:n0', 'urn:n1'])

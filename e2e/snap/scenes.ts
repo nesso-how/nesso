@@ -39,6 +39,7 @@ export function labels(lang: Locale) {
     asyncMap: `Async ${t('conceptCount', { count: 4 })}`,
     graph: `${t('completeGraph')} ${t('conceptCount', { count: graph.concepts.length })}`,
     coffee: graph.concepts.find(({ id }) => id === 'urn:nesso:example:coffee')!.label,
+    searchPlaceholder: t('searchPlaceholder'),
     mapActions: t('actionsFor', { name: coffee.name }),
     details: t('details'),
     quiz: 'Concept Quiz',
@@ -162,6 +163,23 @@ export const scenes: Record<string, Scene> = {
       { kind: 'map.notes', id: workspace.activeMapId!, value: notes },
     ],
     steps: (labels, compact) => (compact ? openMenuItem(labels, labels.details) : []),
+  },
+  search: {
+    fixture: () => [
+      seen,
+      { kind: 'preferences.shortcut', action: 'search', value: 'Alt+K' },
+      { kind: 'map.notes', id: 'coffee', value: notes },
+      {
+        kind: 'concept.notes',
+        id: 'urn:nesso:example:coffee',
+        value: 'Caffeine blocks adenosine.',
+      },
+    ],
+    steps: (labels, compact) => [
+      compact ? click('button', labels.searchPlaceholder) : { kind: 'press', key: 'Alt+K' },
+      wait('combobox', labels.searchPlaceholder),
+      { kind: 'type', text: 'adenosine' },
+    ],
   },
   'plugin-panel': {
     platforms: ['desktop'],
