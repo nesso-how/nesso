@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.0-beta.43 — 2026-12-14
+
+### Breaking Changes
+
+- **mcp:** Serve mcp over a local socket (#523)
+  The MCP server no longer accepts HTTP connections or
+  access tokens. After updating, press Connect again for each assistant in
+  Settings → AI, or replace a manual HTTP entry with the command shown
+  under Other clients.
+- **graph:** Filter and explore the graph from the inspector (#527)
+  filter and explore the graph from the inspector (#527)
+
+### Documentation
+
+- **dev:** Clarify local architecture checks (#524)
+
+### Features
+
+- **search:** Find map notes and share ranking with mcp (#525)
+- **mcp:** Connect opencode in one click (#526)
+
 ## 1.0.0-beta.42 — 2026-12-12
 
 ### Features

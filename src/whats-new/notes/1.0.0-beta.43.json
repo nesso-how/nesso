@@ -1,0 +1,17 @@
+{
+  "en": [
+    "Include or exclude maps from the Graph Inspector. Concepts outside the filter fade, and map colors help you spot shared concepts and connections.",
+    "Search now finds maps by the text in their notes and shows a matching excerpt.",
+    "Connect OpenCode V2 in one click from Settings → AI. After updating, reconnect your assistants there. For clients you configured manually over HTTP, use the new command under Other clients."
+  ],
+  "it": [
+    "Includi o escludi mappe dall’Inspector del Grafo. I concetti fuori dal filtro si attenuano e i colori delle mappe aiutano a riconoscere concetti e relazioni in comune.",
+    "La ricerca trova le mappe anche dal testo delle note e mostra un estratto corrispondente.",
+    "Collega OpenCode V2 con un clic da Impostazioni → AI. Dopo l’aggiornamento, ricollega gli assistenti da lì. Per i client configurati a mano via HTTP, usa il nuovo comando in Altri client."
+  ],
+  "zh-CN": [
+    "在图谱的检查器中纳入或排除导图。不符合筛选条件的概念会变淡，导图颜色有助于辨认共有的概念和连线。",
+    "现在可以通过笔记内容搜索导图，结果会显示匹配的片段。",
+    "在设置 → AI 中一键连接 OpenCode V2。更新后，请在这里重新连接助手。若你曾手动为客户端配置 HTTP 连接，请改用“其他客户端”中的新命令。"
+  ]
+}
