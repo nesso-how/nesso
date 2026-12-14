@@ -2,6 +2,7 @@ import { resolveRelationTypeLabel, type NessoState } from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
 import { relationKey } from '@nesso-how/schema'
 import { aiTools, type AiToolResults } from '@nesso-how/ai'
+import { rankSearch } from '../graph/rank-search.ts'
 
 const page = <T>(items: readonly T[], { offset, limit }: { offset: number; limit: number }) => ({
   items: items.slice(offset, offset + limit),
@@ -56,12 +57,10 @@ export function readAiTool(
     case 'concepts': {
       const query = aiTools.concepts.inputSchema.parse(input)
       const graph = query.scope === 'all' ? state.graph : state.mapGraph
+      const { ids } = query
+      const concepts = ids ? graph.concepts.filter(({ id }) => ids.includes(id)) : graph.concepts
       return page(
-        graph.concepts.filter(
-          (concept) =>
-            (!query.ids || query.ids.includes(concept.id)) &&
-            (!query.query || concept.label.toLowerCase().includes(query.query.toLowerCase())),
-        ),
+        rankSearch(concepts, query.query, ({ label }) => label),
         query,
       )
     }
@@ -83,34 +82,35 @@ export function readAiTool(
     }
     case 'maps': {
       const query = aiTools.maps.inputSchema.parse(input)
-      if (query.id === undefined)
-        return page(
-          [
-            ...(query.groupId === undefined
-              ? [
-                  {
-                    id: null,
-                    name: 'Graph',
-                    groupId: null,
-                    concepts: state.graph.concepts.length,
-                    pinned: true,
-                  },
-                ]
-              : []),
-            ...state.workspace.maps
-              .filter(
-                (map) => query.groupId === undefined || (map.groupId ?? null) === query.groupId,
-              )
-              .map((map) => ({
-                id: map.id,
-                name: map.name,
-                groupId: map.groupId ?? null,
-                concepts: map.members.length,
-                pinned: state.workspace.pinnedMapIds.includes(map.id),
-              })),
-          ],
+      if (query.id === undefined) {
+        const maps =
+          query.groupId === undefined
+            ? [
+                {
+                  id: null,
+                  name: 'Graph',
+                  groupId: null,
+                  notes: undefined,
+                  members: state.graph.concepts,
+                },
+                ...state.workspace.maps,
+              ]
+            : state.workspace.maps.filter((map) => (map.groupId ?? null) === query.groupId)
+        const { items, ...pagination } = page(
+          rankSearch(maps, query.query, ({ name }) => name),
           query,
         )
+        return {
+          ...pagination,
+          items: items.map(({ id, name, groupId, members }) => ({
+            id,
+            name,
+            groupId: groupId ?? null,
+            concepts: members.length,
+            pinned: id === null || state.workspace.pinnedMapIds.includes(id),
+          })),
+        }
+      }
       const map = state.workspace.maps.find(({ id }) => id === query.id)
       if (query.id !== null && !map) return undefined
       return {
