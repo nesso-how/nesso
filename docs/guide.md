@@ -78,6 +78,7 @@ In the desktop app, open **Settings → AI → MCP server**:
 - For **Claude Desktop**, choose **Connect** and approve the extension in Claude Desktop.
 - For **ChatGPT Desktop** or **Codex**, choose **Connect** next to **ChatGPT and Codex** and approve the configuration change in Nesso.
 - For **LM Studio** 0.3.17 or later, choose **Connect**, confirm in LM Studio, and chat with a model that supports tools.
+- For **OpenCode V2**, choose **Connect** next to **OpenCode** and approve the configuration change in Nesso. The global entry uses the local stdio command and applies to OpenCode’s terminal, desktop and web apps. If Nesso doesn't appear in OpenCode, run `/reload` there.
 - For another assistant, choose **Start server**, then copy the command from **Other clients** and add it to that assistant's configuration as a local (stdio) MCP server. The command connects the assistant to the running server in Nesso.
 
 Keep Nesso open while you use the assistant. Once connected, it can read your graph. Changes visible in the open map or graph can apply immediately; edits to other existing maps, pins, map groups, or items hidden by Graph's filters ask for approval. The **Undo** notification groups recent AI edits and undoes them together. Its 10-second timer restarts with each edit, and it closes if you dismiss it or make a document edit. You can still step through the changes with the toolbar's **Undo** after the notification closes.

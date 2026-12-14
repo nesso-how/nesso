@@ -14,7 +14,9 @@ import {
   codexConfigFile,
   commandLine,
   connectCodex,
+  connectOpencode,
   lmStudioLink,
+  opencodeConfigFile,
 } from './clients.ts'
 import type { TrustedRequest } from '../ipc.ts'
 import { onDocumentNavigation } from '../shell/navigation.ts'
@@ -81,7 +83,7 @@ export function connectMcp(trusted: TrustedRequest, location: DataLocation) {
     command: commandLine(command),
     running: !!server,
     changing,
-    configFiles: { codex: codexConfigFile() },
+    configFiles: { codex: codexConfigFile(), opencode: opencodeConfigFile() },
   })
   const publish = () => {
     if (host && !host.isDestroyed()) host.send('mcp:state', current())
@@ -180,7 +182,7 @@ export function connectMcp(trusted: TrustedRequest, location: DataLocation) {
       ? copyText(current().command)
       : { issues: [{ path: 'mcp', message: 'Untrusted request' }] },
   )
-  const clients: Record<McpClient, () => Promise<string | undefined>> = {
+  const clients: Record<McpClient, (configFile: unknown) => Promise<string | undefined>> = {
     claude: async () => {
       await cleanup
       const icon = await readFile(path.join(app.getAppPath(), 'dist', 'icon-512.png')).catch(
@@ -198,17 +200,28 @@ export function connectMcp(trusted: TrustedRequest, location: DataLocation) {
         () => undefined,
         () => 'mcpLmStudioOpenFailure',
       ),
+    opencode: async (confirmedFile) => {
+      const file = opencodeConfigFile()
+      if (confirmedFile !== file) {
+        publish()
+        return 'mcpConnectFailure'
+      }
+      return (await connectOpencode(file, command)) ? undefined : 'mcpOpencodeUnsafe'
+    },
   }
-  ipcMain.handle('mcp:connect', async (event, client: unknown): Promise<AiResult<true>> => {
-    if (!trusted(event) || typeof client !== 'string' || !Object.hasOwn(clients, client))
-      return { issues: [{ path: 'mcp', message: 'Invalid request' }] }
-    try {
-      const issue = await clients[client as McpClient]()
-      return issue ? { issues: [{ path: 'mcp', message: issue }] } : { value: true }
-    } catch {
-      return { issues: [{ path: 'mcp', message: 'mcpConnectFailure' }] }
-    }
-  })
+  ipcMain.handle(
+    'mcp:connect',
+    async (event, client: unknown, configFile: unknown): Promise<AiResult<true>> => {
+      if (!trusted(event) || typeof client !== 'string' || !Object.hasOwn(clients, client))
+        return { issues: [{ path: 'mcp', message: 'Invalid request' }] }
+      try {
+        const issue = await clients[client as McpClient](configFile)
+        return issue ? { issues: [{ path: 'mcp', message: issue }] } : { value: true }
+      } catch {
+        return { issues: [{ path: 'mcp', message: 'mcpConnectFailure' }] }
+      }
+    },
+  )
   ipcMain.handle('mcp:enabled', async (event, enabled: unknown): Promise<AiResult<McpState>> => {
     if (!trusted(event) || typeof enabled !== 'boolean')
       return { issues: [{ path: 'mcp', message: 'Invalid request' }] }
