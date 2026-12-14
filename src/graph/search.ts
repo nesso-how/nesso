@@ -1,6 +1,5 @@
 import type { GraphSnapshot, WorkspaceMap } from '@nesso-how/core'
-import { revealConceptOperations } from '../store/maps.ts'
-import type { HostOperation, HostState, HostStore } from '../store/types.ts'
+import type { HostOperation, HostStore } from '../store/types.ts'
 import { normalizeSearchText, rankSearch } from './rank-search.ts'
 
 export type SearchResult = { readonly label: string; readonly notes?: string } & (
@@ -114,17 +113,12 @@ export function openConcept(store: HostStore, id: string): void {
     (holds(byId(workspace.activeMapId)) ? workspace.activeMapId : undefined) ??
     workspace.maps.find(holds)?.id ??
     null
-  store.applyOperations(showConceptOperations(state, id, mapId))
+  store.applyOperations(showConceptOperations(id, mapId))
 }
 
-function showConceptOperations(
-  state: HostState,
-  id: string,
-  mapId: string | null,
-): HostOperation[] {
+function showConceptOperations(id: string, mapId: string | null): HostOperation[] {
   return [
     { kind: 'map.activate', id: mapId },
-    ...(mapId === null ? revealConceptOperations(state, id) : []),
     { kind: 'selection.set', value: [{ kind: 'concept', id }] },
   ]
 }
@@ -139,6 +133,6 @@ export function openSearchResult(store: HostStore, result: SearchResult): void {
     if (!graph.concepts.some(({ id }) => id === result.id)) return
     const current = workspace.maps.find(({ id }) => id === workspace.activeMapId)
     const mapId = current?.members.some(({ id }) => id === result.id) ? current.id : null
-    store.applyOperations(showConceptOperations(state, result.id, mapId))
+    store.applyOperations(showConceptOperations(result.id, mapId))
   }
 }

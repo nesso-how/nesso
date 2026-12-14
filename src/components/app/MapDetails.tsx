@@ -6,7 +6,7 @@ import { nessoStore, useNessoStore } from '@/store'
 import type { HostStore } from '@/store/types'
 import { ConceptColor } from './ConceptColor'
 import { DeleteMapDialog } from './DeleteMapDialog'
-import { MapVisibility } from './MapVisibility'
+import { GraphFilterPanel } from './GraphFilterPanel'
 import { NotesField } from './NotesField'
 import { maxMapNameLength } from '@/store/settings'
 import { useTranslation } from '@/i18n'
@@ -83,7 +83,7 @@ export function MapDetails({
           readonly={readonly || mapGraph.concepts.length === 0}
         />
       )}
-      {!map && <MapVisibility store={store} />}
+      {!map && <GraphFilterPanel store={store} />}
       <Button
         ref={deleteTrigger}
         disabled={readonly}

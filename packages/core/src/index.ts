@@ -1,5 +1,6 @@
 export type {
   DeepReadonly,
+  GraphFilterTerm,
   GraphSnapshot,
   NessoOperation,
   NessoState,

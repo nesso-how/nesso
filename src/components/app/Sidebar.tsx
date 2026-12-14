@@ -37,7 +37,6 @@ import { Sidebar } from './SidebarLayout'
 import { NewMapButton } from './NewMapButton'
 import { DeleteMapDialog } from './DeleteMapDialog'
 import { nessoStore, useNessoStore } from '@/store'
-import { graphConceptCount } from '@/store/operations'
 import { maxMapNameLength } from '@/store/settings'
 import type { HostStore } from '@/store/types'
 import { useTranslation } from '@/i18n'
@@ -67,7 +66,7 @@ export function AppSidebar({
 }) {
   const t = useTranslation(store)
   const workspace = useNessoStore((state) => state.workspace, store)
-  const conceptCount = useNessoStore(graphConceptCount, store)
+  const conceptCount = useNessoStore((state) => state.graph.concepts.length, store)
   const collapsed = useNessoStore((state) => state.preferences.collapsedSections, store)
   const searchShortcut = useNessoStore((state) => state.preferences.shortcuts?.search, store)
   const search = shortcutDefaults().search

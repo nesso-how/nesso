@@ -1,6 +1,7 @@
 import { resolveRelationTypeLabel, type NessoState } from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
 import type { Bubble, Line } from './layout.ts'
+import type { GraphOverlay } from './overlay.ts'
 
 export type Theme = Readonly<
   Record<
@@ -23,8 +24,60 @@ export type Highlight = {
   readonly hovered: string | null
 }
 
+function drawOutlines(
+  context: CanvasRenderingContext2D,
+  { bubbles, lines }: { bubbles: readonly Bubble[]; lines: readonly Line[] },
+  outlines: GraphOverlay['outlines'],
+  point: (bubble: Bubble) => { x: number; y: number },
+  k: number,
+  fade: (...ids: string[]) => number,
+) {
+  const width = 6
+  const minLane = 1.5
+  context.save()
+  context.lineCap = 'butt'
+  for (const { source, target } of lines) {
+    const shared = outlines.filter(
+      ({ members }) => members.has(source.id) && members.has(target.id),
+    )
+    if (!shared.length) continue
+    const from = point(source)
+    const to = point(target)
+    const length = Math.hypot(to.x - from.x, to.y - from.y) || 1
+    const [nx, ny] = [-(to.y - from.y) / length, (to.x - from.x) / length]
+    const lane = Math.max((width / shared.length) * k, minLane)
+    context.lineWidth = lane
+    context.globalAlpha = fade(source.id, target.id)
+    for (const [index, { color }] of shared.entries()) {
+      const offset = (index - (shared.length - 1) / 2) * lane
+      context.strokeStyle = color
+      context.beginPath()
+      context.moveTo(from.x + nx * offset, from.y + ny * offset)
+      context.lineTo(to.x + nx * offset, to.y + ny * offset)
+      context.stroke()
+    }
+  }
+  context.lineWidth = width * k
+  for (const bubble of bubbles) {
+    const shared = outlines.filter(({ members }) => members.has(bubble.id))
+    if (!shared.length) continue
+    const { x, y } = point(bubble)
+    const radius = (bubble.radius + 2 + width / 2) * k
+    const arc = (2 * Math.PI) / shared.length
+    context.globalAlpha = fade(bubble.id)
+    for (const [index, { color }] of shared.entries()) {
+      context.strokeStyle = color
+      context.beginPath()
+      context.arc(x, y, radius, -Math.PI / 2 + index * arc, -Math.PI / 2 + (index + 1) * arc)
+      context.stroke()
+    }
+  }
+  context.restore()
+}
+
 const labelGap = 14
 const faded = 0.4
+const unfocused = 0.15
 
 export const readTheme = (value: (token: keyof Theme) => string): Theme =>
   Object.fromEntries(
@@ -80,6 +133,7 @@ export function draw(
   theme: Theme,
   { x: tx, y: ty, k }: Transform,
   { concepts, relations, hovered }: Highlight,
+  overlay?: GraphOverlay,
 ) {
   const labelScale = Math.min(k, 1)
   const border = `color-mix(in srgb, ${theme['node-border']} 80%, ${theme['muted-foreground']})`
@@ -92,12 +146,16 @@ export function draw(
   const dim = (...ids: string[]) =>
     concepts.size > 0 && !ids.some((id) => concepts.has(id)) ? faded : 1
   const lit = (id: string) => relations.has(id) || id === hovered
+  const fade = (...ids: string[]) =>
+    overlay?.focus && ids.some((id) => !overlay.focus!.has(id)) ? unfocused : 1
   const shown = lines.filter(
     ({ id, source, target }) =>
       lit(id) || [source.id, target.id].some((end) => end === hovered || concepts.has(end)),
   )
   context.fillStyle = theme.canvas
   context.fillRect(0, 0, context.canvas.width, context.canvas.height)
+  if (overlay?.outlines.length)
+    drawOutlines(context, { bubbles, lines }, overlay.outlines, point, k, fade)
   context.lineCap = 'round'
   for (const line of lines) {
     const from = point(line.source)
@@ -109,7 +167,9 @@ export function draw(
       y: to.y - Math.sin(angle) * clearance,
     }
     const active = shown.includes(line)
-    context.globalAlpha = lit(line.id) ? 1 : dim(line.source.id, line.target.id)
+    context.globalAlpha = lit(line.id)
+      ? 1
+      : dim(line.source.id, line.target.id) * fade(line.source.id, line.target.id)
     context.strokeStyle = context.fillStyle = active ? theme.foreground : theme.edge
     context.lineWidth = active ? 1.25 : 0.75
     context.beginPath()
@@ -137,7 +197,8 @@ export function draw(
     context.beginPath()
     context.arc(x, y, radius + 0.75, 0, 2 * Math.PI)
     context.fill()
-    context.globalAlpha = near.has(bubble.id) || concepts.size === 0 ? 1 : faded
+    context.globalAlpha =
+      (near.has(bubble.id) || concepts.size === 0 ? 1 : faded) * (selected ? 1 : fade(bubble.id))
     if (selected) {
       context.fillStyle = theme['selection-halo']
       context.beginPath()
@@ -150,7 +211,9 @@ export function draw(
     context.beginPath()
     context.arc(x, y, radius, 0, 2 * Math.PI)
     context.fill()
+    context.setLineDash(overlay?.unmapped.has(bubble.id) ? [3, 2] : [])
     context.stroke()
+    context.setLineDash([])
     if (k < 0.45 && !selected && bubble.id !== hovered && !near.has(bubble.id)) continue
     context.fillStyle = theme.foreground
     context.font = `${selected ? 600 : 400} ${12 * labelScale}px ${theme['font-sans']}`

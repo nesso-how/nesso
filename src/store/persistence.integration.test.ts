@@ -5,6 +5,7 @@ import { viewportKey } from '@nesso-how/core'
 import { parseGraph, serializeGraph, type Graph } from '@nesso-how/schema'
 import { createNessoStore } from './create.ts'
 import { connectPersistence, loadPersistence } from './persistence.ts'
+import { documentVersion } from './migrations.ts'
 import { createDesktopStorage, createIndexedDbStorage } from './storage.ts'
 import { sectionIds } from './types.ts'
 import { maxConceptLabelLength, maxRelationLabelLength } from './settings.ts'
@@ -114,7 +115,7 @@ const savedStorage = () => {
   host.store.setLocale('it')
   const state = host.store.getState()
   storage.records.set('document', {
-    version: 10,
+    version: 11,
     documentId: state.documentId,
     graph: serializeGraph(state.graph as Graph),
     workspace: state.workspace,
@@ -221,7 +222,7 @@ test('legacy documents migrate map presentation and viewports and collect unsort
     version: number
     graph: { schemaVersion: number }
   }
-  assert.equal(saved.version, 10)
+  assert.equal(saved.version, documentVersion)
   assert.equal(saved.graph.schemaVersion, 4)
   assert.deepEqual(parseGraph(saved.graph).maps, [])
   await persistence.dispose()
@@ -353,6 +354,28 @@ test('version 9 documents take map notes from the retired Notes plugin and keep 
   const unreadable = await loadPersistence(storage)
   assert.deepEqual(unreadable.blocked, ['document', 'plugin-storage'])
   assert.equal(unreadable.issues[0].path, 'document.workspace.maps')
+})
+
+test('version 10 documents upgrade unchanged and the graph filter is saved with the workspace', async () => {
+  const storage = savedStorage()
+  const saved = storage.records.get('document') as { workspace: WorkspaceState }
+  storage.records.set('document', { ...saved, version: 10 })
+  const loaded = await loadPersistence(storage)
+  assert.deepEqual(loaded.upgrades?.document, saved)
+  const host = registeredHost(loaded.graph!, loaded)
+  const persistence = connectPersistence(host, storage, loaded)
+  assert.equal(await persistence.flush(), true)
+  assert.equal((storage.backups[0].get('document') as { version: number }).version, 10)
+  host.store.applyOperations([
+    { kind: 'map-group.create', id: 'urn:group', name: 'Group' },
+    { kind: 'graph-filter.set', terms: [{ kind: 'map', id: 'urn:map', exclude: true }] },
+    { kind: 'graph-filter.setGroupOpen', id: 'urn:group', open: false },
+  ])
+  assert.equal(await persistence.flush(), true)
+  const { workspace } = await loadPersistence(storage)
+  assert.deepEqual(workspace?.graphFilterTerms, [{ kind: 'map', id: 'urn:map', exclude: true }])
+  assert.deepEqual(workspace?.collapsedFilterGroupIds, ['urn:group'])
+  await persistence.dispose()
 })
 
 test('version 7 workspaces start ungrouped and earlier pins keep their map order', async () => {
@@ -774,7 +797,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 10,
+        version: 11,
         documentId: state.documentId,
         graph: { ...serializeGraph(fixture()), schemaVersion: 5 },
         workspace: state.workspace,
@@ -784,7 +807,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 10,
+        version: 11,
         documentId: state.documentId,
         graph: serializeGraph(longConcept),
         workspace: state.workspace,
@@ -793,7 +816,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 10,
+        version: 11,
         documentId: state.documentId,
         graph: serializeGraph(longType),
         workspace: state.workspace,
@@ -802,7 +825,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 10,
+        version: 11,
         documentId: state.documentId,
         graph: serializeGraph({ concepts: [], relations: [], relationTypes: [] }),
         workspace: state.workspace,
@@ -811,7 +834,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 10,
+        version: 11,
         documentId: state.documentId,
         graph: serializeGraph(fixture()),
         workspace: { ...state.workspace, activeMapId: 'unknown' },
@@ -820,7 +843,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 10,
+        version: 11,
         documentId: state.documentId,
         graph: serializeGraph(fixture()),
         workspace: {
@@ -830,13 +853,26 @@ test('malformed records stay protected while the other sections save', async () 
       },
       'document.workspace.maps[0].groupId',
     ],
+    [
+      'document',
+      {
+        version: 11,
+        documentId: state.documentId,
+        graph: serializeGraph(fixture()),
+        workspace: {
+          ...validWorkspace,
+          graphFilterTerms: [{ kind: 'map', id: 'urn:missing', exclude: false }],
+        },
+      },
+      'document.workspace.graphFilterTerms[0].id',
+    ],
     ...[
       [['urn:missing'], 'document.workspace.pinnedMapIds[0]'],
       [['urn:map', 'urn:map'], 'document.workspace.pinnedMapIds'],
     ].map(([pinnedMapIds, path]): [PersistenceSection, unknown, string] => [
       'document',
       {
-        version: 10,
+        version: 11,
         documentId: state.documentId,
         graph: serializeGraph(fixture()),
         workspace: { ...validWorkspace, pinnedMapIds },
@@ -859,7 +895,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 10,
+        version: 11,
         documentId: state.documentId,
         graph: serializeGraph(fixture()),
         workspace: {
@@ -877,7 +913,7 @@ test('malformed records stay protected while the other sections save', async () 
     [
       'document',
       {
-        version: 10,
+        version: 11,
         documentId: state.documentId,
         graph: legacyDocument().graph,
         workspace: state.workspace,

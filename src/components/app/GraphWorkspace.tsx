@@ -10,6 +10,7 @@ import {
   type Ref,
   type RefObject,
 } from 'react'
+import { graphOverlay } from '@/store/graph-filter'
 import { ConceptMap, type ConceptMapHandle } from '@nesso-how/concept-map'
 import { KnowledgeGraph, type KnowledgeGraphHandle } from '@nesso-how/knowledge-graph'
 import { newIri, type Position } from '@nesso-how/schema'
@@ -135,6 +136,7 @@ export function GraphWorkspace({
           floatingControls={floatingControls}
           bottomInset={bottomInset}
           focusRef={target}
+          overlay={() => graphOverlay(store.getState())}
           onOpen={preview ? undefined : open}
         />
       ) : (

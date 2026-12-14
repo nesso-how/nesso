@@ -1,5 +1,4 @@
 import type { DocumentDelta } from '../store/delta.ts'
-import { hiddenConceptIds } from '../store/operations.ts'
 import type { HostState } from '../store/types.ts'
 
 export function isVisibleEdit({
@@ -15,11 +14,8 @@ export function isVisibleEdit({
   const active = next.workspace.activeMapId
   if (!delta.maps.every((map) => active !== null && (map.id === active || !map.before)))
     return false
+  if (active === null) return true
   const visibleIn = (state: HostState): ((id: string) => boolean) => {
-    if (active === null) {
-      const hidden = hiddenConceptIds(state.graph, state.workspace.maps, state)
-      return (id) => !hidden.has(id)
-    }
     const members = new Set(
       state.workspace.maps.find(({ id }) => id === active)?.members.map(({ id }) => id),
     )

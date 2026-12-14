@@ -26,12 +26,27 @@ export const workspaceArbitrary = (graph: Graph): fc.Arbitrary<WorkspaceState> =
           activeMapId: fc.constantFrom(null, ...mapIds),
           pinnedMapIds: fc.shuffledSubarray(mapIds),
           collapsedMapGroupIds: fc.subarray(groupIds),
+          collapsedFilterGroupIds: fc.subarray(groupIds),
+          graphFilterTerms: fc.shuffledSubarray([
+            ...[null, ...mapIds].map((id) => ({ kind: 'map' as const, id })),
+            ...[null, ...groupIds].map((id) => ({ kind: 'group' as const, id })),
+          ]),
+          exclude: fc.boolean(),
         })
-        .map(({ groups, activeMapId, pinnedMapIds, collapsedMapGroupIds }) => ({
+        .map(({ groups, activeMapId, pinnedMapIds, collapsedMapGroupIds, ...filter }) => ({
           activeMapId,
           pinnedMapIds,
           mapGroups,
           ...(collapsedMapGroupIds.length && { collapsedMapGroupIds }),
+          ...(filter.collapsedFilterGroupIds.length && {
+            collapsedFilterGroupIds: filter.collapsedFilterGroupIds,
+          }),
+          ...(filter.graphFilterTerms.length && {
+            graphFilterTerms: filter.graphFilterTerms.map((term) => ({
+              ...term,
+              exclude: filter.exclude,
+            })),
+          }),
           viewports: {},
           maps: maps.map((map, index) => ({
             ...map,
@@ -134,6 +149,18 @@ export const operationArbitrary = fc.oneof(
   fc.record({ kind: fc.constant('map-group.move'), id: group, beforeId: fc.option(group) }),
   fc.record({ kind: fc.constant('map-group.remove'), id: group }),
   fc.record({ kind: fc.constant('map-group.setOpen'), id: group, open: fc.boolean() }),
+  fc.record({
+    kind: fc.constant('graph-filter.set'),
+    terms: fc.array(
+      fc.oneof(
+        fc.record({ kind: fc.constant('map'), id: fc.option(map), exclude: fc.boolean() }),
+        fc.record({ kind: fc.constant('group'), id: fc.option(group), exclude: fc.boolean() }),
+      ),
+      { maxLength: 3 },
+    ),
+  }),
+  fc.record({ kind: fc.constant('graph-filter.setGroupOpen'), id: group, open: fc.boolean() }),
+  fc.record({ kind: fc.constant('graph-filter.highlight'), mapId: fc.option(map) }),
 )
 
 const resolve = (state: HostState, value: unknown): unknown => {

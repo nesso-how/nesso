@@ -63,21 +63,74 @@ export const workspaceFieldsSchema = z.strictObject({
     .array(mapSchema.shape.id)
     .refine((ids) => new Set(ids).size === ids.length, 'Duplicate group id')
     .optional(),
+  graphFilterTerms: z
+    .array(
+      z.strictObject({
+        kind: z.enum(['map', 'group']),
+        id: mapSchema.shape.id.nullable(),
+        exclude: z.boolean(),
+      }),
+    )
+    .min(1)
+    .refine(
+      (terms) =>
+        new Set(terms.map(({ kind, id }) => JSON.stringify([kind, id]))).size === terms.length,
+      'Duplicate filter term',
+    )
+    .optional(),
+  collapsedFilterGroupIds: z
+    .array(mapSchema.shape.id)
+    .min(1)
+    .refine((ids) => new Set(ids).size === ids.length, 'Duplicate group id')
+    .optional(),
   viewports: z.record(z.string().min(1), viewportSchema),
 })
 
-const checkReferences = (
-  workspace: WorkspaceState,
-  report: (path: (string | number)[], message: string) => void,
-): void => {
+type Report = (path: (string | number)[], message: string) => void
+
+const checkKnown = (
+  report: Report,
+  known: ReadonlySet<string>,
+  message: string,
+  path: string,
+  ids: readonly string[] = [],
+) => {
+  for (const [index, id] of ids.entries()) if (!known.has(id)) report([path, index], message)
+}
+
+const checkFilterTerms = (
+  report: Report,
+  maps: ReadonlySet<string>,
+  groups: ReadonlySet<string>,
+  terms: WorkspaceState['graphFilterTerms'] = [],
+) => {
+  for (const [index, { kind, id }] of terms.entries()) {
+    const map = kind === 'map'
+    if (id !== null && !(map ? maps : groups).has(id))
+      report(['graphFilterTerms', index, 'id'], map ? 'Unknown map' : 'Unknown group')
+  }
+}
+
+const checkReferences = (workspace: WorkspaceState, report: Report): void => {
   const groupIds = new Set<string>()
   for (const [index, group] of workspace.mapGroups.entries()) {
     if (groupIds.has(group.id)) report(['mapGroups', index, 'id'], 'Duplicate group id')
     groupIds.add(group.id)
   }
-  for (const [index, id] of (workspace.collapsedMapGroupIds ?? []).entries()) {
-    if (!groupIds.has(id)) report(['collapsedMapGroupIds', index], 'Unknown group')
-  }
+  checkKnown(
+    report,
+    groupIds,
+    'Unknown group',
+    'collapsedMapGroupIds',
+    workspace.collapsedMapGroupIds,
+  )
+  checkKnown(
+    report,
+    groupIds,
+    'Unknown group',
+    'collapsedFilterGroupIds',
+    workspace.collapsedFilterGroupIds,
+  )
   const ids = new Set<string>()
   for (const [index, map] of workspace.maps.entries()) {
     if (ids.has(map.id)) report(['maps', index, 'id'], 'Duplicate map id')
@@ -87,9 +140,8 @@ const checkReferences = (
   }
   if (workspace.activeMapId !== null && !ids.has(workspace.activeMapId))
     report(['activeMapId'], 'Unknown map')
-  for (const [index, id] of workspace.pinnedMapIds.entries()) {
-    if (!ids.has(id)) report(['pinnedMapIds', index], 'Unknown map')
-  }
+  checkKnown(report, ids, 'Unknown map', 'pinnedMapIds', workspace.pinnedMapIds)
+  checkFilterTerms(report, ids, groupIds, workspace.graphFilterTerms)
 }
 
 export const validReferences = (workspace: WorkspaceState): boolean => {

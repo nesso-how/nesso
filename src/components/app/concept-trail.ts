@@ -1,6 +1,5 @@
 import { useState, type RefObject } from 'react'
 import type { ConceptMapHandle } from '@nesso-how/concept-map'
-import { revealConceptOperations } from '@/store/maps'
 import type { HostStore } from '@/store/types'
 
 export function showConcept(
@@ -8,11 +7,7 @@ export function showConcept(
   id: string,
   renderer?: RefObject<Pick<ConceptMapHandle, 'focusConcept'> | null>,
 ) {
-  const state = store.getState()
-  store.applyOperations([
-    ...(state.workspace.activeMapId === null ? revealConceptOperations(state, id) : []),
-    { kind: 'selection.set', value: [{ kind: 'concept', id }] },
-  ])
+  store.applyOperations([{ kind: 'selection.set', value: [{ kind: 'concept', id }] }])
   renderer?.current?.focusConcept(id)
 }
 
