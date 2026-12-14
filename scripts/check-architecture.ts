@@ -8,8 +8,9 @@ import { NessoError } from '@nesso-how/errors'
 
 const help = `usage: pnpm check:architecture [--git]
 
-Check the AGENTS.md rules that need no build: Fallow boundaries and policies,
-then sources and package manifests.
+Check Fallow boundaries and policies, source rules (including comments),
+and package manifests. Source checks cover tracked files and untracked files
+that Git does not ignore. No fetch or commit is needed.
 
 --git       Also fetch origin and check the branch name, the commit subjects
             since origin/main, and that the branch includes origin/main.
