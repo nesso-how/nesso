@@ -134,6 +134,7 @@ export function GraphWorkspace({
           layout={store.knowledgeGraphLayout}
           readOnly={readOnly}
           floatingControls={floatingControls}
+          showZoomLevel={showZoomLevel}
           bottomInset={bottomInset}
           focusRef={target}
           overlay={() => graphOverlay(store.getState())}

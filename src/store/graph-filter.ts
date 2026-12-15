@@ -157,21 +157,18 @@ export const graphOverlay = ({ graph, workspace, highlightedMapId }: HostState):
   const { maps } = workspace
   const terms = filterTerms(workspace)
   const cached = overlays.get(terms)
-  if (
-    cached?.concepts === graph.concepts &&
-    cached.maps === maps &&
-    cached.highlightedMapId === highlightedMapId
-  )
-    return cached.value
+  const sameGraph = cached?.concepts === graph.concepts && cached.maps === maps
+  if (sameGraph && cached.highlightedMapId === highlightedMapId) return cached.value
   const members = (id: string | null) =>
     new Set(maps.find((map) => map.id === id)?.members.map(({ id }) => id))
   const mapped = new Set(maps.flatMap((map) => map.members.map(({ id }) => id)))
+  const filtered = sameGraph
+    ? cached.value.filtered
+    : matchingConceptIds(graph.concepts, maps, mapped, terms)
   const outlined = outlinedMapIds(terms, highlightedMapId)
   const value: GraphOverlay = {
-    focus:
-      highlightedMapId === null
-        ? matchingConceptIds(graph.concepts, maps, mapped, terms)
-        : members(highlightedMapId),
+    filtered,
+    focus: highlightedMapId === null ? filtered : members(highlightedMapId),
     outlines: outlineColors(outlined).map((color, index) => ({
       id: outlined[index],
       color,

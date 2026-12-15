@@ -137,6 +137,7 @@ test('selected relation labels use the foreground color', () => {
 
 test('the overlay dims concepts outside its focus, splits shared rings and lanes by map and dashes unmapped ones', () => {
   const { labels, strokes } = render(1, undefined, {
+    filtered: null,
     focus: new Set(['a', 'c']),
     outlines: [
       { id: 'urn:one', color: 'one', members: new Set(['a', 'b']) },
@@ -171,6 +172,7 @@ test('the overlay dims concepts outside its focus, splits shared rings and lanes
 
 test('zoomed out, lanes keep a minimum width so the relation line never covers one', () => {
   const { strokes } = render(0.3, undefined, {
+    filtered: null,
     focus: null,
     outlines: ['one', 'two', 'three'].map((color) => ({
       id: `urn:${color}`,

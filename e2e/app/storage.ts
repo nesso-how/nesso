@@ -198,7 +198,11 @@ export async function verifyStorage({ window, url, name }: CheckContext) {
   })
   const canvas = '#canvas [role="application"][aria-label="Graph"] canvas'
   const openGraph = () => evaluate(`document.querySelector('button[aria-label^="Graph "]').click()`)
-  const graphBounds = () =>
+  const zoomLevel = () =>
+    evaluate<number>(
+      `parseInt(document.querySelector('#canvas [aria-label="Zoom level"]')?.textContent, 10)`,
+    )
+  const graphBounds = (outlinesOnly = false) =>
     evaluate<[number, number, number, number] | null>(`(async () => {
       await document.fonts.ready;
       const canvas = document.querySelector('${canvas}');
@@ -208,6 +212,10 @@ export async function verifyStorage({ window, url, name }: CheckContext) {
       let left = width, top = height, right = 0, bottom = 0;
       for (let index = 0; index < data.length; index += 4) {
         if (Math.abs(data[index] - data[0]) < 32) continue;
+        if (${outlinesOnly}) {
+          const [red, green, blue] = data.subarray(index, index + 3);
+          if (Math.max(red, green, blue) - Math.min(red, green, blue) < 25) continue;
+        }
         const x = (index / 4) % width;
         const y = Math.floor(index / 4 / width);
         left = Math.min(left,x);
@@ -224,6 +232,7 @@ export async function verifyStorage({ window, url, name }: CheckContext) {
   await openGraph()
   const fitted = await waitFor(graphBounds, Boolean)
   assert.ok(fitted)
+  const fittedZoom = await waitFor(zoomLevel, Number.isFinite)
   await waitFor(savedDocument, graphActive)
   await evaluate(`(() => {
     const canvas = document.querySelector('${canvas}');
@@ -237,11 +246,13 @@ export async function verifyStorage({ window, url, name }: CheckContext) {
     (box) => box !== null && box[2] - box[0] > fitted[2] - fitted[0] + 20,
   )
   assert.ok(zoomed)
+  const manualZoom = await waitFor(zoomLevel, (value) => value > fittedZoom)
   await evaluate(`document.querySelector('[data-map-row] button').click()`)
   await waitFor(() => evaluate<boolean>(`!!document.querySelector('#canvas .react-flow')`), Boolean)
   await waitFor(savedDocument, (record) => !graphActive(record))
   await openGraph()
   await waitFor(graphBounds, matches(zoomed))
+  assert.equal(await zoomLevel(), manualZoom)
   const afterViewing = await waitFor(savedDocument, graphActive)
   const graphKey = viewportKey('knowledge-graph', null)
   assert.equal(afterViewing.workspace.viewports[graphKey], undefined)
@@ -257,4 +268,31 @@ export async function verifyStorage({ window, url, name }: CheckContext) {
   })
   await reload(canvas)
   await waitFor(graphBounds, matches(fitted))
+  assert.equal(await zoomLevel(), fittedZoom)
+
+  const canvasWidth = () => evaluate<number>(`document.querySelector('${canvas}').width`)
+  const originalWidth = await canvasWidth()
+  const [width, height] = window.getContentSize()
+  window.setContentSize(width + 200, height)
+  const wider = await waitFor(canvasWidth, (value) => value > originalWidth)
+  const expectedCenter = (fitted[0] + fitted[2] + wider - originalWidth) / 2
+  const wideBounds = await waitFor(
+    graphBounds,
+    (box) => box !== null && Math.abs((box[0] + box[2]) / 2 - expectedCenter) < 12,
+  )
+  assert.ok(wideBounds)
+  await evaluate(`document.querySelector('button[aria-label="Rest, 3 concepts"]').click()`)
+  await waitFor(() => graphBounds(true), Boolean)
+  await evaluate(`document.querySelector('${canvas}').dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'f', bubbles: true })
+  )`)
+  await waitFor(
+    () => graphBounds(true),
+    (box) => box !== null && Math.abs((box[0] + box[2]) / 2 - wider / 2) < 12,
+  )
+  await evaluate(
+    `document.querySelector('section[aria-labelledby="graph-filter-heading"] button').click()`,
+  )
+  await evaluate(`document.querySelector('#canvas button[aria-label="Fit view"]').click()`)
+  await waitFor(graphBounds, matches(wideBounds))
 }
