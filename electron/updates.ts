@@ -1,8 +1,9 @@
 import { CancellationToken } from 'builder-util-runtime'
 import type { AppUpdater } from 'electron-updater'
-import type { AutoUpdater } from 'electron'
+import type { AutoUpdater, IpcMain, WebContents } from 'electron'
 import { gt } from 'semver'
 import { ElectronError } from './errors.ts'
+import type { TrustedRequest } from './ipc.ts'
 import { logError, logInfo } from './logs.ts'
 
 export type UpdateState = {
@@ -137,6 +138,7 @@ export function connectUpdates(
 
   return {
     getState: () => state,
+    installing: () => state?.status === 'saving' || state?.status === 'installing',
     start,
     check: async (): Promise<UpdateCheck> =>
       state?.status === 'ready' || (await check()) ? state : 'failed',
@@ -165,4 +167,39 @@ export function connectUpdates(
       }, INSTALL_TIMEOUT_MS)
     },
   }
+}
+
+export function broadcastUpdateState(
+  windows: () => readonly { webContents: Pick<WebContents, 'send'> }[],
+): (state: UpdateState) => void {
+  return (state) => {
+    for (const { webContents } of windows()) {
+      webContents.send('update:state', state)
+      if (state?.status === 'saving') webContents.send('update:prepare')
+    }
+  }
+}
+
+export function connectUpdateIpc(
+  ipc: Pick<IpcMain, 'on' | 'handle'>,
+  trusted: TrustedRequest,
+  updates: ReturnType<typeof connectUpdates>,
+  canRestart: () => boolean,
+): void {
+  ipc.on('update:subscribe', (event) => {
+    if (trusted(event)) event.sender.send('update:state', updates.getState())
+  })
+  ipc.handle('update:check', (event) => (trusted(event) ? updates.check() : 'failed'))
+  ipc.on('update:startup-complete', (event) => {
+    if (trusted(event)) updates.start()
+  })
+  ipc.on('update:restart', (event) => {
+    if (trusted(event) && canRestart()) updates.restart()
+  })
+  ipc.on('update:confirming', (event) => {
+    if (trusted(event)) updates.confirming()
+  })
+  ipc.on('update:install', (event, saved: unknown) => {
+    if (trusted(event)) updates.install(saved === true)
+  })
 }
