@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.44 — 2026-12-15
+
+### Features
+
+- **graph:** Group concepts by map (#531)
+
 ## 1.0.0-beta.43 — 2026-12-14
 
 ### Breaking Changes
