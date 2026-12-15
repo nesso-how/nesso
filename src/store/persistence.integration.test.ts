@@ -398,7 +398,7 @@ test('version 7 workspaces start ungrouped and earlier pins keep their map order
   assert.deepEqual(loaded.upgrades?.document, { ...saved, workspace })
 })
 
-test('each map and the graph retain their viewport across navigation and reopening', async () => {
+test('stored renderer viewports survive navigation and reopening', async () => {
   const storage = savedStorage()
   const loaded = await loadPersistence(storage)
   const host = registeredHost(loaded.graph!, loaded)

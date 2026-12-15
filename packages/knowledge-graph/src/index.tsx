@@ -9,9 +9,9 @@ import {
   type RefObject,
 } from 'react'
 import { Maximize, Redo2, Undo2 } from 'lucide-react'
-import { viewportKey, type NessoStore, type Selection } from '@nesso-how/core'
+import type { NessoStore, Selection } from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
-import { bounds, draw, readTheme, relationLabels, type Transform } from './draw.ts'
+import { bounds, draw, readTheme, relationLabels } from './draw.ts'
 import type { GraphOverlay } from './overlay.ts'
 import {
   cool,
@@ -21,6 +21,7 @@ import {
   warmth,
   type Bubble,
   type KnowledgeGraphLayout,
+  type Transform,
 } from './layout.ts'
 import { translate } from './i18n/index.ts'
 
@@ -31,6 +32,11 @@ type Point = { readonly x: number; readonly y: number }
 const padding = 48
 const duration = 300
 const budget = 12
+
+const sameIds = (
+  previous: ReadonlyMap<string, Bubble> | ReadonlySet<string>,
+  next: readonly { readonly id: string }[],
+) => previous.size === next.length && next.every(({ id }) => previous.has(id))
 
 const Controls = ({ className, children }: { className: string; children: ReactNode }) => (
   <div
@@ -108,28 +114,20 @@ export function KnowledgeGraph({
     const element = canvas.current!
     const context = element.getContext('2d')!
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    let graph = store.getState().mapGraph
-    let current = scene(graph, layout.positions)
-    let byId = new Map(current.bubbles.map((bubble) => [bubble.id, bubble]))
+    let {
+      mapGraph: graph,
+      workspace: { maps },
+    } = store.getState()
+    let current = scene({ ...graph, maps }, layout.positions)
     let hovered: string | null = null
     let pending: string[] = []
     let frame = 0
     let motion = 0
     let settling = 0
-    const saved = store.getState().workspace.viewports[viewportKey('knowledge-graph', null)]
-    let transform: Transform = saved
-      ? { x: saved.x, y: saved.y, k: saved.zoom }
-      : { x: 0, y: 0, k: 1 }
+    const saved = layout.viewport
+    let transform: Transform = saved ?? { x: 0, y: 0, k: 1 }
     const save = (value = transform) => {
-      if (readOnly || store.getState().workspace.activeMapId !== null) return
-      store.applyOperations([
-        {
-          kind: 'viewport.set',
-          rendererId: 'knowledge-graph',
-          mapId: null,
-          value: { x: value.x, y: value.y, zoom: value.k },
-        },
-      ])
+      if (!readOnly && store.getState().workspace.activeMapId === null) layout.viewport = value
     }
     const render = () => {
       frame = 0
@@ -162,17 +160,17 @@ export function KnowledgeGraph({
       aim = undefined
       if (target?.transform === transform) target.apply()
     }
-    const animate = (bubbles: Bubble[], lines: typeof current.lines) =>
-      simulation(bubbles, lines)
+    const animate = () =>
+      simulation(current)
         .on('tick', () => {
-          remember(current.bubbles, layout, forces.alpha())
+          remember(current, layout, forces.alpha())
           invalidate()
         })
         .on('end', finish)
-    let forces = animate(current.bubbles, current.lines)
+    let forces = animate()
     const step = () => {
       const hot = cool(forces, performance.now() + budget)
-      remember(current.bubbles, layout, forces.alpha())
+      remember(current, layout, forces.alpha())
       settling = hot ? requestAnimationFrame(step) : 0
       if (!hot) finish()
     }
@@ -181,7 +179,10 @@ export function KnowledgeGraph({
       settling = 0
       forces.alpha(alpha)
       if (reduced || alpha < forces.alphaMin()) step()
-      else forces.restart()
+      else {
+        remember(current, layout, alpha)
+        forces.restart()
+      }
     }
     const move = (next: Transform) => {
       cancelAnimationFrame(motion)
@@ -233,7 +234,7 @@ export function KnowledgeGraph({
       if (next) move(next)
     }
     focus.current = (id) => {
-      const bubble = byId.get(id)
+      const bubble = current.byId.get(id)
       if (!bubble) return
       const k = Math.max(transform.k, 1)
       const next = {
@@ -249,24 +250,24 @@ export function KnowledgeGraph({
     heat(warmth(current, layout))
     const unsubscribe = store.subscribe(() => {
       const state = store.getState()
-      const visible = state.workspace.activeMapId === null ? state.mapGraph : graph
-      if (visible !== graph) {
-        graph = visible
+      if (
+        state.workspace.activeMapId === null &&
+        (state.mapGraph !== graph || state.workspace.maps !== maps)
+      ) {
+        graph = state.mapGraph
+        maps = state.workspace.maps
         const lines = new Set(current.lines.map(({ id }) => id))
-        const next = scene(graph, layout.positions, byId)
+        const next = scene({ ...graph, maps }, layout.positions, current.byId)
         const changed =
-          next.bubbles.length !== current.bubbles.length ||
-          next.lines.length !== current.lines.length ||
-          next.bubbles.some(({ id }) => !byId.has(id)) ||
-          next.lines.some(({ id }) => !lines.has(id))
+          next.groupKey !== current.groupKey ||
+          !sameIds(current.byId, next.bubbles) ||
+          !sameIds(lines, next.lines)
         current = next
-        byId = new Map(current.bubbles.map((bubble) => [bubble.id, bubble]))
         if (changed) {
           forces.stop()
           const alpha = Math.max(next.heat, forces.alpha())
-          forces = animate(current.bubbles, current.lines)
+          forces = animate()
           heat(alpha)
-          remember(current.bubbles, layout, forces.alpha())
         }
       }
       invalidate()

@@ -32,8 +32,7 @@ export function labels(lang: Locale) {
   const { graph, workspace } = createSeedDocument(lang)
   const coffee = workspace.maps.find(({ id }) => id === 'coffee')!
   const rest = workspace.maps.find(({ id }) => id === 'rest')!
-  const filterRow = (map: typeof coffee) =>
-    `${map.name}, ${t('conceptCount', { count: map.members.length })}`
+  const filterRow = (map: typeof coffee) => `${map.name}, ${t('conceptCount', { count: 5 })}`
   const name = ({ i18n }: { i18n: { metadata: { name: Partial<Record<Locale, string>> } } }) =>
     i18n.metadata.name[lang] ?? i18n.metadata.name.en!
   const review = name(reviewPackage)
@@ -129,17 +128,48 @@ export const scenes: Record<string, Scene> = {
   },
   'graph-filter': {
     compact: false,
-    fixture: () => [
-      seen,
-      { kind: 'map-group.create', id: 'urn:nesso:snap:study', name: 'Study' },
-      { kind: 'map.group', id: 'energy', groupId: 'urn:nesso:snap:study' },
-      { kind: 'map.group', id: 'coffee', groupId: 'urn:nesso:snap:study' },
-      { kind: 'map.activate', id: null },
-      { kind: 'selection.set', value: [] },
-      { kind: 'concept.add', id: 'urn:nesso:snap:water', position: { x: 0, y: 0 } },
-      { kind: 'concept.label', id: 'urn:nesso:snap:water', value: 'Water' },
-      { kind: 'selection.set', value: [] },
-    ],
+    fixture: () => {
+      const id = (name: string) => `urn:nesso:example:${name.toLowerCase()}`
+      const concepts = [
+        ['Caffeine', 'coffee'],
+        ['Espresso', 'coffee'],
+        ['Tea', 'coffee'],
+        ['Melatonin', 'rest'],
+        ['Bedtime', 'rest'],
+        ['Exercise', null],
+        ['Water', null],
+      ] as const
+      return [
+        seen,
+        { kind: 'map-group.create', id: 'urn:nesso:snap:study', name: 'Study' },
+        { kind: 'map.remove', id: 'energy' },
+        { kind: 'map.group', id: 'coffee', groupId: 'urn:nesso:snap:study' },
+        { kind: 'map.membership', mapId: 'coffee', conceptId: id('Sleep'), included: false },
+        { kind: 'map.membership', mapId: 'coffee', conceptId: id('Focus'), included: false },
+        { kind: 'map.activate', id: null },
+        ...concepts.flatMap(([label, mapId]): HostOperation[] => [
+          { kind: 'selection.set', value: [] },
+          { kind: 'concept.add', id: id(label), position: { x: 0, y: 0 } },
+          { kind: 'concept.label', id: id(label), value: label },
+          ...(mapId
+            ? [{ kind: 'map.membership' as const, mapId, conceptId: id(label), included: true }]
+            : []),
+        ]),
+        ...[
+          ['Espresso', 'Caffeine'],
+          ['Caffeine', 'Energy'],
+          ['Caffeine', 'Sleep'],
+          ['Tea', 'Sleep'],
+          ['Melatonin', 'Sleep'],
+          ['Exercise', 'Energy'],
+        ].map(([source, target]): HostOperation => ({
+          kind: 'relation.connect',
+          source: id(source),
+          target: id(target),
+        })),
+        { kind: 'selection.set', value: [] },
+      ]
+    },
     steps: (labels) => [click('button', labels.coffeeFilter), click('button', labels.restFilter)],
   },
   'relation-group': {

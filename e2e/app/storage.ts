@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import type { WorkspaceState } from '@nesso-how/core'
+import { viewportKey, type WorkspaceState } from '@nesso-how/core'
 import { parseGraph } from '@nesso-how/schema'
 import { connectPlugins } from '../../electron/plugins/plugins.ts'
 import { appUrl, createTrustedRequest } from '../../electron/ipc.ts'
@@ -32,12 +32,12 @@ export async function verifyStorage({ window, url, name }: CheckContext) {
     if (saved) saved.set(section, value)
     else await indexedDb(section, true, value)
   }
-  const reload = async () => {
+  const reload = async (selector = '#canvas .react-flow') => {
     const loaded = once(window.webContents, 'did-finish-load')
     window.reload()
     await loaded
     await waitFor(
-      () => evaluate<boolean>(`!!document.querySelector('#canvas .react-flow')`),
+      () => evaluate<boolean>(`!!document.querySelector(${JSON.stringify(selector)})`),
       Boolean,
     )
   }
@@ -191,4 +191,70 @@ export async function verifyStorage({ window, url, name }: CheckContext) {
   console.log(
     `${name}: plugin data preserved, unreadable storage protected, and document v1 upgraded with a complete backup`,
   )
+
+  window.webContents.debugger.attach()
+  await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  })
+  const canvas = '#canvas [role="application"][aria-label="Graph"] canvas'
+  const openGraph = () => evaluate(`document.querySelector('button[aria-label^="Graph "]').click()`)
+  const graphBounds = () =>
+    evaluate<[number, number, number, number] | null>(`(async () => {
+      await document.fonts.ready;
+      const canvas = document.querySelector('${canvas}');
+      if (!canvas?.width || !canvas.height) return null;
+      const { width, height } = canvas;
+      const { data } = canvas.getContext('2d').getImageData(0,0,width,height);
+      let left = width, top = height, right = 0, bottom = 0;
+      for (let index = 0; index < data.length; index += 4) {
+        if (Math.abs(data[index] - data[0]) < 32) continue;
+        const x = (index / 4) % width;
+        const y = Math.floor(index / 4 / width);
+        left = Math.min(left,x);
+        top = Math.min(top,y);
+        right = Math.max(right,x);
+        bottom = Math.max(bottom,y);
+      }
+      return left < right ? [left,top,right,bottom] : null;
+    })()`)
+  const matches = (expected: readonly number[]) => (actual: readonly number[] | null) =>
+    actual !== null && actual.every((value, index) => Math.abs(value - expected[index]) <= 3)
+  const savedDocument = async () => (await read('document')) as typeof document
+  const graphActive = ({ workspace }: typeof document) => workspace.activeMapId === null
+  await openGraph()
+  const fitted = await waitFor(graphBounds, Boolean)
+  assert.ok(fitted)
+  await waitFor(savedDocument, graphActive)
+  await evaluate(`(() => {
+    const canvas = document.querySelector('${canvas}');
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(new WheelEvent('wheel', {
+      deltaY: -150, clientX: left + width * 0.4, clientY: top + height * 0.4, cancelable: true
+    }));
+  })()`)
+  const zoomed = await waitFor(
+    graphBounds,
+    (box) => box !== null && box[2] - box[0] > fitted[2] - fitted[0] + 20,
+  )
+  assert.ok(zoomed)
+  await evaluate(`document.querySelector('[data-map-row] button').click()`)
+  await waitFor(() => evaluate<boolean>(`!!document.querySelector('#canvas .react-flow')`), Boolean)
+  await waitFor(savedDocument, (record) => !graphActive(record))
+  await openGraph()
+  await waitFor(graphBounds, matches(zoomed))
+  const afterViewing = await waitFor(savedDocument, graphActive)
+  const graphKey = viewportKey('knowledge-graph', null)
+  assert.equal(afterViewing.workspace.viewports[graphKey], undefined)
+  await write('document', {
+    ...afterViewing,
+    workspace: {
+      ...afterViewing.workspace,
+      viewports: {
+        ...afterViewing.workspace.viewports,
+        [graphKey]: { x: -10000, y: -10000, zoom: 4 },
+      },
+    },
+  })
+  await reload(canvas)
+  await waitFor(graphBounds, matches(fitted))
 }

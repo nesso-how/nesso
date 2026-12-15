@@ -16,7 +16,7 @@ export async function renderKnowledgeGraphImage({
   scale = 2,
   signal,
 }: {
-  state: Pick<NessoState, 'graph' | 'vocabs' | 'preferences'>
+  state: Pick<NessoState, 'graph' | 'vocabs' | 'preferences' | 'workspace'>
   layout: KnowledgeGraphLayout
   theme: Readonly<Record<string, string>>
   scale?: 2 | 4
@@ -27,7 +27,7 @@ export async function renderKnowledgeGraphImage({
     if (signal.aborted) throw fail('Image rendering cancelled')
   }
   check()
-  const { bubbles, lines } = settle(state.graph, layout)
+  const { bubbles, lines } = settle({ ...state.graph, maps: state.workspace.maps }, layout)
   if (!bubbles.length) throw fail('Cannot render an empty graph')
   const colors = readTheme((token) => theme[token] ?? '')
   await document.fonts.load(`12px ${colors['font-sans']}`)

@@ -66,6 +66,7 @@ export const createNessoStore = (graph: Graph | null, restored: RestoredState = 
   const history = createHistory(store.getState, (next) =>
     store.setState({ ...next, history: history.flags() }),
   )
+  let knowledgeGraphLayout: HostStore['knowledgeGraphLayout'] = { positions: new Map(), alpha: 0 }
   let writesPaused = false
 
   const previewOperations = (
@@ -100,6 +101,7 @@ export const createNessoStore = (graph: Graph | null, restored: RestoredState = 
       flags.canUndo === state.history.canUndo && flags.canRedo === state.history.canRedo
         ? state.history
         : flags
+    if (reset) knowledgeGraphLayout = { positions: new Map(), alpha: 0 }
     if (next !== state || historyState !== state.history || reset)
       store.setState({
         ...next,
@@ -148,7 +150,9 @@ export const createNessoStore = (graph: Graph | null, restored: RestoredState = 
     setConceptMapPresentation: (value) => {
       conceptMapPresentation = value
     },
-    knowledgeGraphLayout: { positions: new Map(), alpha: 0 },
+    get knowledgeGraphLayout() {
+      return knowledgeGraphLayout
+    },
     getState: store.getState,
     subscribe: store.subscribe,
     ...createCommands(applyOperations),
