@@ -10,16 +10,15 @@ import {
   session,
   shell,
   webContents,
-  type WebContents,
 } from 'electron'
 import electronUpdater from 'electron-updater'
 import path from 'node:path'
 import { connectLogs, logError } from './logs.ts'
-import { connectUpdates } from './updates.ts'
+import { broadcastUpdateState, connectUpdateIpc, connectUpdates } from './updates.ts'
 import { connectMcp } from './mcp/mcp.ts'
 import { connectNotesLinks, connectExternalLinks } from './shell/links.ts'
 import { connectDesktopPersistence } from './persistence/persistence.ts'
-import { appUrl, createTrustedRequest } from './ipc.ts'
+import { appUrl, createTrustedRequest, type TrustedRequest } from './ipc.ts'
 import { createDataLocation } from './persistence/data-location/index.ts'
 import { connectDataLocation } from './persistence/data-location/ipc.ts'
 import { serveAppAsset } from './shell/asset-protocol.ts'
@@ -30,6 +29,7 @@ import { connectStartupCheck } from './startup-check.ts'
 import { createWindowState } from './shell/window-state.ts'
 import { connectWindowZoom } from './shell/zoom.ts'
 import { connectAppearance } from './shell/appearance.ts'
+import { connectPermissions } from './shell/permissions.ts'
 import { createRecordReplacement } from './persistence/record-replacement.ts'
 import { connectMenu, connectTabShortcuts } from './shell/menu.ts'
 import { connectReleaseLaunch } from './shell/release-launch.ts'
@@ -81,6 +81,22 @@ const report = (error: unknown): void => {
     () => app.exit(1),
     () => app.exit(1),
   )
+}
+
+const connectDesktopUpdates = (
+  trusted: TrustedRequest,
+  canRestart: () => boolean,
+): (() => boolean) => {
+  if (!updatesEnabled) return () => false
+  if (updateFeed) electronUpdater.autoUpdater.setFeedURL({ provider: 'generic', url: updateFeed })
+  const updates = connectUpdates(
+    electronUpdater.autoUpdater,
+    process.platform === 'darwin' ? autoUpdater : undefined,
+    broadcastUpdateState(() => BrowserWindow.getAllWindows()),
+    installUpdatesOnQuit,
+  )
+  connectUpdateIpc(ipcMain, trusted, updates, canRestart)
+  return updates.installing
 }
 
 const createWindow = async (
@@ -137,7 +153,7 @@ app
       app.getVersion(),
     )
     const mcp = connectMcp(trusted, location)
-    let installingUpdate = false
+    const installingUpdate = connectDesktopUpdates(trusted, () => !location.state().moving)
     const automatic = await createAutomaticBackups(
       app.getPath('userData'),
       createFileStorage(() => location.directory()),
@@ -147,7 +163,7 @@ app
     const dataLocation = connectDataLocation(
       trusted,
       location,
-      () => installingUpdate || mcp.busy(),
+      () => installingUpdate() || mcp.busy(),
       automatic,
     )
     const connectPersistence = connectDesktopPersistence(
@@ -157,59 +173,8 @@ app
       dataLocation.generation,
       automatic,
     )
-    const allowedPermissions = ['clipboard-read', 'clipboard-sanitized-write', 'fileSystem']
-    const canUsePermission = (
-      contents: WebContents | null,
-      permission: string,
-      details: { isMainFrame: boolean; requestingUrl?: string },
-    ): boolean =>
-      allowedPermissions.includes(permission) &&
-      details.isMainFrame &&
-      details.requestingUrl === rendererUrl &&
-      BrowserWindow.getAllWindows().some(
-        (window) =>
-          window.webContents === contents && contents.mainFrame.url === details.requestingUrl,
-      )
-    session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) =>
-      canUsePermission(contents, permission, details),
-    )
-    session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) =>
-      callback(canUsePermission(contents, permission, details)),
-    )
+    connectPermissions(session.defaultSession, rendererUrl, () => BrowserWindow.getAllWindows())
     protocol.handle('nesso', (request) => serveAppAsset(root, request))
-    if (updatesEnabled) {
-      if (updateFeed)
-        electronUpdater.autoUpdater.setFeedURL({ provider: 'generic', url: updateFeed })
-      const updates = connectUpdates(
-        electronUpdater.autoUpdater,
-        process.platform === 'darwin' ? autoUpdater : undefined,
-        (state) => {
-          installingUpdate = state?.status === 'saving' || state?.status === 'installing'
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('update:state', state)
-            if (state?.status === 'saving') window.webContents.send('update:prepare')
-          }
-        },
-        installUpdatesOnQuit,
-      )
-      ipcMain.on('update:subscribe', (event) => {
-        if (trusted(event)) event.sender.send('update:state', updates.getState())
-      })
-      ipcMain.handle('update:check', (event) => (trusted(event) ? updates.check() : 'failed'))
-      ipcMain.on('update:startup-complete', (event) => {
-        if (trusted(event)) updates.start()
-      })
-      ipcMain.on('update:restart', (event) => {
-        if (trusted(event) && !location.state().moving) updates.restart()
-      })
-      ipcMain.on('update:confirming', (event) => {
-        if (trusted(event)) updates.confirming()
-      })
-      ipcMain.on('update:install', (event, saved: unknown) => {
-        if (!trusted(event)) return
-        updates.install(saved === true)
-      })
-    }
     await createWindow(connectPersistence, dark)
     app.on('activate', () => {
       if (location.state().moving || dataLocation.locked()) return

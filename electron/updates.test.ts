@@ -3,9 +3,11 @@ import { EventEmitter } from 'node:events'
 import test, { type TestContext } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import type { CancellationToken } from 'builder-util-runtime'
-import type { AutoUpdater } from 'electron'
+import type { AutoUpdater, IpcMain } from 'electron'
 import type { AppUpdater } from 'electron-updater'
 import {
+  broadcastUpdateState,
+  connectUpdateIpc,
   connectUpdates,
   CONFIRM_TIMEOUT_MS,
   INSTALL_TIMEOUT_MS,
@@ -362,4 +364,92 @@ test('stalled confirmations and restarts recover, and updates install on quit on
   updates.restart()
   updates.install(true)
   assert.equal(updater.quitAndInstall.mock.callCount(), 2)
+})
+
+test('update requests act only for trusted senders, and restart waits until local data stops moving', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  const { updater, updates } = fixture(context, async () => null, false, false, false)
+  const handlers = new Map<string, (event: unknown) => unknown>()
+  const ipc = Object.assign(new EventEmitter(), {
+    handle: (channel: string, handler: (event: unknown) => unknown) => {
+      handlers.set(channel, handler)
+    },
+  })
+  let trusted = false
+  let moving = true
+  connectUpdateIpc(
+    ipc as unknown as IpcMain,
+    () => trusted,
+    updates,
+    () => !moving,
+  )
+  const sent: unknown[][] = []
+  const event = { sender: { send: (...message: unknown[]) => sent.push(message) } }
+  const request = (channel: string, ...input: unknown[]) => ipc.emit(channel, event, ...input)
+  const ready = { status: 'ready', version }
+
+  for (const channel of ['update:startup-complete', 'update:subscribe']) request(channel)
+  assert.equal(updater.checkForUpdates.mock.callCount(), 0)
+  assert.equal(await handlers.get('update:check')!(event), 'failed')
+  trusted = true
+  request('update:startup-complete')
+  assert.equal(updater.checkForUpdates.mock.callCount(), 1)
+  await setImmediate()
+  updater.emit('update-available', { version })
+  updater.emit('update-downloaded')
+  assert.deepEqual(await handlers.get('update:check')!(event), ready)
+  request('update:subscribe')
+  assert.deepEqual(sent, [['update:state', ready]])
+
+  request('update:restart')
+  assert.deepEqual(updates.getState(), ready)
+  moving = false
+  trusted = false
+  request('update:restart')
+  assert.deepEqual(updates.getState(), ready)
+  trusted = true
+  request('update:restart')
+  assert.equal(updates.installing(), true)
+  trusted = false
+  request('update:install', true)
+  request('update:confirming')
+  context.mock.timers.tick(10_000)
+  assert.deepEqual(updates.getState(), { ...ready, error: 'save' })
+  assert.equal(updater.quitAndInstall.mock.callCount(), 0)
+  trusted = true
+  request('update:restart')
+  request('update:confirming')
+  context.mock.timers.tick(CONFIRM_TIMEOUT_MS - 1)
+  assert.deepEqual(updates.getState(), { status: 'saving', version })
+  request('update:install', 'true')
+  assert.deepEqual(updates.getState(), { ...ready, error: 'save' })
+  assert.equal(updates.installing(), false)
+  request('update:restart')
+  request('update:install', true)
+  assert.deepEqual(updates.getState(), { status: 'installing', version })
+  assert.equal(updates.installing(), true)
+  assert.equal(updater.quitAndInstall.mock.callCount(), 1)
+})
+
+test('update states reach every window, and saving also asks each window to prepare', () => {
+  const sent: unknown[][] = []
+  const windows = [0, 1].map((index) => ({
+    webContents: { send: (...message: unknown[]) => void sent.push([index, ...message]) },
+  }))
+  const notify = broadcastUpdateState(() => windows)
+  const ready = { status: 'ready', version } as const
+  const saving = { status: 'saving', version } as const
+  notify(ready)
+  notify(saving)
+  notify(null)
+  assert.deepEqual(sent, [
+    [0, 'update:state', ready],
+    [1, 'update:state', ready],
+    [0, 'update:state', saving],
+    [0, 'update:prepare'],
+    [1, 'update:state', saving],
+    [1, 'update:prepare'],
+    [0, 'update:state', null],
+    [1, 'update:state', null],
+  ])
 })
