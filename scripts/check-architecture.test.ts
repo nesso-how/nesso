@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
+  electronMainFindings,
   gitFindings,
   manifestFindings,
   sourceFindings,
@@ -45,6 +46,35 @@ test('sourceFindings reports comments, JavaScript, React Flow selectors and comp
       ),
     ),
     ['src/App.tsx:1 Only src/App.tsx loads src/compact, lazily.'],
+  )
+})
+
+test('electronMainFindings checks runtime imports reachable from Electron main', () => {
+  const overlay = '@nesso-how/knowledge-graph/overlay'
+  const files: Record<string, string> = {
+    'electron/index.ts': "await import('./main.ts')",
+    'electron/main.ts': [
+      "export * from '../src/store/graph-filter.js'",
+      "import type { Probe } from './types.ts'",
+    ].join('\n'),
+    'electron/types.ts': `import '${overlay}'`,
+    'src/store/graph-filter.ts': [
+      `import { outlineColors, type GraphOverlay } from '${overlay}'`,
+      `import { type GraphOverlay as Inline } from '${overlay}'`,
+      `import('${overlay}')`,
+      `export * from '${overlay}'`,
+      `import type { GraphOverlay as Overlay } from '${overlay}'`,
+      `export type { GraphOverlay } from '${overlay}'`,
+      "import { createGraph } from '@nesso-how/core'",
+    ].join('\n'),
+  }
+  const findings = electronMainFindings((file) => files[file])
+  assert.deepEqual(
+    rules(findings),
+    [1, 2, 3, 4].map(
+      (line) =>
+        `src/store/graph-filter.ts:${line} Electron main loads ${overlay} at runtime, but it resolves to TypeScript.`,
+    ),
   )
 })
 

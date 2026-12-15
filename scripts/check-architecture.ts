@@ -3,14 +3,14 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { parseSync } from 'rolldown/utils'
+import { parseSync, Visitor } from 'rolldown/utils'
 import { NessoError } from '@nesso-how/errors'
 
 const help = `usage: pnpm check:architecture [--git]
 
-Check Fallow boundaries and policies, source rules (including comments),
-and package manifests. Source checks cover tracked files and untracked files
-that Git does not ignore. No fetch or commit is needed.
+Check Fallow boundaries and policies, source rules (including Electron main
+imports), and package manifests. Source checks cover tracked files and
+untracked files that Git does not ignore. No fetch or commit is needed.
 
 --git       Also fetch origin and check the branch name, the commit subjects
             since origin/main, and that the branch includes origin/main.
@@ -23,6 +23,7 @@ export type Finding = { at: string; rule: string; fix: string }
 const root = fileURLToPath(new URL('..', import.meta.url))
 const fallow = fileURLToPath(import.meta.resolve('fallow/bin/fallow'))
 const source = /\.[cm]?[jt]sx?$/
+const typescriptSource = /\.(?:[cm]?ts|tsx)$/
 const javascript = /\.(?:[cm]?js|jsx)$/
 const reactFlowScope =
   /^(?:src|electron|shared|packages|plugins|site)\/.*\.(?:[cm]?[jt]sx?|css|html)$/
@@ -90,6 +91,54 @@ export function sourceFindings(file: string, text: string): Finding[] {
         rule: 'Only src/App.tsx loads src/compact, lazily.',
         fix: 'Move shared code out of src/compact, or load the module in src/App.tsx with a dynamic import().',
       })
+  return findings
+}
+
+export function electronMainFindings(readSource: (file: string) => string | undefined): Finding[] {
+  const findings: Finding[] = []
+  const files = new Set(['electron/index.ts'])
+  for (const file of files) {
+    if (!typescriptSource.test(file)) continue
+    const text = readSource(file)
+    if (text === undefined) continue
+    const check = (specifier: unknown, start: number) => {
+      if (typeof specifier !== 'string') return
+      if (specifier.startsWith('./') || specifier.startsWith('../')) {
+        files.add(
+          path.posix.join(path.posix.dirname(file), specifier.replace(/\.(c|m)?js$/, '.$1ts')),
+        )
+        return
+      }
+      let target: string
+      try {
+        target = import.meta.resolve(specifier)
+      } catch {
+        return
+      }
+      if (target.startsWith('file:') && typescriptSource.test(new URL(target).pathname))
+        findings.push({
+          at: `${file}:${lineAt(text, start)}`,
+          rule: `Electron main loads ${specifier} at runtime, but it resolves to TypeScript.`,
+          fix: 'Use a JavaScript package entry point, or use import type or export type for types.',
+        })
+    }
+    new Visitor({
+      ImportDeclaration(node) {
+        if (node.importKind !== 'type') check(node.source.value, node.start)
+      },
+      ExportNamedDeclaration(node) {
+        if (node.exportKind !== 'type' && node.source) check(node.source.value, node.start)
+      },
+      ExportAllDeclaration(node) {
+        if (node.exportKind !== 'type') check(node.source.value, node.start)
+      },
+      ImportExpression({ source, start }) {
+        if (source.type === 'Literal') check(source.value, start)
+        if (source.type === 'TemplateLiteral' && !source.expressions.length)
+          check(source.quasis[0].value.cooked, start)
+      },
+    }).visit(parseSync(file, text).program)
+  }
   return findings
 }
 
@@ -210,13 +259,16 @@ function main() {
   })
   if (architecture.error)
     throw new NessoError([{ path: 'fallow architecture', message: architecture.error.message }])
-  const files = git(['ls-files', '-z', '--cached', '--others', '--exclude-standard'])
-    .output.split('\0')
-    .filter((file) => file && existsSync(path.join(root, file)))
+  const files = new Set(
+    git(['ls-files', '-z', '--cached', '--others', '--exclude-standard'])
+      .output.split('\0')
+      .filter((file) => file && existsSync(path.join(root, file))),
+  )
   const findings = [
-    ...files.flatMap((file) =>
+    ...[...files].flatMap((file) =>
       source.test(file) || reactFlowScope.test(file) ? sourceFindings(file, read(file)) : [],
     ),
+    ...electronMainFindings((file) => (files.has(file) ? read(file) : undefined)),
     ...manifestFindings(read),
   ]
   if (values.git) {
