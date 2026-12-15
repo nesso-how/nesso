@@ -1,0 +1,11 @@
+{
+  "en": [
+    "The graph stays in view as it arranges itself. With an Inspector filter active, **Fit view** frames the matching concepts."
+  ],
+  "it": [
+    "Il grafo resta visibile mentre i concetti si dispongono. Quando è attivo un filtro nell’Inspector, **Adatta alla vista** inquadra i concetti che corrispondono al filtro."
+  ],
+  "zh-CN": [
+    "图谱在自动布局时会保持在视野内。启用检查器筛选后，点击**适应视图**即可将符合筛选条件的概念纳入视野。"
+  ]
+}

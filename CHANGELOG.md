@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.45 — 2026-12-15
+
+### Fixes
+
+- **graph:** Fit the viewport during layout and honor filters (#532)
+
 ## 1.0.0-beta.44 — 2026-12-15
 
 ### Features
