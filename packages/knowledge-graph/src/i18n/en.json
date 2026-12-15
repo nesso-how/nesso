@@ -1,6 +1,7 @@
 {
   "graph": "Graph",
   "fitView": "Fit view",
+  "zoomLevel": "Zoom level",
   "undo": "Undo",
   "redo": "Redo"
 }

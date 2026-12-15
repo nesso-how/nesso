@@ -169,6 +169,12 @@ test('the graph filter is saved in the workspace without history and never hides
   assert.deepEqual([...overlay.unmapped], ['urn:three'])
   assert.equal(graphOverlay(store.getState()), overlay)
 
+  store.applyOperations([{ kind: 'graph-filter.highlight', mapId: 'urn:loose' }])
+  const preview = graphOverlay(store.getState())
+  assert.deepEqual([...preview.focus!], ['urn:two'])
+  assert.deepEqual([...preview.filtered!], ['urn:one', 'urn:two'])
+  store.applyOperations([{ kind: 'graph-filter.highlight', mapId: 'urn:grouped' }])
+
   store.applyOperations([{ kind: 'map.remove', id: 'urn:grouped' }])
   store.applyOperations([{ kind: 'map-group.remove', id: 'urn:group' }])
   state = store.getState()

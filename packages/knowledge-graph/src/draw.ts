@@ -111,11 +111,17 @@ export const relationLabels = ({
 }
 
 export const bounds = (bubbles: readonly Bubble[]) => {
-  const xs = bubbles.flatMap(({ x, radius }) => [x! - radius - 120, x! + radius + 120])
-  const ys = bubbles.flatMap(({ y, radius }) => [y! - radius, y! + radius + labelGap + 12])
-  const x = Math.min(...xs)
-  const y = Math.min(...ys)
-  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }
+  let left = Infinity
+  let top = Infinity
+  let right = -Infinity
+  let bottom = -Infinity
+  for (const { x, y, radius } of bubbles) {
+    left = Math.min(left, x! - radius - 120)
+    top = Math.min(top, y! - radius)
+    right = Math.max(right, x! + radius + 120)
+    bottom = Math.max(bottom, y! + radius + labelGap + 12)
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top }
 }
 
 export function draw(

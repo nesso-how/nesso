@@ -8,7 +8,7 @@ Render `KnowledgeGraph` with an injected `NessoStore`, a host-owned `KnowledgeGr
 
 Each map with at least two concepts gently pulls its members toward their center. A concept shared by several such maps receives the average of those pulls. The simulation restarts when the membership of these groups changes.
 
-The simulation settles across frames, showing bubbles as they move. With reduced motion it draws only the settled layout. Without a cached viewport it refits the view once settled unless you moved it. The host's `KnowledgeGraphLayout` cache keeps the positions, remaining energy, and Graph viewport for the session, so switching to a map and back restores the in-progress layout and viewport. Theme tokens and fonts are inherited from the host.
+The simulation settles across frames, showing bubbles as they move. With reduced motion it draws only the settled layout. The default viewport fits the graph as it moves and as the canvas resizes, until you take control of the view. The host's `KnowledgeGraphLayout` cache keeps the positions, remaining energy, and any manually chosen viewport for the session, so switching to a map and back restores them. Theme tokens and fonts are inherited from the host.
 
 ## Controls
 

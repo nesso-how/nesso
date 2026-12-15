@@ -10,7 +10,7 @@ Open **Graph** in the Explorer to see every concept at once, with larger bubbles
 
 With nothing selected, the Inspector filters the Graph. Click a map, a group, or **No map** to include it; click again to exclude it and a third time to reset it. Concepts outside the filter are dimmed, never hidden. Hovering a map dims everything else and marks its concepts and relations in the map's color, and maps you include stay marked. Filtering and hovering leave the layout in place. Where maps overlap, a concept's ring splits into one segment per map and a relation into one lane per map. Concepts that belong to no map have a dashed border. The document keeps the filter and the groups you collapse in it.
 
-Drag the background to pan, scroll or pinch to zoom, or press **F** to fit the graph. You can drag a bubble to nudge the automatic layout, which settles once you let go, so arrange the concepts on a map when you want a layout to stay put. Graph remembers its pan and zoom while you switch between maps during a session. When you reopen Nesso, Graph fits the recalculated layout. Each map remembers its own pan and zoom across restarts.
+Drag the background to pan, scroll or pinch to zoom, or press **F** to fit the graph. With a filter active, **F** fits the matching concepts; if none match, it fits the whole graph. You can drag a bubble to nudge the automatic layout, which settles once you let go, so arrange the concepts on a map when you want a layout to stay put. Graph remembers its pan and zoom while you switch between maps during a session. When you reopen Nesso, Graph fits the recalculated layout. Each map remembers its own pan and zoom across restarts.
 
 ## Work on a map
 

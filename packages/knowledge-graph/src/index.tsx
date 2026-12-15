@@ -73,6 +73,7 @@ export function KnowledgeGraph({
   layout,
   readOnly = false,
   floatingControls = false,
+  showZoomLevel = true,
   bottomInset = 0,
   focusRef,
   overlay,
@@ -83,6 +84,7 @@ export function KnowledgeGraph({
   layout: KnowledgeGraphLayout
   readOnly?: boolean
   floatingControls?: boolean
+  showZoomLevel?: boolean
   bottomInset?: number
   focusRef?: RefObject<HTMLDivElement | null>
   overlay?: () => GraphOverlay
@@ -97,6 +99,7 @@ export function KnowledgeGraph({
   const canUndo = useSyncExternalStore(store.subscribe, () => store.getState().history.canUndo)
   const canRedo = useSyncExternalStore(store.subscribe, () => store.getState().history.canRedo)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const zoomLevel = useRef<HTMLDivElement>(null)
   const marquee = useRef<HTMLDivElement>(null)
   const recenter = useRef(() => {})
   const focus = useRef<(id: string) => void>(() => {})
@@ -112,6 +115,7 @@ export function KnowledgeGraph({
 
   useEffect(() => {
     const element = canvas.current!
+    const readout = zoomLevel.current!
     const context = element.getContext('2d')!
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     let {
@@ -124,14 +128,31 @@ export function KnowledgeGraph({
     let frame = 0
     let motion = 0
     let settling = 0
-    const saved = layout.viewport
-    let transform: Transform = saved ?? { x: 0, y: 0, k: 1 }
+    const fit = (bubbles = current.bubbles) => {
+      const { clientWidth: width, clientHeight: height } = element
+      if (!bubbles.length || !width || !height) return
+      const box = bounds(bubbles)
+      const margin = Math.min(padding, width / 4, height / 4)
+      const k = Math.min(1.2, (width - margin * 2) / box.width, (height - margin * 2) / box.height)
+      return {
+        k,
+        x: width / 2 - (box.x + box.width / 2) * k,
+        y: height / 2 - (box.y + box.height / 2) * k,
+      }
+    }
+    let autoFit = !layout.viewport
+    let transform: Transform = layout.viewport ?? fit() ?? { x: 0, y: 0, k: 1 }
+    let aim: { transform: Transform; id: string } | undefined
     const save = (value = transform) => {
+      autoFit = false
       if (!readOnly && store.getState().workspace.activeMapId === null) layout.viewport = value
     }
     const render = () => {
       frame = 0
       if (settling) return
+      if (autoFit) transform = fit() ?? transform
+      const percentage = `${Math.round(transform.k * 100)}%`
+      if (readout.textContent !== percentage) readout.textContent = percentage
       const ratio = window.devicePixelRatio || 1
       const state = store.getState()
       const style = getComputedStyle(element)
@@ -158,7 +179,7 @@ export function KnowledgeGraph({
       invalidate()
       const target = aim
       aim = undefined
-      if (target?.transform === transform) target.apply()
+      if (target?.transform === transform) focus.current(target.id)
     }
     const animate = () =>
       simulation(current)
@@ -210,27 +231,10 @@ export function KnowledgeGraph({
       }
       motion = requestAnimationFrame(step)
     }
-    const fit = () => {
-      const { clientWidth: width, clientHeight: height } = element
-      if (!current.bubbles.length || !width || !height) return
-      const box = bounds(current.bubbles)
-      const k = Math.min(
-        1.2,
-        (width - padding * 2) / box.width,
-        (height - padding * 2) / box.height,
-      )
-      return {
-        k,
-        x: width / 2 - (box.x + box.width / 2) * k,
-        y: height / 2 - (box.y + box.height / 2) * k,
-      }
-    }
-    if (!saved) transform = fit() ?? transform
-    let aim: { transform: Transform; apply: () => void } | undefined = saved
-      ? undefined
-      : { transform, apply: () => recenter.current() }
     recenter.current = () => {
-      const next = fit()
+      const filtered = emphasis.current?.().filtered
+      const bubbles = filtered ? current.bubbles.filter(({ id }) => filtered.has(id)) : []
+      const next = fit(bubbles.length ? bubbles : current.bubbles)
       if (next) move(next)
     }
     focus.current = (id) => {
@@ -243,8 +247,7 @@ export function KnowledgeGraph({
         y: Math.max(0, element.clientHeight - inset.current) / 2 - bubble.y! * k,
       }
       move(next)
-      if (forces.alpha() >= forces.alphaMin())
-        aim = { transform: next, apply: () => focus.current(id) }
+      if (forces.alpha() >= forces.alphaMin()) aim = { transform: next, id }
       focusRef?.current?.focus()
     }
     heat(warmth(current, layout))
@@ -410,7 +413,10 @@ export function KnowledgeGraph({
       const dx = point.x - gesture.start.x
       const dy = point.y - gesture.start.y
       if (!gesture.moved && Math.hypot(dx, dy) < 4) return
-      if (!gesture.moved && gesture.bubble) forces.alphaTarget(0.3).restart()
+      if (!gesture.moved && gesture.bubble) {
+        autoFit = false
+        forces.alphaTarget(0.3).restart()
+      }
       gesture.moved = true
       if (gesture.area) {
         Object.assign(area.style, {
@@ -552,6 +558,13 @@ export function KnowledgeGraph({
       className="relative h-full w-full outline-none"
     >
       <canvas ref={canvas} className="absolute inset-0 h-full w-full touch-none" />
+      <div
+        ref={zoomLevel}
+        role="group"
+        className="nesso-canvas-zoom"
+        aria-label={t('zoomLevel')}
+        hidden={!showZoomLevel}
+      />
       <div
         ref={marquee}
         aria-hidden="true"

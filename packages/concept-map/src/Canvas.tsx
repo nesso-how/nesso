@@ -42,7 +42,6 @@ import {
   ControlButton,
   Controls,
   ConnectionMode,
-  Panel,
   ReactFlow,
   getViewportForBounds,
   useNodesInitialized,
@@ -111,13 +110,9 @@ function ZoomLevel({
   }, [target, zoom])
   if (!visible) return null
   return (
-    <Panel
-      position="bottom-right"
-      className="canvas-label pointer-events-none text-[11px] text-muted-foreground tabular-nums select-none"
-      aria-label={t('zoomLevel')}
-    >
+    <div role="group" className="nesso-canvas-zoom" aria-label={t('zoomLevel')}>
       {Math.round(zoom * 100)}%
-    </Panel>
+    </div>
   )
 }
 
