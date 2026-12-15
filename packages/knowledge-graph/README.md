@@ -4,7 +4,11 @@ A trusted Canvas 2D renderer that shows the complete graph when no map is active
 
 ## Usage
 
-Render `KnowledgeGraph` with an injected `NessoStore`, a host-owned `KnowledgeGraphLayout` cache, and `focusRef`. Concepts appear as bubbles sized by their number of relations and joined by straight directed lines, laid out by a d3-force simulation. Initial positions derive from concept IDs, a concept added later starts beside a neighbor that is already placed, and a new group with no placed neighbor starts together just outside the existing layout. The larger the share of new concepts, the more energy the simulation restarts with. The simulation settles across frames, showing bubbles as they move. With reduced motion it draws only the settled layout, and without a saved viewport it refits the view once settled unless you moved it. The host's `KnowledgeGraphLayout` cache keeps positions and remaining energy for the session without ever persisting them, so a Graph closed mid-settle resumes where it stopped. Theme tokens and fonts are inherited from the host.
+Render `KnowledgeGraph` with an injected `NessoStore`, a host-owned `KnowledgeGraphLayout` cache, and `focusRef`. Concepts appear as bubbles sized by their number of relations and joined by straight directed lines, laid out by a d3-force simulation. Initial positions derive from concept IDs, a concept added later starts beside a neighbor that is already placed, and a new group with no placed neighbor starts together just outside the existing layout. The larger the share of new concepts, the more energy the simulation restarts with.
+
+Each map with at least two concepts gently pulls its members toward their center. A concept shared by several such maps receives the average of those pulls. The simulation restarts when the membership of these groups changes.
+
+The simulation settles across frames, showing bubbles as they move. With reduced motion it draws only the settled layout. Without a cached viewport it refits the view once settled unless you moved it. The host's `KnowledgeGraphLayout` cache keeps the positions, remaining energy, and Graph viewport for the session, so switching to a map and back restores the in-progress layout and viewport. Theme tokens and fonts are inherited from the host.
 
 ## Controls
 
@@ -15,5 +19,5 @@ Selection goes through the injected store, so the host's inspector, deletion rul
 ## API
 
 - `KnowledgeGraph({ store, layout, readOnly?, focusRef?, onOpen?, ref? })`: renders the graph. `ref` exposes `focusConcept(id)`, which centers a concept. See [src/index.tsx](src/index.tsx).
-- `settle(graph, layout)` and `mapPositions(layout, ids)` from `@nesso-how/knowledge-graph/layout`: `settle` completes the cached layout synchronously without rendering, and `mapPositions` scales cached positions to seed a new map. See [src/layout.ts](src/layout.ts).
-- `renderKnowledgeGraphImage({ state, layout, theme, scale?, signal })` from `@nesso-how/knowledge-graph/image`: returns a canvas of the settled graph, using the same pixel budget as map images. See [src/image.ts](src/image.ts).
+- `settle(graph, layout)` and `mapPositions(layout, ids)` from `@nesso-how/knowledge-graph/layout`: `settle` completes the cached layout synchronously without rendering, using `graph.maps` for grouping when provided. `mapPositions` scales cached positions to seed a new map. See [src/layout.ts](src/layout.ts).
+- `renderKnowledgeGraphImage({ state, layout, theme, scale?, signal })` from `@nesso-how/knowledge-graph/image`: returns a canvas of the settled graph, using `state.workspace.maps` for grouping and the same pixel budget as map images. See [src/image.ts](src/image.ts).

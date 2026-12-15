@@ -1,6 +1,6 @@
 import { resolveRelationTypeLabel, type NessoState } from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
-import type { Bubble, Line } from './layout.ts'
+import type { Bubble, Line, Transform } from './layout.ts'
 import type { GraphOverlay } from './overlay.ts'
 
 export type Theme = Readonly<
@@ -17,7 +17,6 @@ export type Theme = Readonly<
     string
   >
 >
-export type Transform = { readonly x: number; readonly y: number; readonly k: number }
 export type Highlight = {
   readonly concepts: ReadonlySet<string>
   readonly relations: ReadonlySet<string>

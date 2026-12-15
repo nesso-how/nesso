@@ -146,16 +146,22 @@ const benchmarks: Benchmark[] = [
   {
     name: 'graph: settle layout',
     setup: ({ graph, workspace }) => {
-      const visible = materialize(graph, { ...workspace, activeMapId: null })
+      const visible = {
+        ...materialize(graph, { ...workspace, activeMapId: null }),
+        maps: workspace.maps,
+      }
       return () => settle(visible, { positions: new Map(), alpha: 0 })
     },
   },
   {
     name: 'graph: update scene',
     setup: ({ graph, workspace }) => {
-      const visible = materialize(graph, { ...workspace, activeMapId: null })
+      const visible = {
+        ...materialize(graph, { ...workspace, activeMapId: null }),
+        maps: workspace.maps,
+      }
       const layout = { positions: new Map(), alpha: 0 }
-      const byId = new Map(settle(visible, layout).bubbles.map((bubble) => [bubble.id, bubble]))
+      const { byId } = settle(visible, layout)
       return () => scene(visible, layout.positions, byId)
     },
   },

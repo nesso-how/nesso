@@ -11,7 +11,13 @@ import {
 } from 'd3-force'
 import { relationKey, type Position } from '@nesso-how/schema'
 
-export type KnowledgeGraphLayout = { readonly positions: Map<string, Position>; alpha: number }
+export type Transform = { readonly x: number; readonly y: number; readonly k: number }
+export type KnowledgeGraphLayout = {
+  readonly positions: Map<string, Position>
+  alpha: number
+  groupKey?: string
+  viewport?: Transform
+}
 export type Bubble = SimulationNodeDatum & { id: string; label: string; radius: number }
 export type Line = SimulationLinkDatum<Bubble> & {
   readonly id: string
@@ -26,6 +32,7 @@ export type KnowledgeGraphInput = {
     readonly predicate: string
     readonly target: string
   }[]
+  readonly maps?: readonly { readonly members: readonly { readonly id: string }[] }[]
 }
 
 const spacing = 96
@@ -43,9 +50,18 @@ const random = () => {
   return () => (seed = (seed * 1664525 + 1013904223) % 2 ** 32) / 2 ** 32
 }
 
+const centroid = (bubbles: readonly Bubble[]) => {
+  let x = 0
+  let y = 0
+  for (const bubble of bubbles) {
+    x += bubble.x!
+    y += bubble.y!
+  }
+  return { x: x / bubbles.length, y: y / bubbles.length }
+}
+
 const outskirts = (bubbles: readonly Bubble[]) => {
-  const x = bubbles.reduce((sum, bubble) => sum + bubble.x!, 0) / bubbles.length
-  const y = bubbles.reduce((sum, bubble) => sum + bubble.y!, 0) / bubbles.length
+  const { x, y } = centroid(bubbles)
   const reach = bubbles.reduce(
     (most, bubble) => Math.max(most, Math.hypot(bubble.x! - x, bubble.y! - y) + bubble.radius),
     0,
@@ -126,17 +142,48 @@ export function scene(
     source: byId.get(relation.source)!,
     target: byId.get(relation.target)!,
   }))
+  const groups = (graph.maps ?? [])
+    .map(({ members }) => members.map(({ id }) => byId.get(id)).filter((bubble) => !!bubble))
+    .filter((group) => group.length > 1)
+  const groupKey = groups.length
+    ? groups
+        .map((group) => JSON.stringify(group.map(({ id }) => id).sort()))
+        .sort()
+        .join('\n')
+    : undefined
   place(bubbles, fresh, lines)
   return {
     bubbles,
+    byId,
     lines,
+    groups,
+    groupKey,
     settled: previous.size > 0 || !fresh.size,
     heat: bubbles.length ? Math.max(0.3, fresh.size / bubbles.length) : 0.3,
   }
 }
 
-export const simulation = (bubbles: Bubble[], lines: Line[]) =>
-  forceSimulation(bubbles)
+const forceGroups = (groups: readonly Bubble[][], strength: number) => {
+  const memberships = new Map<Bubble, number>()
+  for (const group of groups)
+    for (const bubble of group) memberships.set(bubble, (memberships.get(bubble) ?? 0) + 1)
+
+  return (alpha: number) => {
+    for (const group of groups) {
+      const { x, y } = centroid(group)
+      for (const bubble of group) {
+        const averageStrength = (alpha * strength) / memberships.get(bubble)!
+        bubble.vx! += (x - bubble.x!) * averageStrength
+        bubble.vy! += (y - bubble.y!) * averageStrength
+      }
+    }
+  }
+}
+
+export const simulation = ({ bubbles, lines, groups }: ReturnType<typeof scene>) => {
+  const multipleGroups = groups.length > 1
+  const centerStrength = multipleGroups ? 0.075 : 0.05
+  return forceSimulation(bubbles)
     .stop()
     .randomSource(random())
     .force(
@@ -145,18 +192,20 @@ export const simulation = (bubbles: Bubble[], lines: Line[]) =>
         ({ source, target }) => source.radius + target.radius + spacing,
       ),
     )
-    .force('charge', forceManyBody<Bubble>().strength(-240))
+    .force('charge', forceManyBody<Bubble>().strength(multipleGroups ? -570 : -240))
+    .force('groups', forceGroups(groups, multipleGroups ? 0.14 : 0.12))
     .force(
       'collide',
       forceCollide<Bubble>((bubble) => bubble.radius + 28),
     )
-    .force('x', forceX<Bubble>(0).strength(0.05))
-    .force('y', forceY<Bubble>(0).strength(0.05))
+    .force('x', forceX<Bubble>(0).strength(centerStrength))
+    .force('y', forceY<Bubble>(0).strength(centerStrength))
+}
 
 export const warmth = (
-  { settled, heat }: { readonly settled: boolean; readonly heat: number },
+  { settled, heat, groupKey }: ReturnType<typeof scene>,
   layout: KnowledgeGraphLayout,
-) => (settled ? layout.alpha : Math.max(heat, layout.alpha))
+) => (settled && groupKey === layout.groupKey ? layout.alpha : Math.max(heat, layout.alpha))
 
 export const cool = (forces: Simulation<Bubble, Line>, until = Infinity) => {
   while (forces.alpha() >= forces.alphaMin() && performance.now() < until) forces.tick()
@@ -165,19 +214,20 @@ export const cool = (forces: Simulation<Bubble, Line>, until = Infinity) => {
 
 export function settle(graph: KnowledgeGraphInput, layout: KnowledgeGraphLayout) {
   const result = scene(graph, layout.positions)
-  const forces = simulation(result.bubbles, result.lines).alpha(warmth(result, layout))
+  const forces = simulation(result).alpha(warmth(result, layout))
   cool(forces)
-  remember(result.bubbles, layout, forces.alpha())
+  remember(result, layout, forces.alpha())
   return result
 }
 
 export const remember = (
-  bubbles: readonly Bubble[],
+  { bubbles, groupKey }: ReturnType<typeof scene>,
   layout: KnowledgeGraphLayout,
   alpha: number,
 ) => {
   for (const { id, x, y } of bubbles) layout.positions.set(id, { x: x!, y: y! })
   layout.alpha = alpha
+  layout.groupKey = groupKey
 }
 
 export const mapPositions = (layout: KnowledgeGraphLayout, ids: readonly string[]) =>
