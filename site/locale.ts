@@ -1,5 +1,7 @@
 import { defaultLocale, detectLocale, isLocale } from '@nesso-how/i18n/locale'
 
+export const localeKey = 'nesso.site.locale'
+
 export function siteLocaleRedirect(
   pathname: string,
   savedLocale: unknown,

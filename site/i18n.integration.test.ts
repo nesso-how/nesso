@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { locales } from '@nesso-how/i18n'
 import { parseGraph } from '@nesso-how/schema'
 import { build } from 'vite'
@@ -22,6 +22,28 @@ function assertSoftwareApplication(html: string, path: string) {
   assert.equal(app.downloadUrl.length, 3)
   for (const download of app.downloadUrl)
     assert.ok(download.includes(`/v${app.softwareVersion}/Nesso-`))
+}
+
+function assertFirstPaint(html: string, messages: typeof en) {
+  const head = html.slice(0, html.indexOf('<style>'))
+  assert.match(head, /<script>[^<]*nesso\.site\.locale[^<]*\.desktop[^<]*<\/script>/)
+  assert.doesNotMatch(head, /\bimport\b/)
+  assert.match(html, /data-download-version="\d+\.\d+\.\d+[^"]*"/)
+  assert.equal([...html.matchAll(/data-download-version=/g)].length, 2)
+  assert.doesNotMatch(html, /<a\b[^>]*data-download-version=[^>]*\bhidden\b[^>]*>/)
+  for (const platform of ['macOS', 'Windows', 'Linux']) {
+    const label = messages.downloadPlatform.replace('{{platform}}', platform)
+    assert.equal(html.split(`<span data-platform="${platform}">${label}</span`).length - 1, 2)
+  }
+  assert.ok(html.includes(`<span data-platform="all">${messages.allPlatforms}</span`))
+  assert.match(html, /<img[^>]+src="\/nesso-understanding.webp"[^>]+alt="[^"]+"/)
+  const sources = html.match(/<img[^>]+srcset="([^"]+)"/)
+  assert.ok(sources)
+  for (const source of sources[1].trim().split(/\s*,\s*/)) {
+    const [file, width] = source.split(/\s+/)
+    assert.ok(existsSync(new URL(`./public${file}`, import.meta.url)))
+    assert.match(width, /^\d+w$/)
+  }
 }
 
 test('landing translations cover the same content with concise metadata', () => {
@@ -65,14 +87,7 @@ test('the site build emits complete localized pages with matching language links
     assert.doesNotMatch(html, /<link[^>]*rel="stylesheet"/)
     assert.match(html, new RegExp(`<link rel="canonical" href="https://nesso.how${path}" ?/?>`))
     assert.ok(html.includes(`hreflang="${locale}" aria-current="page"`))
-    assert.match(html, /data-download-version="\d+\.\d+\.\d+[^"]*"/)
-    assert.match(html, /data-download-label="[^"]*\{platform\}[^"]*"/)
-    assert.equal([...html.matchAll(/data-download-version=/g)].length, 2)
-    assert.equal(
-      [...html.matchAll(/<a\b[^>]*data-download-version=[^>]*\bhidden\b[^>]*>/g)].length,
-      2,
-    )
-    assert.match(html, /<img[^>]+src="\/nesso-understanding.webp"[^>]+alt="[^"]+"/)
+    assertFirstPaint(html, messages)
     assert.match(html, /<code><span class="hljs-punctuation">/)
     assert.ok(html.includes('<span class="hljs-attr">'))
     assert.ok(html.includes('<span class="hljs-string">'))
