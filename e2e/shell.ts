@@ -60,11 +60,19 @@ export async function openAppWindow(platform: Platform, profile: string, blank =
         response.writeHead(403).end()
         return
       }
+      const contents = await readFile(file)
       response
         .writeHead(200, { 'Content-Type': types[path.extname(file)] ?? 'application/octet-stream' })
-        .end(await readFile(file))
-    } catch {
-      response.writeHead(404).end()
+        .end(contents)
+    } catch (error) {
+      if (
+        (error as NodeJS.ErrnoException).code === 'ENOENT' &&
+        request.headers['sec-fetch-mode'] === 'navigate'
+      ) {
+        response
+          .writeHead(200, { 'Content-Type': 'text/html' })
+          .end(await readFile(path.join(root, 'index.html')))
+      } else response.writeHead(404).end()
     }
   })
   let url = 'nesso://app/'
@@ -87,7 +95,8 @@ export async function openAppWindow(platform: Platform, profile: string, blank =
     },
   })
   window.webContents.on('will-navigate', (event) => {
-    if (event.url !== url) event.preventDefault()
+    if (platform === 'static-web' ? !event.url.startsWith(url) : event.url !== url)
+      event.preventDefault()
   })
   if (process.platform === 'linux') window.show()
   return {

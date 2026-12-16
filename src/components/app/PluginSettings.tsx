@@ -253,19 +253,37 @@ export function PluginSettings({
       ? selected
       : undefined
   const detail = !!installed || !!target
+  const external = externalAvailable ? bridge : undefined
   if (page !== 'plugins' && page !== 'plugin-find' && !name) return null
+  const title = (
+    <h2
+      ref={detail ? undefined : titleRef}
+      tabIndex={-1}
+      className="settings-page-title outline-none"
+    >
+      {t('plugins')}
+    </h2>
+  )
+  if (name && !detail && !bridge)
+    return (
+      <div className="plugin-settings">
+        <div className="plugin-scroll nesso-scroll">
+          {title}
+          <p className="settings-page-description" role="status">
+            {t('missingPlugin')}
+          </p>
+          <Button className="mt-4" variant="outline" onClick={() => onPageChange('plugins')}>
+            {t('backToPlugins')}
+          </Button>
+        </div>
+      </div>
+    )
   return (
     <div className="plugin-settings">
       <div className="plugin-scroll nesso-scroll" hidden={detail}>
         <div className="settings-page-header">
-          <h2
-            ref={detail ? undefined : titleRef}
-            tabIndex={-1}
-            className="settings-page-title outline-none"
-          >
-            {t('plugins')}
-          </h2>
-          {bridge && externalAvailable && (
+          {title}
+          {external && (
             <>
               {page === 'plugins' && (
                 <Button
@@ -347,10 +365,10 @@ export function PluginSettings({
             </ul>
           </div>
         )}
-        {bridge && externalAvailable && (
+        {external && (
           <PluginSearch
             key={searchKey}
-            bridge={bridge}
+            bridge={external}
             visible={page === 'plugin-find'}
             disabled={checking}
             onOpen={(target) => open(target.name, 'plugin-find', target)}

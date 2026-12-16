@@ -135,6 +135,11 @@ export const openCanvasTab = (contributionId: string | null) => {
   else if (pluginPanel.getSnapshot()?.contributionId !== contributionId)
     void invokeContribution(contributionId)
 }
+export const openBundledPanel = (contributionId: string) => {
+  const bundled = registry.getSnapshot().filter((plugin) => !plugin.contentId)
+  const available = canvasTabs(bundled).some(({ id }) => id === contributionId)
+  openCanvasTab(available ? contributionId : null)
+}
 export const openCanvasTabAt = (index: number) => {
   if (index === 0) return openCanvasTab(null)
   const tab = canvasTabs(registry.getSnapshot(), nessoStore.getState().preferences.canvasTabOrder)[
@@ -605,7 +610,7 @@ function bundledExtensionPackage({ source, id }: (typeof bundledExtensions)[numb
   const packageEntry: ExtensionPackage = {
     name: source.name,
     local: false,
-    entry: createPluginEntry(`preinstalled/${id}/index.js`),
+    entry: createPluginEntry(`/preinstalled/${id}/index.js`),
     manifest,
     i18n,
   }
@@ -647,7 +652,7 @@ export async function initializeBundledPlugins() {
         throw new PluginError('invalid-input', [
           { path: 'manifest.kind', message: 'Expected a definition package' },
         ])
-      const response = await fetch(new URL(`preinstalled/${id}/definition.json`, document.baseURI))
+      const response = await fetch(`/preinstalled/${id}/definition.json`)
       if (!response.ok)
         throw new PluginError('failed', [
           { path: 'definition', message: 'Could not load bundled definition' },
