@@ -58,7 +58,14 @@ export function labels(lang: Locale) {
     about: t('about'),
     ai: t('ai'),
     mcpStart: t('mcpStart'),
-    mcpApplied: t('mcpApplied', { count: 2 }),
+    mcpApplied: t('mcpApplied'),
+    mcpApply: t('aiApply'),
+    mcpShowAll: t('aiShowAllChanges'),
+    mcpShowSummary: t('aiShowSummary'),
+    mcpGroupAdded: t('aiChangeNames', {
+      summary: t('aiGroupsAdded', { count: 1 }),
+      names: 'Research',
+    }),
     updateAction: t('updateActionLabel'),
     updateCheck: t('updateCheck'),
     updateChecking: t('updateChecking'),
@@ -81,6 +88,39 @@ const openAbout = (labels: Labels) => [
   click('button', labels.about),
 ]
 const desktopSettings = { platforms: ['desktop'], compact: false, fixture: () => [seen] } as const
+const mcpApprovalSettings: FixtureSettings = {
+  mcpTools: [
+    {
+      type: 'tool',
+      id: 'edit',
+      name: 'edit',
+      input: {
+        operations: [
+          ...[
+            ['water', 'H₂O'],
+            ['tea', 'Tea'],
+            ['milk', 'Milk'],
+            ['cocoa', 'Cocoa'],
+            ['matcha', 'Matcha'],
+            ['decaf', 'Decaf'],
+            ['chicory', 'Chicory'],
+          ].flatMap(([key, value]) => [
+            { kind: 'concept.add', id: `urn:nesso:snap:${key}` },
+            { kind: 'concept.label', id: `urn:nesso:snap:${key}`, value },
+          ]),
+          { kind: 'concept.label', id: 'urn:nesso:example:coffee', value: 'Espresso' },
+          {
+            kind: 'relation.connect',
+            source: 'urn:nesso:example:coffee',
+            target: 'urn:nesso:snap:water',
+          },
+          { kind: 'map.pin', id: 'coffee', pinned: true },
+          { kind: 'map-group.create', id: 'urn:nesso:snap:research', name: 'Research' },
+        ],
+      },
+    },
+  ],
+}
 const notes = `# Why coffee keeps me awake
 
 Caffeine blocks **adenosine**, the signal that builds *sleep pressure* during the day.
@@ -322,6 +362,22 @@ export const scenes: Record<string, Scene> = {
       ],
     },
     steps: (labels) => [wait('heading', labels.mcpApplied)],
+  },
+  'mcp-approval': {
+    ...desktopSettings,
+    settings: mcpApprovalSettings,
+    steps: (labels) => [wait('DisclosureTriangle', labels.mcpShowAll)],
+  },
+  'mcp-undo-expanded': {
+    ...desktopSettings,
+    settings: mcpApprovalSettings,
+    steps: (labels) => [
+      click('button', labels.mcpApply),
+      wait('heading', labels.mcpApplied),
+      click('DisclosureTriangle', labels.mcpShowAll),
+      wait('DisclosureTriangle', labels.mcpShowSummary),
+      wait('StaticText', labels.mcpGroupAdded),
+    ],
   },
   about: {
     ...desktopSettings,

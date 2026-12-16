@@ -80,32 +80,43 @@ const previousEnds = (labels: Labels, old: Relation, next: Relation) => ({
   ...(old.predicate === next.predicate ? {} : { previousType: labels.type(old.predicate) }),
   ...(old.target === next.target ? {} : { previousTarget: labels.concept(old.target) }),
 })
-const relationChanges = (
-  { delta, relationRewrites }: ReturnType<typeof applyStateOperations>,
-  previous: Labels,
-  current: Labels,
-): object[] => {
+export function relationEdits({
+  delta,
+  relationRewrites,
+}: ReturnType<typeof applyStateOperations>) {
   const removed = new Map(delta.relations.map(({ id, before }) => [id, before?.value]))
   const origins = new Map(relationRewrites.map(({ before, after }) => [after, before]))
   const replaced = new Set(origins.values())
   return delta.relations.flatMap(({ id, before, after }) => {
     if (replaced.has(id) || (before && after)) return []
-    if (!after) return [{ kind: 'relation.removed', id, ...ends(previous, before!.value) }]
     const previousId = origins.get(id)
-    if (previousId === undefined)
-      return [{ kind: 'relation.added', id, ...ends(current, after.value) }]
-    const old = removed.get(previousId)!
     return [
       {
-        kind: 'relation.updated',
         id,
         previousId,
-        ...ends(current, after.value),
-        ...previousEnds(previous, old, after.value),
+        before: previousId === undefined ? before?.value : removed.get(previousId),
+        after: after?.value,
       },
     ]
   })
 }
+
+const relationChanges = (
+  preview: ReturnType<typeof applyStateOperations>,
+  previous: Labels,
+  current: Labels,
+) =>
+  relationEdits(preview).map(({ id, previousId, before, after }) => {
+    if (!after) return { kind: 'relation.removed', id, ...ends(previous, before!) }
+    if (!before) return { kind: 'relation.added', id, ...ends(current, after) }
+    return {
+      kind: 'relation.updated',
+      id,
+      previousId,
+      ...ends(current, after),
+      ...previousEnds(previous, before, after),
+    }
+  })
 
 export function describeChanges(
   preview: ReturnType<typeof applyStateOperations>,

@@ -12,6 +12,7 @@ import type { AiUndo } from './undo.ts'
 import { isVisibleEdit } from './visibility.ts'
 import { executeAiPluginTool, type AiPlugins } from './plugins.ts'
 import type { HostStore } from '../store/types.ts'
+import { summarizeEdit, type EditSummary } from './edit-summary.ts'
 
 const isPluginTool = (name: string): name is keyof typeof aiMcpTools =>
   Object.hasOwn(aiMcpTools, name)
@@ -108,7 +109,7 @@ const writeResult = (
 export function connectMcpHost(
   bridge: McpBridge,
   boundary: AiBoundary,
-  approve: (effects: AiToolResults['edit'], signal: AbortSignal) => Promise<boolean>,
+  approve: (summary: EditSummary, signal: AbortSignal) => Promise<boolean>,
   approveHistory: (action: 'undo' | 'redo', signal: AbortSignal) => Promise<boolean>,
   undo: AiUndo,
   documentation: AiDocumentation,
@@ -125,11 +126,16 @@ export function connectMcpHost(
   }
   type Turn = ReturnType<typeof createAiTurn>
   const commitEdit = async (turn: Turn, signal: AbortSignal) => {
+    let summary: EditSummary | undefined
     const commit = await turn.commit(
-      (effects, preview) => isVisibleEdit(preview) || approve(effects, signal),
+      (effects, preview) => {
+        if (!hasAiEffects(effects)) return true
+        summary = summarizeEdit(preview)
+        return isVisibleEdit(preview) || approve(summary, signal)
+      },
       { recheckEdit: true },
     )
-    if (commit.status === 'applied' && hasAiEffects(commit.effects)) undo.record(commit.effects)
+    if (commit.status === 'applied' && summary) undo.record(summary)
     return writeResult(commit)
   }
   const commitHistory = async (

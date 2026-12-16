@@ -39,7 +39,7 @@ An applied MCP `edit` returns effect counts and `changes`: net changes to the gr
 ## API
 
 - `aiTools`: tool descriptions and Zod input schemas, with `AiToolResults` and `AiEffects` result types.
-- `summarizeAiEffects`, `hasAiEffects`: summarize effect counts and detect document changes without accessing host state.
+- `hasAiEffects`: detect document changes from effect counts without accessing host state.
 - `AiResult`: the value-or-issues result shared by the MCP bridge and server.
 
 See [src/index.ts](src/index.ts) for all exports.

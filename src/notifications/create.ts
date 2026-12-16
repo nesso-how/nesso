@@ -1,9 +1,11 @@
 import type { Notification, NotificationAction, Notifications } from '@nesso-how/core'
+import type { ToastItem } from '@nesso-how/ui'
 
-type HostNotification = Notification & {
-  readonly action?: NotificationAction
-  readonly duration?: number
-}
+type HostNotification = Notification &
+  Pick<ToastItem, 'details' | 'revision'> & {
+    readonly action?: NotificationAction
+    readonly duration?: number
+  }
 
 export function createNotifications() {
   let items: readonly (HostNotification & { readonly id: string })[] = []
