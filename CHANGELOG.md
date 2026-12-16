@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-beta.46 — 2026-12-16
+
+### Features
+
+- **ai:** Show edit details in MCP notifications (#538)
+
+### Performance
+
+- **site:** Stabilize landing page loading and cache web assets (#534)
+
 ## 1.0.0-beta.45 — 2026-12-15
 
 ### Fixes
