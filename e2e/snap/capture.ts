@@ -367,7 +367,7 @@ async function capture() {
       await window.loadURL(new URL('blank.html', url).href)
       await evaluate(storeInIndexedDb(records))
     }
-    await window.loadURL(url)
+    await window.loadURL(new URL(scene.path ?? '/', url).href)
     await waitFor(
       () =>
         evaluate<boolean>(

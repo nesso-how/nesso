@@ -20,6 +20,7 @@ import { DataTransferDialog } from '@/components/app/LocalDataSettings'
 import { Intro } from '@/components/app/Intro'
 import { completeIntro } from '@/store/intro'
 import { DeleteMapDialog } from '@/components/app/DeleteMapDialog'
+import { UnavailableMapDialog } from '@/components/app/UnavailableMapDialog'
 import { DeleteConceptsDialog } from '@/components/app/DeleteConceptsDialog'
 import { GraphWorkspace } from '@/components/app/GraphWorkspace'
 import { useAppCommands } from '@/app-commands'
@@ -36,6 +37,7 @@ import { usePluginInstallNotifications } from '@/components/app/usePluginInstall
 import { WhatsNewBanner, WhatsNewDialog } from '@/components/app/WhatsNew'
 import { compactQuery } from '@/layout'
 import { useWhatsNew } from '@/whats-new'
+import { hasWebDeepLink, useWebNavigation } from '@/web-navigation'
 
 const CompactShell = lazy(() => import('@/compact/CompactShell'))
 const CompactIntro = lazy(() =>
@@ -55,13 +57,7 @@ export default function App({
   const inspectorWidth = panels.inspectorWidth
   const room = usePanelRoom({ sidebar: panels.explorerWidth, inspector: inspectorWidth })
   const detailsOpen = room.inspector.open
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [actionsOpen, setActionsOpen] = useState(false)
-  const showPluginCommands = useCallback(() => {
-    setSettingsOpen(false)
-    setActionsOpen(true)
-  }, [setActionsOpen, setSettingsOpen])
-  usePluginInstallNotifications(showPluginCommands)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchScope, setSearchScope] = useState<'all' | 'here'>('all')
   const showSearch = useCallback(
@@ -72,13 +68,11 @@ export default function App({
     [setSearchOpen, setSearchScope],
   )
   const openSearch = useCallback(() => showSearch('all'), [showSearch])
-  const [exploring, setExploring] = useState(true)
   const [introOpen, setIntroOpen] = useState(
-    () => !import.meta.env.DEV && !host.store.getState().preferences.introSeen,
+    () => !import.meta.env.DEV && !hasWebDeepLink() && !host.store.getState().preferences.introSeen,
   )
   const whatsNew = useWhatsNew(loading)
   const updateCheck = useUpdateCheck(window.nessoUpdater)
-  const [settingsPage, setSettingsPage] = useState('general')
   const [deleting, setDeleting] = useState<WorkspaceMap | 'complete-graph' | null>(null)
   const [deletingConcepts, setDeletingConcepts] = useState(false)
   const canvas = useRef<HTMLDivElement>(null)
@@ -91,8 +85,23 @@ export default function App({
   }, [openHistory])
   const renderer = useRef<ConceptMapHandle>(null)
   const pluginPanel = usePluginPanel()
+  const {
+    settingsPage,
+    openSettings: openSettingsPage,
+    closeSettings,
+    missingMap,
+    openGraph,
+    exploring,
+    setExploring,
+    visitWorkspace,
+  } = useWebNavigation(loading, introOpen, pluginPanel?.contributionId ?? null)
+  const showPluginCommands = useCallback(() => {
+    closeSettings()
+    setActionsOpen(true)
+  }, [closeSettings])
+  usePluginInstallNotifications(showPluginCommands)
   const compact = useMediaQuery(compactQuery)
-  const showSettings = !compact && settingsOpen
+  const showSettings = settingsPage !== null && (!compact || !window.nessoPersistence)
   const notesDialog = { notes: whatsNew.openNotes, locale, onClose: whatsNew.close }
   const mapColumn = useRef<HTMLDivElement>(null)
   const workspace = useRef<HTMLDivElement>(null)
@@ -118,13 +127,6 @@ export default function App({
     query.addEventListener('change', clear)
     return () => query.removeEventListener('change', clear)
   }, [])
-  const openSettingsPage = useCallback(
-    (page: string) => {
-      setSettingsPage(page)
-      setSettingsOpen(true)
-    },
-    [setSettingsPage, setSettingsOpen],
-  )
   useAppCommands({
     store: host.store,
     readonly: compact,
@@ -138,6 +140,7 @@ export default function App({
     checkUpdates: updateCheck.check,
   })
   const finishIntro = (keepExample: boolean) => {
+    activePluginPanel.close()
     completeIntro(host.store, { selectExample: !compact, keepExample })
     setIntroOpen(false)
     requestAnimationFrame(() => canvas.current?.focus())
@@ -160,6 +163,7 @@ export default function App({
         >
           {!compact && (
             <AppSidebar
+              onNavigate={visitWorkspace}
               onOpenSettings={() => openSettingsPage('general')}
               onOpenSearch={openSearch}
               status={
@@ -288,7 +292,7 @@ export default function App({
             if (result.kind === 'concept') {
               room.inspector.setOpen(true)
               renderer.current?.focusConcept(result.id)
-            }
+            } else visitWorkspace()
           }}
           onAdd={(id) => {
             activePluginPanel.close()
@@ -309,11 +313,16 @@ export default function App({
           }}
         />
       )}
-      <Dialog.Root open={showSettings} onOpenChange={setSettingsOpen}>
+      <Dialog.Root
+        open={showSettings}
+        onOpenChange={(open) => {
+          if (!open) closeSettings()
+        }}
+      >
         {showSettings && (
           <SettingsDialog
             page={settingsPage}
-            onPageChange={setSettingsPage}
+            onPageChange={openSettingsPage}
             whatsNew={
               window.nessoWhatsNew && <WhatsNewDialog {...notesDialog} onOpen={openHistory} />
             }
@@ -321,13 +330,14 @@ export default function App({
               window.nessoUpdater && <AboutUpdate updater={window.nessoUpdater} {...updateCheck} />
             }
             onDiscover={() => {
-              activePluginPanel.close()
-              setSettingsOpen(false)
+              if (window.nessoPersistence) activePluginPanel.close()
+              closeSettings()
               setIntroOpen(true)
             }}
           />
         )}
       </Dialog.Root>
+      <UnavailableMapDialog open={missingMap} onOpenGraph={openGraph} />
       {window.nessoPlugins && <PluginApprovalDialog bridge={window.nessoPlugins} />}
       {window.nessoDataLocation && <DataTransferDialog bridge={window.nessoDataLocation} />}
       <DeleteMapDialog

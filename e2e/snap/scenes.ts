@@ -14,6 +14,7 @@ import type { Step } from './steps.ts'
 export type Labels = ReturnType<typeof labels>
 export type Scene = {
   readonly platforms?: readonly Platform[]
+  readonly path?: string
   readonly fixture?: (state: HostState) => readonly HostOperation[]
   readonly records?: Partial<Record<PersistenceSection, unknown>>
   readonly examplePlugin?: true
@@ -151,9 +152,26 @@ export const scenes: Record<string, Scene> = {
       wait('menuitem', labels.details),
     ],
   },
+  'missing-map-link': {
+    platforms: ['static-web'],
+    path: '/maps/missing',
+  },
+  'missing-plugin-link': {
+    platforms: ['static-web'],
+    path: '/settings/plugins/@example/missing',
+  },
+  'plugin-detail-link': {
+    platforms: ['static-web'],
+    path: '/settings/plugins/@nesso-how/review',
+  },
   graph: {
     fixture: () => [seen, { kind: 'map.activate', id: null }],
     steps: (labels, compact) => (compact ? [click('button', labels.graph)] : []),
+  },
+  'graph-review-link': {
+    platforms: ['static-web'],
+    path: '/graph?panel=review',
+    steps: (labels) => [wait('button', labels.start)],
   },
   'map-groups': {
     fixture: () => [

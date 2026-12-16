@@ -50,7 +50,7 @@ root.render(
 
 const framePolicy = document.createElement('meta')
 framePolicy.httpEquiv = 'Content-Security-Policy'
-framePolicy.content = `frame-src ${['commands', 'panel'].map((name) => new URL(`plugin-runner/${name}.html`, document.baseURI).href).join(' ')}`
+framePolicy.content = `frame-src ${['commands', 'panel'].map((name) => new URL(`/plugin-runner/${name}.html`, document.baseURI).href).join(' ')}`
 document.head.append(framePolicy)
 
 const showPluginRecovery = (message: string, label: string, action: () => void) => {

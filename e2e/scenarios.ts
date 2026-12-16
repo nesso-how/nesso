@@ -27,6 +27,11 @@ export const scenarios: Record<string, Scenario> = {
     load: () =>
       import('./app/panel-workspace.ts').then(({ verifyPanelWorkspace }) => verifyPanelWorkspace),
   },
+  'web-navigation': {
+    platforms: ['static-web'],
+    load: () =>
+      import('./app/web-navigation.ts').then(({ verifyWebNavigation }) => verifyWebNavigation),
+  },
   'map-groups': {
     platforms: desktop,
     load: () => import('./app/map-groups.ts').then(({ verifyMapGroups }) => verifyMapGroups),
