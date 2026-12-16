@@ -134,6 +134,8 @@ const relationPositions = (
     previous?.changes?.concepts.flatMap(({ id, before }) => (before ? [] : [id])),
   )
   let adjacent: Adjacency | undefined
+  // With a previous projection, look up only existing concepts newly added to the map.
+  // Relations for newly created concepts already come from the changes above.
   for (const id of members) {
     if (previous?.presentation.has(id) || created.has(id)) continue
     adjacent ??= incident(relations)

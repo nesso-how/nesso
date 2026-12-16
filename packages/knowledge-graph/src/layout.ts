@@ -95,6 +95,7 @@ const place = (bubbles: readonly Bubble[], fresh: ReadonlySet<Bubble>, lines: re
       bubble.y = placed[index].y! + hash(bubble.id, 374761393) * spacing
       placed.push(bubble)
     }
+    // Start disconnected components outside the existing cluster to avoid crowding it.
     const [root] = unplaced
     if (!outside || !root || index < placed.length - 1) continue
     const angle = hash(root.id, 2166136261) * 2 * Math.PI
@@ -172,6 +173,7 @@ const forceGroups = (groups: readonly Bubble[][], strength: number) => {
     for (const group of groups) {
       const { x, y } = centroid(group)
       for (const bubble of group) {
+        // Share the pull across memberships so overlapping maps don't multiply a node's attraction.
         const averageStrength = (alpha * strength) / memberships.get(bubble)!
         bubble.vx! += (x - bubble.x!) * averageStrength
         bubble.vy! += (y - bubble.y!) * averageStrength

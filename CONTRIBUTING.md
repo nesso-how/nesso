@@ -20,7 +20,9 @@ For live reload, run `pnpm dev --strictPort` in one terminal and `pnpm desktop:d
 1. Start a branch from the latest `main`, named for the change, such as `fix/map-selection`. The [architecture and package index](docs/architecture.md) can help you find the owning module.
 2. Try the change in the app or through its public API, and extend a nearby test if there's behavior worth protecting. Before pushing, run the usual checks (`pnpm lint`, `pnpm format:check`, `pnpm build`, and `pnpm test`). For UI changes, inspect the affected scenes with `pnpm snap`.
 
-   Run `pnpm check:architecture` while editing. It checks source rules, including comments, in tracked files and untracked files that Git does not ignore. You can run it before staging or committing.
+   Prefer clear names and types. Use brief comments to explain a non-obvious decision, constraint, or workaround. Avoid restating what the code does.
+
+   Run `pnpm check:architecture` while editing. It checks source rules in tracked files and untracked files that Git does not ignore. You can run it before staging or committing.
 
    Before opening the PR, run `pnpm pr:check`. It runs `pnpm check:architecture --git`, which also fetches `origin` and checks the branch name, commit subjects, and that the branch includes the latest `origin/main`. It also runs `pnpm test:e2e` and renders every `pnpm snap` scene in the default and compact layouts on desktop and static web, as CI does, unless the branch only changes `scripts/`, `.github/`, `.opencode/`, `docs/`, or Markdown files. After code changes, also run `pnpm analyze --summary` and look at what your branch introduced with `pnpm analyze audit --base origin/main`.
 

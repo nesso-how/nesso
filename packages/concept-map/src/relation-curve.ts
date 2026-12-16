@@ -51,11 +51,13 @@ const geometry = ({ source, target, sourcePosition, targetPosition }: Endpoints)
 export function relationCurve(endpoints: Endpoints, bend = 0, reference = endpoints) {
   const { source, target } = endpoints
   const { first, second, midpoint } = geometry(endpoints)
+  // Routing can change the attachment sides without moving the bend handle.
   const anchor = reference === endpoints ? midpoint : geometry(reference).midpoint
   const normal = {
     x: reference.source.y - reference.target.y,
     y: reference.target.x - reference.source.x,
   }
+  // Shifting both control points equally moves the midpoint by 3/4 of that shift.
   const displacement = {
     x: ((anchor.x - midpoint.x + normal.x * bend) * 4) / 3,
     y: ((anchor.y - midpoint.y + normal.y * bend) * 4) / 3,

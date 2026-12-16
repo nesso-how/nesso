@@ -107,6 +107,7 @@ type HistoryEntry = {
   collapsedMapGroupIds?: readonly string[]
 }
 
+// Removing a group discards its collapse state; save it so the group can return as it was.
 const removedCollapsedGroups = (
   { workspace }: HostState,
   delta: DocumentDelta,
