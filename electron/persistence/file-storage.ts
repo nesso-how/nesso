@@ -27,6 +27,7 @@ export function createFileStorage(directory: string | (() => string)): Persisten
     backup: async () => {
       const backup = queue.then(async () => {
         const base = resolve()
+        // The public reader would wait on the queue that this backup is holding.
         const text = await createBackup({ read })
         const file = path.join(base, `nesso-backup-${randomUUID()}.json`)
         await writeFileData(`${file}.tmp`, text)

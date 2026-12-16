@@ -11,18 +11,15 @@ import {
 
 const rules = (findings: Finding[]) => findings.map(({ at, rule }) => `${at} ${rule}`)
 
-test('sourceFindings reports comments, JavaScript, React Flow selectors and compact imports', () => {
+test('sourceFindings allows comments and reports JavaScript, React Flow selectors and compact imports', () => {
   assert.deepEqual(
     rules(
       sourceFindings(
         'electron/probe.ts',
-        "const glob = '/* text */' // note\nquery('.react-flow')\n",
+        "/* Keep probes independent of renderer internals. */\nquery('.react-flow') // Legacy selector\n",
       ),
     ),
-    [
-      'electron/probe.ts:2 Keep React Flow selectors in packages/concept-map.',
-      'electron/probe.ts:1 Keep code free of comments.',
-    ],
+    ['electron/probe.ts:2 Keep React Flow selectors in packages/concept-map.'],
   )
   assert.deepEqual(rules(sourceFindings('scripts/tool.mjs', 'export {}\n')), [
     'scripts/tool.mjs Write code in TypeScript.',

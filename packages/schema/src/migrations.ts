@@ -54,6 +54,7 @@ function upgradeLegacy(document: z.infer<typeof legacyDocument>) {
       ? { View: schemaContext.Map, members: schemaContext.members, concept: schemaContext.concept }
       : {}),
   }
+  // Expand old predicate aliases before reusing those terms, preserving the existing relations.
   for (const term of Object.keys(newTerms)) {
     const mapping = jsonObject.safeParse(document['@context'][term])
     if (!mapping.success || mapping.data['@type'] !== '@id') continue

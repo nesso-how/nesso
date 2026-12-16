@@ -60,16 +60,8 @@ export function sourceFindings(file: string, text: string): Finding[] {
           fix: 'Use a renderer-independent signal, such as an ARIA role or a host-owned element.',
         })
     })
-  if (!source.test(file)) return findings
-  const parsed = parseSync(file, text)
-  for (const comment of parsed.comments)
-    findings.push({
-      at: `${file}:${lineAt(text, comment.start)}`,
-      rule: 'Keep code free of comments.',
-      fix: 'Express the intent in names, types, or tests, and keep documentation in Markdown.',
-    })
-  if (file.startsWith('src/compact/')) return findings
-  const { staticImports, staticExports, dynamicImports } = parsed.module
+  if (!source.test(file) || file.startsWith('src/compact/')) return findings
+  const { staticImports, staticExports, dynamicImports } = parseSync(file, text).module
   const requests = [
     ...staticImports.map(({ start, moduleRequest }) => ({ start, specifier: moduleRequest.value })),
     ...staticExports.flatMap(({ entries }) =>

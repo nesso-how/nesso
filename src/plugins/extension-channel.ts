@@ -195,6 +195,7 @@ export function connectExtensionChannel(
       port.postMessage({ type: 'close', reason: 'Extension instance closed' })
       port.close()
     }
+    // A store subscriber can close a panel during a write from that panel. Send the reply first.
     if (committing) release = end
     else end()
   }

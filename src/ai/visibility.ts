@@ -26,6 +26,7 @@ export function isVisibleEdit({
     visible: (id: string) => boolean,
     relation: DocumentDelta['relations'][number]['before'],
   ) => !!relation && visible(relation.value.source) && visible(relation.value.target)
+  // Check the map the user will land on, looking at its old membership for removals.
   return (
     delta.concepts.every((change) => (change.after ? after : before)(change.id)) &&
     delta.relations.every((change) =>

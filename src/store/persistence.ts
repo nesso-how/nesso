@@ -211,6 +211,7 @@ export const connectPersistence = (
       }
       host.setPersistenceIssues([...readIssues, ...Object.values(writeIssues).flat()])
     }
+    // Leave failed writes for the next flush so a persistent error can't keep this one running.
     for (const section of sections) {
       if (writeIssues[section] && !blocked.has(section)) pending.add(section)
     }
@@ -248,6 +249,7 @@ export const connectPersistence = (
     timer = setTimeout(() => {
       void flush()
     }, 200)
+    // Continuous edits can keep moving the debounce timer, so keep the first deadline.
     deadline ??= setTimeout(() => {
       void flush()
     }, 2000)

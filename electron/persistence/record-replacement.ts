@@ -85,11 +85,13 @@ export function createRecordReplacement(directory: () => string) {
       })
       let committed = false
       try {
+        // Persist the originals before replacing anything so startup can roll back a partial restore.
         await write(journal, JSON.stringify({ version: journalVersion, records: originals }))
         await syncDirectory(base)
         for (const { section, text } of prepared)
           await write(path.join(base, `${section}.json`), text)
         await syncDirectory(base)
+        // After removing the journal, there is nothing to replay if the final sync fails.
         await unlink(journal)
         committed = true
         await syncDirectory(base)
