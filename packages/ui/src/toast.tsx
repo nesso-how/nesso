@@ -1,14 +1,37 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
-import { CircleHelp, Info, TriangleAlert, X } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronUp,
+  CircleHelp,
+  Info,
+  TriangleAlert,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
 import { Button } from './button'
 
 type ToastAction = { label: string; onClick: () => void }
+type ToastDetail = {
+  readonly text: string
+  readonly icon?: LucideIcon
+  readonly names?: readonly string[]
+}
 
 export type ToastItem = {
   id: string
   label: string
   title: string
   description?: string
+  details?: {
+    readonly preview: readonly ToastDetail[]
+    readonly disclosure?: {
+      readonly listLabel: string
+      readonly showLabel: string
+      readonly hideLabel: string
+      readonly rows: readonly ToastDetail[]
+    }
+  }
+  revision?: number
 } & (
   | { tone: 'info'; duration?: number; action?: ToastAction }
   | { tone: 'warning'; action?: ToastAction }
@@ -81,6 +104,53 @@ function useToastLifecycle({
 
 const toastIcons = { info: Info, warning: TriangleAlert, confirmation: CircleHelp }
 
+function DetailList({ rows, scrollLabel }: { rows: readonly ToastDetail[]; scrollLabel?: string }) {
+  return (
+    <ul
+      className="toast-details"
+      data-scrollable={!!scrollLabel}
+      role="list"
+      aria-label={scrollLabel}
+      tabIndex={scrollLabel ? 0 : undefined}
+    >
+      {rows.map(({ icon: Icon, text, names }) => (
+        <li key={text}>
+          {Icon && <Icon aria-hidden="true" />}
+          <span>{text}</span>
+          {!!names?.length && (
+            <ul className="toast-detail-names">
+              {names.map((name, index) => (
+                <li key={`${index}:${name}`}>{name}</li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function ToastDetails({ details }: Pick<ToastItem, 'details'>) {
+  const [open, setOpen] = useState(false)
+  if (!details) return null
+  const { preview, disclosure } = details
+  const Chevron = open ? ChevronUp : ChevronDown
+  return (
+    <>
+      {!(open && disclosure) && preview.length > 0 && <DetailList rows={preview} />}
+      {disclosure && (
+        <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+          <summary className="toast-details-toggle">
+            <Chevron aria-hidden="true" />
+            {open ? disclosure.hideLabel : disclosure.showLabel}
+          </summary>
+          {open && <DetailList rows={disclosure.rows} scrollLabel={disclosure.listLabel} />}
+        </details>
+      )}
+    </>
+  )
+}
+
 function ToastCard({
   item,
   closeLabel,
@@ -93,7 +163,8 @@ function ToastCard({
   onRestoreFocus: () => void
 }) {
   const duration = item.tone === 'info' ? (item.duration ?? 6000) : 0
-  const content = `${item.title}\n${item.description ?? ''}`
+  const details = item.details?.preview.map(({ text }) => text)
+  const content = JSON.stringify([item.title, item.description, details, item.revision])
   const { card, setHovered, setFocused, paused, leaving, dismiss } = useToastLifecycle({
     id: item.id,
     content,
@@ -124,13 +195,14 @@ function ToastCard({
       }}
     >
       <p className="sr-only" role={item.tone === 'warning' ? 'alert' : 'status'} aria-atomic="true">
-        {item.label}: {item.title}. {item.description}
+        {item.label}: {item.title}. {item.description} {details?.join('. ')}
       </p>
       <Icon className="toast-icon" aria-hidden="true" />
       <div className="toast-content">
         <span className="toast-label">{item.label}</span>
         <h2 className="toast-title">{item.title}</h2>
         {item.description && <p className="toast-description">{item.description}</p>}
+        <ToastDetails details={item.details} />
       </div>
       {item.tone !== 'confirmation' && (
         <Button

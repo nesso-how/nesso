@@ -609,6 +609,65 @@
   line-height: 18px;
   white-space: pre-line;
 }
+.toast-details {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 18px;
+}
+.toast-details > li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 8px;
+}
+.toast-details svg {
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--muted-foreground);
+}
+.toast-details > li > :not(svg) {
+  grid-column: 2;
+}
+.toast-details > li > .toast-detail-names {
+  margin: -4px 0 0;
+  padding-inline-start: 1.15em;
+  list-style: disc;
+}
+.toast-details-toggle {
+  display: flex;
+  width: fit-content;
+  min-height: 28px;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0 -4px;
+  padding: 2px 6px 2px 4px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.toast-details-toggle::-webkit-details-marker {
+  display: none;
+}
+.toast-details-toggle:hover {
+  background: var(--accent);
+}
+.toast-details-toggle svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.toast-details[data-scrollable='true'] {
+  max-height: min(12rem, 42vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--muted-foreground) transparent;
+  padding: 6px 6px 6px 0;
+  border-block: 1px solid var(--border);
+}
 .toast-actions {
   display: flex;
   flex-basis: 100%;

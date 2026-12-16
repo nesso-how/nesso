@@ -1,13 +1,12 @@
-import { summarizeAiEffects, type AiEffects } from '@nesso-how/ai'
 import type { translate } from '../i18n/index.ts'
 import type { createNotifications } from '../notifications/create.ts'
 import { historyLimit } from '../store/history.ts'
 import type { HostState, HostStore } from '../store/types.ts'
+import { editDetails, type EditSummary } from './edit-summary.ts'
 
-type Summary = ReturnType<typeof summarizeAiEffects>
 type Document = readonly unknown[]
 
-const duration = 10_000
+const duration = 15_000
 
 const documentOf = ({ documentId, graph, workspace }: HostState): Document => [
   documentId,
@@ -19,20 +18,13 @@ const documentOf = ({ documentId, graph, workspace }: HostState): Document => [
 const sameDocument = (left: Document, right: Document) =>
   left.every((value, index) => value === right[index])
 
-const total = (summaries: readonly Summary[]): Summary => ({
-  added: summaries.reduce((sum, { added }) => sum + added, 0),
-  updated: summaries.reduce((sum, { updated }) => sum + updated, 0),
-  removed: summaries.reduce((sum, { removed }) => sum + removed, 0),
-  memberships: summaries.reduce((sum, { memberships }) => sum + memberships, 0),
-})
-
 export function createAiUndo(
   store: Pick<HostStore, 'getState' | 'subscribe' | 'applyOperations'>,
   notifications: ReturnType<typeof createNotifications>,
   getTranslation: () => ReturnType<typeof translate>,
 ) {
-  let applied: Summary[] = []
-  let undone: Summary[] = []
+  let applied: EditSummary[] = []
+  let undone: EditSummary[] = []
   let expected: Document | undefined
   let toast: string | undefined
   let writing = false
@@ -60,8 +52,9 @@ export function createAiUndo(
     const notification = {
       tone: 'info',
       duration,
-      title: t('mcpApplied', { count: applied.length }),
-      description: t('aiEffectsSummary', total(applied)),
+      revision: applied.length,
+      title: t('mcpApplied'),
+      details: editDetails(applied, t),
       action: { label: t('shortcutUndo'), onClick: undoAll },
     } as const
     if (toast === undefined) toast = notifications.api.notify(notification)
@@ -88,13 +81,13 @@ export function createAiUndo(
       }
     },
     owns: (action: 'undo' | 'redo') => (action === 'undo' ? applied : undone).length > 0,
-    record: (change: AiEffects | 'undo' | 'redo') => {
+    record: (change: EditSummary | 'undo' | 'redo') => {
       if (change === 'undo') undone.push(applied.pop()!)
       else if (change === 'redo') applied.push(undone.pop()!)
       else {
         if (applied.length === historyLimit) close()
         undone = []
-        applied.push(summarizeAiEffects(change))
+        applied.push(change)
       }
       show()
     },
