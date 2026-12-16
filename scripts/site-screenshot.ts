@@ -117,5 +117,6 @@ console.log(
   'Ready. Press Cmd+Shift+4, then Space, and click the Nesso window without hovering over it.\n' +
     'Save it as site/public/nesso-understanding.png, then run:\n' +
     '  cwebp -q 90 site/public/nesso-understanding.png -o site/public/nesso-understanding.webp\n' +
+    '  for w in 960 1440; do cwebp -q 90 -resize $w 0 site/public/nesso-understanding.png -o site/public/nesso-understanding-$w.webp; done\n' +
     'Quit the app when done.',
 )

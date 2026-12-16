@@ -3,7 +3,7 @@
   src: url('./assets/geist.woff2') format('woff2');
   font-style: normal;
   font-weight: 100 900;
-  font-display: swap;
+  font-display: optional;
 }
 
 @font-face {
@@ -45,6 +45,13 @@
 }
 [hidden] {
   display: none !important;
+}
+html:not([data-desktop]) [data-download-version],
+html[data-desktop] [data-platform='all'],
+html:not([data-desktop='macOS']) [data-platform='macOS'],
+html:not([data-desktop='Windows']) [data-platform='Windows'],
+html:not([data-desktop='Linux']) [data-platform='Linux'] {
+  display: none;
 }
 html {
   scroll-padding-top: 88px;

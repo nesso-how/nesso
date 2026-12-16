@@ -31,6 +31,9 @@ export function renderSite(html: string, locale: Locale, version: string): strin
     pageUrl: `https://nesso.how${localePath(locale)}`,
     languageName: localeNames[locale],
     ogLocale: ogLocales[locale],
+    downloadMacOS: t('downloadPlatform', { platform: 'macOS' }),
+    downloadWindows: t('downloadPlatform', { platform: 'Windows' }),
+    downloadLinux: t('downloadPlatform', { platform: 'Linux' }),
   }
   const alternates = locales
     .map(
@@ -75,6 +78,6 @@ export function renderSite(html: string, locale: Locale, version: string): strin
           ),
         }).replaceAll('<', '\\u003c')
       if (key in page) return escapeHtml(page[key as keyof typeof page])
-      return escapeHtml(t(key as keyof typeof en, { version, platform: '{platform}' }))
+      return escapeHtml(t(key as keyof typeof en, { version }))
     })
 }

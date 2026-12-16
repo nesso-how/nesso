@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- head-script -->
     <meta name="theme-color" content="#ffffff" />
     <link rel="preload" href="/assets/geist.woff2" as="font" type="font/woff2" crossorigin />
     <meta name="description" content="{{metaDescription}}" />
@@ -89,11 +90,11 @@
               class="button button-primary"
               href="https://github.com/nesso-how/nesso/releases/tag/v%NESSO_VERSION%"
               data-download-version="%NESSO_VERSION%"
-              data-download-label="{{downloadPlatform}}"
               data-umami-event="download"
-              hidden
             >
-              <span>{{download}}</span>
+              <span data-platform="macOS">{{downloadMacOS}}</span>
+              <span data-platform="Windows">{{downloadWindows}}</span>
+              <span data-platform="Linux">{{downloadLinux}}</span>
               <svg
                 viewBox="0 0 24 24"
                 width="15"
@@ -130,18 +131,23 @@
               href="https://github.com/nesso-how/nesso/releases/tag/v%NESSO_VERSION%"
               target="_blank"
               rel="noopener noreferrer"
-              data-other-platforms
-              data-other-mac="{{alsoWindowsLinux}}"
-              data-other-windows="{{alsoMacLinux}}"
-              data-other-linux="{{alsoMacWindows}}"
               data-umami-event="other-downloads"
-              >{{allPlatforms}}</a
+              ><span data-platform="all">{{allPlatforms}}</span
+              ><span data-platform="macOS">{{alsoWindowsLinux}}</span
+              ><span data-platform="Windows">{{alsoMacLinux}}</span
+              ><span data-platform="Linux">{{alsoMacWindows}}</span></a
             ><span aria-hidden="true"> · </span>{{mitLicensed}}
           </p>
         </div>
         <figure class="app-preview">
           <img
             src="/nesso-understanding.webp"
+            srcset="
+              /nesso-understanding-960.webp   960w,
+              /nesso-understanding-1440.webp 1440w,
+              /nesso-understanding.webp      2784w
+            "
+            sizes="(min-width: 1120px) 1114px, (min-width: 960px) calc(108.75vw - 104px), 98vw"
             alt="{{screenshotAlt}}"
             width="2784"
             height="2036"
@@ -332,10 +338,10 @@
               class="button button-primary"
               href="https://github.com/nesso-how/nesso/releases/tag/v%NESSO_VERSION%"
               data-download-version="%NESSO_VERSION%"
-              data-download-label="{{downloadPlatform}}"
               data-umami-event="download"
-              hidden
-              ><span>{{download}}</span></a
+              ><span data-platform="macOS">{{downloadMacOS}}</span
+              ><span data-platform="Windows">{{downloadWindows}}</span
+              ><span data-platform="Linux">{{downloadLinux}}</span></a
             >
             <a class="button web-cta" href="https://app.nesso.how/" data-umami-event="open-demo"
               >{{tryBrowser}}</a
