@@ -1,0 +1,11 @@
+{
+  "en": [
+    "On macOS, AI assistants connected through MCP no longer block Nesso updates or keep it from opening from the Dock. Existing connections keep the old behavior until you **connect** the assistant again from Settings → AI, or copy the new command under *Other clients*. Claude Desktop needs no changes."
+  ],
+  "it": [
+    "Su macOS, gli assistenti AI collegati tramite MCP non bloccano più gli aggiornamenti di Nesso e non ne impediscono più l’apertura dal Dock. I collegamenti esistenti mantengono il comportamento precedente finché non **colleghi** di nuovo l’assistente da Impostazioni → AI o copi il nuovo comando in *Altri client*. Claude Desktop non richiede modifiche."
+  ],
+  "zh-CN": [
+    "在 macOS 上，通过 MCP 连接的 AI 助手不会再阻止 Nesso 更新，也不会再导致无法从程序坞打开 Nesso。已有连接会保持原来的行为，直到你在设置 → AI 中重新**连接**助手，或在*其他客户端*中复制新命令。Claude Desktop 无需更改。"
+  ]
+}

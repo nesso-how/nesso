@@ -165,6 +165,12 @@ export function Canvas({
       ? store.getState().workspace.viewports[viewportKey('concept-map', map)]
       : undefined,
   )
+  const overview = useRef(!initialViewport)
+  const canvasBounds = useRef<DOMRectReadOnly | null>(null)
+  const windowSize = useRef('')
+  const flushViewport = useRef<(() => void) | null>(null)
+  const viewportSavePaused = useRef(false)
+  const resizingViewport = useRef(false)
   const reconnecting = useRef<Reconnection | null>(null)
   const [reconnectDrag, setReconnectDrag] = useState<Reconnection | null>(null)
   const hasOverlay = preview
@@ -206,7 +212,12 @@ export function Canvas({
     setViewport,
     setCenter,
     getViewport,
+    viewportInitialized,
   } = useReactFlow()
+  const fitMap = () => {
+    overview.current = true
+    void fitView(animatedFraming)
+  }
   const userSelecting = useFlowStore((state) => state.userSelectionActive)
   const [sizes, setSizes] = useState<ConceptNodeSizes>({})
   const [contextMenu, setContextMenu] = useState<{
@@ -371,6 +382,11 @@ export function Canvas({
       addToMap: (id) => {
         if (!presentedGraph(store.getState()).concepts.some((concept) => concept.id === id))
           addNear(id)
+      },
+      flushViewport: () => flushViewport.current?.(),
+      pauseViewportSave: (paused) => {
+        viewportSavePaused.current = paused
+        if (!paused) flushViewport.current?.()
       },
     }),
     [store, addNear],
@@ -751,6 +767,36 @@ export function Canvas({
     return () => document.removeEventListener('selectstart', prevent)
   }, [userSelecting])
 
+  useLayoutEffect(() => {
+    if (readOnly) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let { viewports } = store.getState().workspace
+    const save = () => {
+      if (timer === undefined) return
+      clearTimeout(timer)
+      if (viewportSavePaused.current) return
+      timer = undefined
+      const { workspace } = store.getState()
+      if (workspace.viewports !== viewports) return
+      if (map !== null && !workspace.maps.some(({ id }) => id === map)) return
+      write([{ kind: 'viewport.set', rendererId: 'concept-map', mapId: map, value: getViewport() }])
+    }
+    const unsubscribe = flow.subscribe((state, previous) => {
+      if (!previous.panZoom || state.transform === previous.transform) return
+      const { workspace } = store.getState()
+      if (workspace.activeMapId !== map) return
+      viewports = workspace.viewports
+      clearTimeout(timer)
+      timer = setTimeout(save, 150)
+    })
+    flushViewport.current = save
+    return () => {
+      unsubscribe()
+      flushViewport.current = null
+      save()
+    }
+  }, [flow, getViewport, map, readOnly, store, write])
+
   useEffect(() => {
     if (!focusTarget || !nodesInitialized || !width || !height) return
     const frame = requestAnimationFrame(() => {
@@ -758,6 +804,7 @@ export function Canvas({
       if (!graph.concepts.some(({ id }) => id === focusTarget)) return
       const bounds = getNodesBounds([focusTarget])
       if (bottomInset > 0) {
+        overview.current = false
         const initial = framing.current
         framing.current = null
         void (initial ?? Promise.resolve()).then(() => {
@@ -773,6 +820,7 @@ export function Canvas({
       const viewport = getViewport()
       canvas.current?.focus()
       if (settledInViewport(framingUntil.current, bounds, viewport, { width, height })) return
+      overview.current = false
       framingUntil.current = performance.now() + duration
       void fitView({ ...animatedFraming, nodes: [{ id: focusTarget }] })
     })
@@ -794,17 +842,63 @@ export function Canvas({
   ])
 
   useLayoutEffect(() => {
-    if (initialViewport || hasOverlay || framed.current || !nodesInitialized || !width || !height)
+    const element = canvas.current
+    if (hasOverlay || !viewportInitialized || !width || !height || !element) return
+    if (element.checkVisibility?.() === false) return
+    const previous = canvasBounds.current
+    const bounds = element.getBoundingClientRect()
+    canvasBounds.current = bounds
+    const previousWindow = windowSize.current
+    windowSize.current = `${innerWidth}x${innerHeight}`
+    if (!overview.current) {
+      if (!previous) return
+      // A window resize keeps the view centered; a panel resize keeps the content still.
+      const [dx, dy] =
+        previousWindow === windowSize.current
+          ? [previous.left - bounds.left, previous.top - bounds.top]
+          : [(bounds.width - previous.width) / 2, (bounds.height - previous.height) / 2]
+      if (!dx && !dy) return
+      const { x, y, zoom } = getViewport()
+      void setViewport({ x: x + dx, y: y + dy, zoom })
       return
+    }
+    const resized = previous?.width !== bounds.width || previous.height !== bounds.height
+    if (!nodesInitialized || (framed.current && !resized)) return
+    const visible = getNodes().filter(({ hidden }) => !hidden)
+    if (!visible.length) return
+    resizingViewport.current = true
+    const initial = setViewport(
+      getViewportForBounds(
+        getNodesBounds(visible),
+        bounds.width,
+        bounds.height,
+        flow.getState().minZoom,
+        fitViewOptions.maxZoom,
+        fitViewOptions.padding,
+      ),
+    )
+    resizingViewport.current = false
+    if (framed.current) return
     framed.current = true
-    const initial = fitView(fitViewOptions)
     framing.current = initial
     void initial.then(() =>
       requestAnimationFrame(() => {
         if (framing.current === initial) framing.current = null
       }),
     )
-  }, [initialViewport, hasOverlay, nodesInitialized, width, height, fitView])
+  }, [
+    canvas,
+    flow,
+    getNodes,
+    getNodesBounds,
+    getViewport,
+    hasOverlay,
+    height,
+    nodesInitialized,
+    setViewport,
+    viewportInitialized,
+    width,
+  ])
 
   useEffect(() => {
     if (!hasOverlay || !nodesInitialized || !width || !height) return
@@ -923,7 +1017,7 @@ export function Canvas({
         }
         if (!hasOverlay && is('mapFitView')) {
           event.preventDefault()
-          void fitView(animatedFraming)
+          fitMap()
           return
         }
         if (event.key === 'Escape') {
@@ -1063,15 +1157,19 @@ export function Canvas({
         elevateEdgesOnSelect
         proOptions={{ hideAttribution: true }}
         defaultViewport={initialViewport}
-        onMoveStart={() => setContextMenu(null)}
-        onMoveEnd={
-          readOnly
-            ? undefined
-            : (_event, value) => {
-                if (store.getState().workspace.activeMapId !== map) return
-                write([{ kind: 'viewport.set', rendererId: 'concept-map', mapId: map, value }])
-              }
-        }
+        onMove={(event) => {
+          if (!event) {
+            const { connection, userSelectionActive } = flow.getState()
+            if (
+              !resizingViewport.current &&
+              (dragPositions.current || connection.inProgress || userSelectionActive)
+            )
+              overview.current = false
+            return
+          }
+          overview.current = false
+          setContextMenu(null)
+        }}
         minZoom={0.2}
       >
         <Background
@@ -1091,9 +1189,7 @@ export function Canvas({
           >
             <ControlButton
               className="react-flow__controls-fitview"
-              onClick={() => {
-                void fitView(animatedFraming)
-              }}
+              onClick={fitMap}
               title={`${t('fitView')} (${fitHint.text})`}
               aria-label={t('fitView')}
               aria-keyshortcuts={fitHint.aria}
@@ -1329,9 +1425,7 @@ export function Canvas({
           {
             label: t('fitView'),
             icon: Maximize,
-            onClick: () => {
-              void fitView(animatedFraming)
-            },
+            onClick: fitMap,
           },
         ]}
       />

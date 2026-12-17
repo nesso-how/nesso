@@ -16,23 +16,34 @@ host.registerRenderer({ id: 'knowledge-graph' })
 
 export const { store: nessoStore, registerVocab, registerTheme } = host
 
-export const startAutosave = (prepare: () => void) => {
+export const startAutosave = (
+  prepare: () => void,
+  viewport: { flush: () => void; pause: (paused: boolean) => void },
+) => {
   const persistence = connectPersistence(host, storage, loaded)
-  const save = async () => {
+  const prepareSave = () => {
     prepare()
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    viewport.flush()
+  }
+  const save = async () => {
+    prepareSave()
     return persistence.flush()
   }
   const stopMoveSave = window.nessoDataLocation?.beforeMove(async () => {
-    prepare()
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    prepareSave()
+    viewport.pause(true)
     host.setWritesPaused(true)
     return persistence.flush()
   })
   const stopMoveState = window.nessoDataLocation?.subscribe((state) => {
-    if (!state.moving && !state.recoveryRequired) host.setWritesPaused(false)
+    if (!state.moving && !state.recoveryRequired) {
+      host.setWritesPaused(false)
+      viewport.pause(false)
+    }
   })
   const flush = () => {
+    viewport.flush()
     void persistence.flush()
   }
   const onVisibilityChange = () => {
@@ -47,6 +58,7 @@ export const startAutosave = (prepare: () => void) => {
       stopMoveSave?.()
       stopMoveState?.()
       host.setWritesPaused(false)
+      viewport.pause(false)
       window.removeEventListener('pagehide', flush)
       document.removeEventListener('visibilitychange', onVisibilityChange)
       void persistence.dispose()

@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.0-beta.48 — 2026-12-17
+
+### Fixes
+
+- **mcp:** Bridge macos clients through a native relay (#548)
+
+## 1.0.0-beta.47 — 2026-12-17
+
+### Features
+
+- **web:** Add deep links and browser history (#542)
+- **opencode:** Package the Nesso desktop plugin (#545)
+- **canvas:** Keep viewport stable when canvas resizes (#546)
+
+### Fixes
+
+- **deploy:** Enable cloudflare worker previews (#541)
+
 ## 1.0.0-beta.46 — 2026-12-16
 
 ### Features

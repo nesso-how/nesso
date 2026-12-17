@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useRef, useState, useEffect } from 'react'
+import { lazy, Suspense, useCallback, useRef, useState, useEffect, type RefObject } from 'react'
 import { cn } from 'cn'
 import type { ConceptMapHandle } from '@nesso-how/concept-map'
 import type { WorkspaceMap } from '@nesso-how/core'
@@ -47,9 +47,11 @@ const CompactIntro = lazy(() =>
 export default function App({
   persistence,
   loading,
+  renderer,
 }: {
   persistence: ReturnType<typeof startAutosave>
   loading: boolean
+  renderer: RefObject<ConceptMapHandle | null>
 }) {
   const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale)
   const t = translate(locale)
@@ -83,7 +85,6 @@ export default function App({
     notesFocus.current = active instanceof HTMLElement && active !== document.body ? active : null
     openHistory()
   }, [openHistory])
-  const renderer = useRef<ConceptMapHandle>(null)
   const pluginPanel = usePluginPanel()
   const {
     settingsPage,
