@@ -479,6 +479,18 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
 
+  packages/sync:
+    dependencies:
+      '@nesso-how/errors':
+        specifier: workspace:*
+        version: link:../errors
+      '@nesso-how/schema':
+        specifier: workspace:*
+        version: link:../schema
+      zod:
+        specifier: ^4.6.5
+        version: 4.6.5
+
   packages/ui:
     dependencies:
       '@base-ui/react':

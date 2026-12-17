@@ -75,11 +75,42 @@ test('electronMainFindings checks runtime imports reachable from Electron main',
   )
 })
 
+test('sync imports stay inside the package boundary, including in type positions', () => {
+  const file = 'packages/sync/src/probe.ts'
+  const contents = [
+    "import './local.ts'",
+    "import { z } from 'zod'",
+    "export type { WorkspaceMap } from '@nesso-how/core'",
+    "import type { GraphSnapshot } from '@nesso-how/core'",
+    "import type { Change } from '../../../src/store/delta.ts'",
+    "import { createGraph } from '@nesso-how/core'",
+    "import { type WorkspaceMap as Inline } from '@nesso-how/core'",
+    "export * from 'react'",
+    "await import('electron')",
+    "type Stat = import('node:fs').Stats",
+    "const module = require('node:fs')",
+    'const dynamic = await import(name)',
+    "import '../test/merge.test.ts'",
+  ].join('\n')
+  assert.deepEqual(
+    rules(sourceFindings(file, contents)),
+    [5, 6, 7, 8, 9, 10, 11, 12, 13].map(
+      (line) => `${file}:${line} Keep packages/sync transport-independent.`,
+    ),
+  )
+  assert.deepEqual(sourceFindings('packages/sync/test/merge.test.ts', "import 'node:test'"), [])
+})
+
 test('manifestFindings checks schema dependencies and release order', () => {
   const files: Record<string, object> = {
     'packages/schema/package.json': {
       dependencies: { zod: '*' },
       peerDependencies: { react: '*' },
+    },
+    'packages/sync/package.json': {
+      private: true,
+      dependencies: { '@nesso-how/schema': '*', electron: '*' },
+      devDependencies: { '@nesso-how/core': '*' },
     },
     'scripts/release-packages.json': ['packages/example', 'packages/ui'],
     'packages/example/package.json': { name: 'example', devDependencies: { '@nesso-how/ui': '*' } },
@@ -87,6 +118,7 @@ test('manifestFindings checks schema dependencies and release order', () => {
   }
   assert.deepEqual(rules(manifestFindings((file) => JSON.stringify(files[file], null, 2))), [
     'packages/schema/package.json:6 @nesso-how/schema depends at runtime only on zod and @nesso-how/errors.',
+    'packages/sync/package.json:5 Limit @nesso-how/sync dependencies to its portable contracts.',
     'scripts/release-packages.json:2 List published packages dependency-first.',
   ])
 })
