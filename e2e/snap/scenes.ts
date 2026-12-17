@@ -334,7 +334,7 @@ export const scenes: Record<string, Scene> = {
     settings: {
       mcp: {
         command:
-          "/Applications/Nesso.app/Contents/MacOS/nesso-mcp '/Users/me/Library/Application Support/Nesso/mcp.sock'",
+          "/Applications/Nesso.app/Contents/Helpers/bin/nesso-mcp '/Users/me/Library/Application Support/Nesso/mcp.sock'",
         running: false,
         changing: false,
         configFiles: {

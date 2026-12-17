@@ -61,11 +61,15 @@ const capturePanel = async (owner: WebContents, value: unknown): Promise<AiResul
 }
 
 // Launch Services registers the app executable as a running Nesso, so on macOS the bridge is
-// the standalone relay.c build, which cannot block updates or capture Dock launches.
+// the standalone relay.c build, which cannot block updates or capture Dock launches. It sits
+// in Helpers/bin, deeper than the app executable, because @electron/osx-sign signs deeper
+// files first and signing the app executable seals the bundle.
 const mcpCommand = (address: string) => {
   if (!app.isPackaged) return { command: process.execPath, args: [app.getAppPath(), 'mcp'] }
-  if (process.platform === 'darwin')
-    return { command: path.join(path.dirname(process.execPath), 'nesso-mcp'), args: [address] }
+  if (process.platform === 'darwin') {
+    const contents = path.dirname(path.dirname(process.execPath))
+    return { command: path.join(contents, 'Helpers', 'bin', 'nesso-mcp'), args: [address] }
+  }
   return { command: process.env.APPIMAGE || process.execPath, args: ['mcp'] }
 }
 

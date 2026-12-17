@@ -133,10 +133,10 @@
       "extraFiles": [
         {
           "from": "dist-electron/nesso-mcp",
-          "to": "MacOS/nesso-mcp"
+          "to": "Helpers/bin/nesso-mcp"
         }
       ],
-      "x64ArchFiles": "Contents/MacOS/nesso-mcp"
+      "x64ArchFiles": "Contents/Helpers/bin/nesso-mcp"
     },
     "win": {
       "icon": "public/icon-512.png"

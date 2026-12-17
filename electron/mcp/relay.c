@@ -1,4 +1,4 @@
-// Native counterpart of relay.ts, shipped as Contents/MacOS/nesso-mcp. A bridge started
+// Native counterpart of relay.ts, shipped as Contents/Helpers/bin/nesso-mcp. A bridge started
 // from the app's main executable is registered by Launch Services as a running Nesso, which
 // blocks Squirrel.Mac updates and captures Dock launches; this standalone executable is not.
 // Usage: nesso-mcp SOCKET
