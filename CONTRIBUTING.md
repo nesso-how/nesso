@@ -15,6 +15,14 @@ pnpm desktop
 
 For live reload, run `pnpm dev --strictPort` in one terminal and `pnpm desktop:dev` in another. To use a port other than 5173, pass `--port <port>` to `pnpm dev` and set `NESSO_DEV_PORT=<port>` for `pnpm desktop:dev`. Both desktop commands use `.nesso-dev/` in the checkout, separate from the installed app. For the web demo alone, run `pnpm dev`.
 
+OpenCode Desktop users on macOS and Linux can start previews and run checks from the **Nesso** title bar button:
+
+```sh
+opencode plugin add @nesso-how/opencode-plugin
+```
+
+Enable the plugin in **Settings → Extensions → Plugins**, then open a local session in the checkout.
+
 ## Send a change
 
 1. Start a branch from the latest `main`, named for the change, such as `fix/map-selection`. The [architecture and package index](docs/architecture.md) can help you find the owning module.

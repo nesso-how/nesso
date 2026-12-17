@@ -1,0 +1,7 @@
+id = "nesso"
+name = "Nesso"
+contract = "1.15"
+description = "Start Nesso development previews and run code checks from the titlebar."
+app = "app.js"
+os = ["macos", "linux"]
+capabilities = ["process", "embeds"]
