@@ -32,8 +32,9 @@ const documentV7 = documentV2.extend({ version: z.literal(7) })
 const documentV8 = documentV2.extend({ version: z.literal(8) })
 const documentV9 = documentV2.extend({ version: z.literal(9) })
 const documentV10 = documentV2.extend({ version: z.literal(10) })
-export const documentVersion = 11
-const documentV11 = documentV2.extend({ version: z.literal(documentVersion) })
+const documentV11 = documentV2.extend({ version: z.literal(11) })
+export const documentVersion = 12
+const documentV12 = documentV2.extend({ version: z.literal(documentVersion), view: z.unknown() })
 const workspaceV2 = z.looseObject({
   savedViews: z.array(z.looseObject({ conceptIds: z.array(z.string()) })),
 })
@@ -55,6 +56,16 @@ const workspaceV8 = z.looseObject({
   pinnedMapIds: z.never().optional(),
 })
 const workspaceV9 = z.looseObject({ maps: z.array(z.looseObject({ id: z.string() })) })
+const workspaceV11 = z.strictObject({
+  activeMapId: z.unknown(),
+  maps: z.unknown(),
+  pinnedMapIds: z.unknown(),
+  mapGroups: z.unknown(),
+  collapsedMapGroupIds: z.unknown().optional(),
+  graphFilterTerms: z.unknown().optional(),
+  collapsedFilterGroupIds: z.unknown().optional(),
+  viewports: z.unknown(),
+})
 const retiredNote = z.strictObject({ version: z.literal(1), text: z.string() })
 const legacySections = new Map([
   ['sidebar.pinned-views', 'sidebar.pinned-maps'],
@@ -318,7 +329,7 @@ function retiredNotesPluginMapNotes(
 export function migrateDocument(
   value: unknown,
   readPluginStorage: () => unknown,
-): z.infer<typeof documentV11> {
+): z.infer<typeof documentV12> {
   const { version } = parseSettings(versionSchema, value)
   const next = (migrated: unknown) => migrateDocument(migrated, readPluginStorage)
   switch (version) {
@@ -446,8 +457,18 @@ export function migrateDocument(
     }
     case 10:
       return next({ ...parseSettings(documentV10, value), version: 11 })
+    case 11: {
+      const saved = parseSettings(documentV11, value)
+      if (saved.workspace === null) return next({ ...saved, version: 12, view: null })
+      const { maps, pinnedMapIds, mapGroups, ...view } = parseSettings(
+        workspaceV11,
+        saved.workspace,
+        'workspace',
+      )
+      return next({ ...saved, version: 12, workspace: { maps, pinnedMapIds, mapGroups }, view })
+    }
     case documentVersion:
-      return parseSettings(documentV11, value)
+      return parseSettings(documentV12, value)
     default:
       return fail('version', 'Unsupported storage version')
   }

@@ -7,8 +7,10 @@ import { createNessoStore } from './create.ts'
 import { connectPersistence, loadPersistence } from './persistence.ts'
 import { documentVersion } from './migrations.ts'
 import { createDesktopStorage, createIndexedDbStorage } from './storage.ts'
+import { createBackup } from './backup.ts'
+import type { Backup } from '../../shared/backup.ts'
 import { sectionIds } from './types.ts'
-import { maxConceptLabelLength, maxRelationLabelLength } from './settings.ts'
+import { maxConceptLabelLength, maxRelationLabelLength, splitWorkspace } from './settings.ts'
 import { initializeNessoStore } from './initialize.ts'
 import type { PersistenceSection, PersistenceStorage } from '../../shared/persistence.ts'
 import themeFixture from '../../packages/plugin/test/theme.json' with { type: 'json' }
@@ -85,6 +87,15 @@ const memoryStorage = () => {
   }
 }
 
+// Records the backup that the real storages would create.
+const validatingBackup = (storage: ReturnType<typeof memoryStorage>, started?: Promise<void>) => {
+  storage.backup = async (omittable: readonly PersistenceSection[] = []) => {
+    await started
+    const { records } = JSON.parse(await createBackup(storage, { omittable })) as Backup
+    storage.backups.push(new Map(Object.entries(records) as [PersistenceSection, unknown][]))
+  }
+}
+
 const registeredHost = (graph: Graph | null, restored = {}) => {
   const host = createNessoStore(graph, restored)
   host.registerVocab({
@@ -114,15 +125,32 @@ const savedStorage = () => {
   const host = registeredHost(fixture(), { workspace: workspace() })
   host.store.setLocale('it')
   const state = host.store.getState()
-  storage.records.set('document', {
-    version: 11,
-    documentId: state.documentId,
-    graph: serializeGraph(state.graph as Graph),
-    workspace: state.workspace,
-  })
+  storage.records.set(
+    'document',
+    currentDocument(state.documentId, serializeGraph(state.graph as Graph), state.workspace),
+  )
   storage.records.set('preferences', { version: 8, preferences: state.preferences })
   return storage
 }
+
+const currentDocument = (documentId: string, graph: unknown, value: WorkspaceState) => ({
+  version: documentVersion,
+  documentId,
+  graph,
+  ...splitWorkspace(value),
+})
+
+type SavedDocument = { documentId: string; graph: unknown; workspace: WorkspaceState }
+
+const version11Document = (storage: ReturnType<typeof memoryStorage>): SavedDocument => {
+  const { workspace, view, ...saved } = storage.records.get('document') as SavedDocument & {
+    view: object
+  }
+  return { ...saved, version: 11, workspace: { ...workspace, ...view } } as SavedDocument
+}
+
+const upgradedDocument = ({ documentId, graph, workspace }: SavedDocument) =>
+  currentDocument(documentId, graph, workspace)
 
 test('startup writes only missing records', async () => {
   for (const section of ['document', 'preferences'] as const) {
@@ -163,6 +191,86 @@ test('a failed pre-migration backup protects every section and retries before sa
   const restored = await loadPersistence(storage)
   assert.equal(restored.preferences?.locale, 'en')
   assert.deepEqual(host.store.getState().persistenceIssues, [])
+  await persistence.dispose()
+})
+
+test('confirmed recovery omits an unreadable record from the migration backup that rejects it', async () => {
+  for (const [section, reset, repaired] of [
+    ['preferences', false, false],
+    ['preferences', false, true],
+    ['plugin-storage', false, false],
+    ['plugin-storage', true, false],
+  ] as const) {
+    const storage = savedStorage()
+    const original = version11Document(storage)
+    const readable = storage.records.get('preferences')
+    storage.records.set('document', original)
+    storage.records.set(section, 'unreadable')
+    validatingBackup(storage)
+    const loaded = await loadPersistence(storage)
+    assert.deepEqual(loaded.blocked, [section])
+    const host = registeredHost(loaded.graph!, loaded)
+    const persistence = connectPersistence(host, storage, loaded)
+    host.store.setConceptLabel('urn:one', 'Edited')
+    if (reset) host.store.applyOperations([{ kind: 'document.reset', id: 'urn:fresh' }])
+    assert.equal(await persistence.flush(), false)
+    assert.deepEqual(storage.records.get('document'), original)
+    if (repaired) storage.records.set(section, readable)
+    assert.equal(await persistence.recover(section), true)
+    assert.equal(storage.backups.length, 1)
+    assert.equal((storage.backups[0].get('document') as { version: number }).version, 11)
+    assert.deepEqual(storage.backups[0].get(section), repaired ? readable : null)
+    const reopened = await loadPersistence(storage)
+    assert.deepEqual(reopened.blocked, [])
+    assert.equal(reopened.upgrades, undefined)
+    assert.equal(reopened.documentId, host.store.getState().documentId)
+    if (!reset) assert.equal(reopened.graph?.concepts[0].label, 'Edited')
+    assert.deepEqual(host.store.getState().persistenceIssues, [])
+    await persistence.dispose()
+  }
+})
+
+test('recovery confirmed during a running migration backup still replaces the record', async () => {
+  const storage = savedStorage()
+  storage.records.set('document', version11Document(storage))
+  storage.records.set('preferences', 'unreadable')
+  let release!: () => void
+  validatingBackup(storage, new Promise<void>((resolve) => (release = resolve)))
+  const loaded = await loadPersistence(storage)
+  const host = registeredHost(loaded.graph!, loaded)
+  const persistence = connectPersistence(host, storage, loaded)
+  host.store.setConceptLabel('urn:one', 'Edited')
+  const running = persistence.flush()
+  await new Promise((resolve) => setImmediate(resolve))
+  const recovered = persistence.recover('preferences')
+  release()
+  assert.equal(await running, false)
+  assert.equal(await recovered, true)
+  assert.equal((await loadPersistence(storage)).graph?.concepts[0].label, 'Edited')
+  await persistence.dispose()
+})
+
+test('recovery confirmed during a running save is written by that save', async () => {
+  const storage = savedStorage()
+  storage.records.set('preferences', 'unreadable')
+  const write = storage.write
+  let release!: () => void
+  const started = new Promise<void>((resolve) => (release = resolve))
+  storage.write = async (section, value) => {
+    if (section === 'document') await started
+    await write(section, value)
+  }
+  const loaded = await loadPersistence(storage)
+  const host = registeredHost(loaded.graph!, loaded)
+  const persistence = connectPersistence(host, storage, loaded)
+  host.store.setConceptLabel('urn:one', 'Edited')
+  const running = persistence.flush()
+  await new Promise((resolve) => setImmediate(resolve))
+  const recovered = persistence.recover('preferences')
+  release()
+  assert.equal(await running, true)
+  assert.notEqual(storage.records.get('preferences'), 'unreadable')
+  assert.equal(await recovered, true)
   await persistence.dispose()
 })
 
@@ -230,7 +338,7 @@ test('legacy documents migrate map presentation and viewports and collect unsort
 
 test('document records replace legacy preset colors with preset ids', async () => {
   const storage = savedStorage()
-  const saved = storage.records.get('document') as { workspace: WorkspaceState }
+  const saved = version11Document(storage)
   const {
     activeMapId,
     viewports,
@@ -258,7 +366,7 @@ test('document records replace legacy preset colors with preset ids', async () =
 
 test('earlier records rename views to maps in documents, sections and plugin scopes', async () => {
   const storage = savedStorage()
-  const saved = storage.records.get('document') as { documentId: string; workspace: WorkspaceState }
+  const saved = version11Document(storage)
   const { activeMapId, maps, viewports } = saved.workspace
   storage.records.set('document', {
     ...saved,
@@ -305,7 +413,7 @@ test('earlier records rename views to maps in documents, sections and plugin sco
 
 test('version 9 documents take map notes from the retired Notes plugin and keep its records', async () => {
   const storage = savedStorage()
-  const saved = storage.records.get('document') as { documentId: string; workspace: WorkspaceState }
+  const saved = version11Document(storage)
   const note = (key: string, text: unknown, scope?: { kind: string; id: string }) => ({
     key,
     ...(scope ? { scope } : {}),
@@ -337,7 +445,7 @@ test('version 9 documents take map notes from the retired Notes plugin and keep 
   }
   assert.deepEqual(loaded.blocked, [])
   assert.deepEqual(loaded.workspace, workspace)
-  assert.deepEqual(loaded.upgrades?.document, { ...saved, workspace })
+  assert.deepEqual(loaded.upgrades?.document, upgradedDocument({ ...saved, workspace }))
   assert.equal(loaded.upgrades?.['plugin-storage'], undefined)
   assert.deepEqual(loaded.pluginStorage, pluginStorage.plugins)
 
@@ -354,14 +462,70 @@ test('version 9 documents take map notes from the retired Notes plugin and keep 
   const unreadable = await loadPersistence(storage)
   assert.deepEqual(unreadable.blocked, ['document', 'plugin-storage'])
   assert.equal(unreadable.issues[0].path, 'document.workspace.maps')
+  const omittable = ['document', 'plugin-storage'] as const
+  const backup = JSON.parse(await createBackup(storage, { omittable })) as Backup
+  assert.equal((backup.records.document as { version: number }).version, 9)
+  assert.equal(backup.records['plugin-storage'], null)
+})
+
+test('version 11 documents move device-specific state from the workspace into the view', async () => {
+  const storage = savedStorage()
+  const saved = version11Document(storage)
+  const viewports = { [viewportKey('graph', 'urn:map')]: { x: 1, y: 2, zoom: 1.5 } }
+  const mapGroups = [{ id: 'urn:group', name: 'Group' }]
+  const workspace: WorkspaceState = {
+    ...saved.workspace,
+    mapGroups,
+    collapsedMapGroupIds: ['urn:group'],
+    graphFilterTerms: [{ kind: 'group', id: 'urn:group', exclude: false }],
+    collapsedFilterGroupIds: ['urn:group'],
+    viewports,
+  }
+  storage.records.set('document', { ...saved, workspace })
+  const loaded = await loadPersistence(storage)
+  const upgraded = {
+    version: 12,
+    documentId: saved.documentId,
+    graph: saved.graph,
+    workspace: { maps: saved.workspace.maps, pinnedMapIds: [], mapGroups },
+    view: {
+      activeMapId: 'urn:map',
+      viewports,
+      collapsedMapGroupIds: ['urn:group'],
+      graphFilterTerms: [{ kind: 'group', id: 'urn:group', exclude: false }],
+      collapsedFilterGroupIds: ['urn:group'],
+    },
+  }
+  assert.deepEqual(loaded.blocked, [])
+  assert.deepEqual(loaded.workspace, workspace)
+  assert.deepEqual(loaded.upgrades?.document, upgraded)
+
+  const host = registeredHost(loaded.graph!, loaded)
+  const persistence = connectPersistence(host, storage, loaded)
+  assert.equal(await persistence.flush(), true)
+  assert.equal((storage.backups[0].get('document') as { version: number }).version, 11)
+  assert.deepEqual(storage.records.get('document'), upgraded)
+  assert.equal((await loadPersistence(storage)).upgrades, undefined)
+  await persistence.dispose()
+
+  storage.records.set('document', { ...saved, graph: null, workspace: null })
+  const empty = await loadPersistence(storage)
+  assert.equal(empty.graph, null)
+  assert.deepEqual(empty.upgrades?.document, {
+    version: 12,
+    documentId: saved.documentId,
+    graph: null,
+    workspace: null,
+    view: null,
+  })
 })
 
 test('version 10 documents upgrade unchanged and the graph filter is saved with the workspace', async () => {
   const storage = savedStorage()
-  const saved = storage.records.get('document') as { workspace: WorkspaceState }
+  const saved = version11Document(storage)
   storage.records.set('document', { ...saved, version: 10 })
   const loaded = await loadPersistence(storage)
-  assert.deepEqual(loaded.upgrades?.document, saved)
+  assert.deepEqual(loaded.upgrades?.document, upgradedDocument(saved))
   const host = registeredHost(loaded.graph!, loaded)
   const persistence = connectPersistence(host, storage, loaded)
   assert.equal(await persistence.flush(), true)
@@ -380,7 +544,7 @@ test('version 10 documents upgrade unchanged and the graph filter is saved with 
 
 test('version 7 workspaces start ungrouped and earlier pins keep their map order', async () => {
   const storage = savedStorage()
-  const saved = storage.records.get('document') as { workspace: WorkspaceState }
+  const saved = version11Document(storage)
   const { mapGroups: _groups, pinnedMapIds: _pins, ...legacyWorkspace } = saved.workspace
   const maps = [
     ...saved.workspace.maps,
@@ -395,7 +559,7 @@ test('version 7 workspaces start ungrouped and earlier pins keep their map order
   })
   const loaded = await loadPersistence(storage)
   assert.deepEqual(loaded.workspace, workspace)
-  assert.deepEqual(loaded.upgrades?.document, { ...saved, workspace })
+  assert.deepEqual(loaded.upgrades?.document, upgradedDocument({ ...saved, workspace }))
 })
 
 test('stored renderer viewports survive navigation and reopening', async () => {
@@ -633,6 +797,8 @@ test('durable state round-trips without rewriting restored records or persisting
     { kind: 'map-group.create', id: 'urn:group', name: 'Work' },
     { kind: 'map.group', id: mapId, groupId: 'urn:group' },
     { kind: 'map-group.setOpen', id: 'urn:group', open: false },
+    { kind: 'graph-filter.set', terms: [{ kind: 'map', id: mapId, exclude: true }] },
+    { kind: 'graph-filter.setGroupOpen', id: 'urn:group', open: false },
   ])
   host.store.setPanelSizes({ explorerWidth: 310, inspectorWidth: 330 })
   host.store.setLocale('zh-CN')
@@ -649,8 +815,20 @@ test('durable state round-trips without rewriting restored records or persisting
   const persistence = connectPersistence(host, storage, await loadPersistence(storage))
   host.store.renameMap(mapId, 'Renamed pair')
   await persistence.flush()
-  const saved = storage.records.get('document') as { graph: unknown }
-  assert.deepEqual(Object.keys(saved), ['version', 'documentId', 'graph', 'workspace'])
+  const saved = storage.records.get('document') as {
+    graph: unknown
+    workspace: object
+    view: object
+  }
+  assert.deepEqual(Object.keys(saved), ['version', 'documentId', 'graph', 'workspace', 'view'])
+  assert.deepEqual(Object.keys(saved.workspace).sort(), ['mapGroups', 'maps', 'pinnedMapIds'])
+  assert.deepEqual(Object.keys(saved.view).sort(), [
+    'activeMapId',
+    'collapsedFilterGroupIds',
+    'collapsedMapGroupIds',
+    'graphFilterTerms',
+    'viewports',
+  ])
   assert.deepEqual(parseGraph(saved.graph), { graph: host.store.getState().graph, maps: [] })
   const restored = await loadPersistence(storage)
   const reopenedHost = registeredHost(restored.graph!, restored)
@@ -796,88 +974,83 @@ test('malformed records stay protected while the other sections save', async () 
     ],
     [
       'document',
-      {
-        version: 11,
-        documentId: state.documentId,
-        graph: { ...serializeGraph(fixture()), schemaVersion: 5 },
-        workspace: state.workspace,
-      },
+      currentDocument(
+        state.documentId,
+        { ...serializeGraph(fixture()), schemaVersion: 5 },
+        state.workspace,
+      ),
       'document.schemaVersion',
     ],
+    ['document', currentDocument(state.documentId, serializeGraph(longConcept), state.workspace)],
+    ['document', currentDocument(state.documentId, serializeGraph(longType), state.workspace)],
     [
       'document',
-      {
-        version: 11,
-        documentId: state.documentId,
-        graph: serializeGraph(longConcept),
-        workspace: state.workspace,
-      },
+      currentDocument(
+        state.documentId,
+        serializeGraph({ concepts: [], relations: [], relationTypes: [] }),
+        state.workspace,
+      ),
     ],
     [
       'document',
-      {
-        version: 11,
-        documentId: state.documentId,
-        graph: serializeGraph(longType),
-        workspace: state.workspace,
-      },
+      currentDocument(state.documentId, serializeGraph(fixture()), {
+        ...state.workspace,
+        activeMapId: 'unknown',
+      }),
     ],
     [
       'document',
-      {
-        version: 11,
-        documentId: state.documentId,
-        graph: serializeGraph({ concepts: [], relations: [], relationTypes: [] }),
-        workspace: state.workspace,
-      },
-    ],
-    [
-      'document',
-      {
-        version: 11,
-        documentId: state.documentId,
-        graph: serializeGraph(fixture()),
-        workspace: { ...state.workspace, activeMapId: 'unknown' },
-      },
-    ],
-    [
-      'document',
-      {
-        version: 11,
-        documentId: state.documentId,
-        graph: serializeGraph(fixture()),
-        workspace: {
-          ...validWorkspace,
-          maps: [{ ...validWorkspace.maps[0], groupId: 'urn:missing' }],
-        },
-      },
+      currentDocument(state.documentId, serializeGraph(fixture()), {
+        ...validWorkspace,
+        maps: [{ ...validWorkspace.maps[0], groupId: 'urn:missing' }],
+      }),
       'document.workspace.maps[0].groupId',
     ],
     [
       'document',
-      {
-        version: 11,
-        documentId: state.documentId,
-        graph: serializeGraph(fixture()),
-        workspace: {
-          ...validWorkspace,
-          graphFilterTerms: [{ kind: 'map', id: 'urn:missing', exclude: false }],
-        },
-      },
-      'document.workspace.graphFilterTerms[0].id',
+      currentDocument(state.documentId, serializeGraph(fixture()), {
+        ...validWorkspace,
+        graphFilterTerms: [{ kind: 'map', id: 'urn:missing', exclude: false }],
+      }),
+      'document.view.graphFilterTerms[0].id',
     ],
-    ...[
-      [['urn:missing'], 'document.workspace.pinnedMapIds[0]'],
-      [['urn:map', 'urn:map'], 'document.workspace.pinnedMapIds'],
-    ].map(([pinnedMapIds, path]): [PersistenceSection, unknown, string] => [
+    ...(() => {
+      const { view, ...record } = currentDocument(
+        state.documentId,
+        serializeGraph(fixture()),
+        validWorkspace,
+      )
+      return [
+        ['document', record, 'document.view'],
+        [
+          'document',
+          { ...record, view, workspace: { ...record.workspace, activeMapId: 'urn:map' } },
+          'document.workspace',
+        ],
+      ] satisfies [PersistenceSection, unknown, string][]
+    })(),
+    [
       'document',
       {
         version: 11,
         documentId: state.documentId,
         graph: serializeGraph(fixture()),
-        workspace: { ...validWorkspace, pinnedMapIds },
+        workspace: { ...JSON.parse('{"__proto__":{}}'), ...validWorkspace },
       },
-      path as string,
+      'document.workspace',
+    ],
+    ...(
+      [
+        [['urn:missing'], 'document.workspace.pinnedMapIds[0]'],
+        [['urn:map', 'urn:map'], 'document.workspace.pinnedMapIds'],
+      ] as [string[], string][]
+    ).map(([pinnedMapIds, path]): [PersistenceSection, unknown, string] => [
+      'document',
+      currentDocument(state.documentId, serializeGraph(fixture()), {
+        ...validWorkspace,
+        pinnedMapIds,
+      }),
+      path,
     ]),
     [
       'document',
@@ -894,31 +1067,18 @@ test('malformed records stay protected while the other sections save', async () 
     ],
     [
       'document',
-      {
-        version: 11,
-        documentId: state.documentId,
-        graph: serializeGraph(fixture()),
-        workspace: {
-          ...state.workspace,
-          maps: [
-            {
-              id: 'bad',
-              name: 'Bad',
-              members: [{ id: 'missing', position: { x: 0, y: 0 } }],
-            },
-          ],
-        },
-      },
+      currentDocument(state.documentId, serializeGraph(fixture()), {
+        ...state.workspace,
+        maps: [
+          {
+            id: 'bad',
+            name: 'Bad',
+            members: [{ id: 'missing', position: { x: 0, y: 0 } }],
+          },
+        ],
+      }),
     ],
-    [
-      'document',
-      {
-        version: 11,
-        documentId: state.documentId,
-        graph: legacyDocument().graph,
-        workspace: state.workspace,
-      },
-    ],
+    ['document', currentDocument(state.documentId, legacyDocument().graph, state.workspace)],
     ['preferences', { version: 8, preferences: { ...state.preferences, activeThemeId: null } }],
     ...[null, 'invalid', 1].map((inspectorTab): [PersistenceSection, unknown] => [
       'preferences',
@@ -972,6 +1132,75 @@ test('malformed records stay protected while the other sections save', async () 
     assert.equal(await persistence.flush(), true)
     await persistence.dispose()
   }
+})
+
+type FakeRequest = {
+  result?: unknown
+  error?: unknown
+  onsuccess?: () => void
+  onerror?: (event: { preventDefault: () => void }) => void
+}
+
+// Implements only the IndexedDB calls that the storage makes; reads of `failing` raise an error.
+const fakeIndexedDb = (records: Map<string, unknown>, failing: Set<string>) =>
+  ({
+    open: () => {
+      const opening: FakeRequest = {}
+      const transaction = () => {
+        const tx: { error?: unknown; oncomplete?: () => void; onabort?: () => void } = {}
+        let aborted = false
+        const request = (run: (request: FakeRequest) => void) => {
+          const request: FakeRequest = {}
+          queueMicrotask(() => run(request))
+          return request
+        }
+        setTimeout(() => {
+          if (aborted) tx.error = new Error('Transaction aborted')
+          ;(aborted ? tx.onabort : tx.oncomplete)?.()
+        })
+        return Object.assign(tx, {
+          objectStore: () => ({
+            get: (key: string) =>
+              request((request) => {
+                if (!failing.has(key)) {
+                  request.result = structuredClone(records.get(key))
+                  return request.onsuccess?.()
+                }
+                let prevented = false
+                request.error = new Error('Read failed')
+                request.onerror?.({ preventDefault: () => (prevented = true) })
+                aborted ||= !prevented
+              }),
+            put: (value: unknown, key: string) => request(() => records.set(key, value)),
+            add: (value: unknown, key: string) => request(() => records.set(key, value)),
+          }),
+        })
+      }
+      queueMicrotask(() => {
+        opening.result = { transaction, close: () => {} }
+        opening.onsuccess?.()
+      })
+      return opening
+    },
+  }) as unknown as IDBFactory
+
+test('IndexedDB backups omit a confirmed replacement that fails to read', async () => {
+  const records = new Map<string, unknown>(savedStorage().records)
+  const failing = new Set(['preferences'])
+  const storage = createIndexedDbStorage(() => fakeIndexedDb(records, failing))
+  const backup = async () => {
+    await storage.backup(['preferences'])
+    const backups = [...records].filter(([key]) => key.startsWith('backup:'))
+    for (const [key] of backups) records.delete(key)
+    assert.equal(backups.length, 1)
+    return (backups[0][1] as Backup).records
+  }
+  await assert.rejects(storage.backup())
+  const omitted = await backup()
+  assert.deepEqual(omitted.document, records.get('document'))
+  assert.equal(omitted.preferences, null)
+  failing.clear()
+  assert.deepEqual((await backup()).preferences, records.get('preferences'))
 })
 
 test('storage failures preserve records and allow retrying the latest edits', async () => {

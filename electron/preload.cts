@@ -63,7 +63,7 @@ expose('nessoPersistence', {
   read: async (section) => ipcRenderer.invoke('storage:read', section, await session()),
   write: async (section, value) =>
     ipcRenderer.invoke('storage:write', section, value, await session()),
-  backup: async () => ipcRenderer.invoke('storage:backup', await session()),
+  backup: async (omittable) => ipcRenderer.invoke('storage:backup', omittable, await session()),
   snapshot: async () => ipcRenderer.invoke('storage:snapshot', await session()),
   beforeClose: (save, confirm) => {
     const stop = beforeSave(

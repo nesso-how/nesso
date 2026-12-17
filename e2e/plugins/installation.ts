@@ -368,9 +368,8 @@ async function verifyBundledDetails(driver: Driver, state: InstallState, window:
 
 async function verifyBundledThemeSwitch(driver: Driver, state: InstallState) {
   await waitFor(
-    async () =>
-      state.saved.get('document') as { workspace: { viewports: Record<string, unknown> } },
-    (record) => Object.keys(record?.workspace.viewports ?? {}).length > 0,
+    async () => state.saved.get('document') as { view: { viewports: Record<string, unknown> } },
+    (record) => Object.keys(record?.view.viewports ?? {}).length > 0,
   )
   const before = structuredClone(state.saved.get('document'))
   const fonts = await driver.evaluate<string[]>(

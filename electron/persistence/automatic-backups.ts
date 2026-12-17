@@ -111,7 +111,7 @@ export async function createAutomaticBackups(
   const save = async () => {
     let text: string
     try {
-      text = await createBackup(storage, appVersion)
+      text = await createBackup(storage, { appVersion })
     } catch {
       state.failed = true
       return

@@ -59,11 +59,11 @@ An accepted edit shows up immediately, while [persistence](../src/store/persiste
 
 The desktop data folder shown under **Settings → General → Local data** contains three application records:
 
-| File                  | What it keeps                                                                                            |
-| --------------------- | -------------------------------------------------------------------------------------------------------- |
-| `document.json`       | The document identity, graph, and workspace. Saving graph and maps together keeps membership consistent. |
-| `preferences.json`    | App choices such as language, theme, and panel settings.                                                 |
-| `plugin-storage.json` | Private plugin records for this document, such as review progress.                                       |
+| File                  | What it keeps                                                                                                                                                                                                                             |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `document.json`       | The document identity, graph, and workspace. Saving graph and maps together keeps membership consistent. A separate `view` field holds this device's navigation state: the active map, viewports, collapsed map groups, and graph filter. |
+| `preferences.json`    | App choices such as language, theme, and panel settings.                                                                                                                                                                                  |
+| `plugin-storage.json` | Private plugin records for this document, such as review progress.                                                                                                                                                                        |
 
 At startup the host validates these records and migrates supported versions before autosave begins. If a record can't be read, Nesso reports it and won't overwrite it automatically. When you close the desktop app, Nesso waits for pending saves, and if one fails it tells you and lets you keep the app open.
 

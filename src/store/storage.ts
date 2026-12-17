@@ -64,8 +64,9 @@ export function createIndexedDbStorage(source: () => IDBFactory): PersistenceSto
     write: async (section, value) => {
       await transaction(section, value, true)
     },
-    backup: async () => {
+    backup: async (omittable = []) => {
       const db = await open()
+      const failures = new Map<PersistenceSection, unknown>()
       const snapshot = await new Promise<Partial<Record<PersistenceSection, unknown>>>(
         (resolve, reject) => {
           const tx = db.transaction('records', 'readonly')
@@ -76,12 +77,26 @@ export function createIndexedDbStorage(source: () => IDBFactory): PersistenceSto
             request.onsuccess = () => {
               snapshot[section] = request.result
             }
+            // Keep the transaction alive so that `createBackup` decides whether to omit the record.
+            request.onerror = (event) => {
+              if (!omittable.includes(section)) return
+              event.preventDefault()
+              failures.set(section, request.error)
+            }
           }
           tx.oncomplete = () => resolve(snapshot)
           tx.onabort = () => reject(tx.error)
         },
       )
-      const text = await createBackup({ read: async (section) => snapshot[section] })
+      const text = await createBackup(
+        {
+          read: async (section) => {
+            if (failures.has(section)) throw failures.get(section)
+            return snapshot[section]
+          },
+        },
+        { omittable },
+      )
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction('records', 'readwrite')
         tx.objectStore('records').add(JSON.parse(text), `backup:${crypto.randomUUID()}`)
@@ -103,8 +118,8 @@ export function createDesktopStorage(bridge: PersistenceBridge): PersistenceStor
       const result = await bridge.write(section, value)
       if ('issues' in result) throw new NessoError(result.issues)
     },
-    backup: async () => {
-      const result = await bridge.backup()
+    backup: async (omittable = []) => {
+      const result = await bridge.backup(omittable)
       if ('issues' in result) throw new NessoError(result.issues)
     },
     snapshot: async () => {

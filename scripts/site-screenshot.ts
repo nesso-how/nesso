@@ -22,7 +22,8 @@ await write('document', {
   version: documentVersion,
   documentId: newIri(),
   graph: serializeGraph(graph),
-  workspace: { activeMapId: map.id, maps, pinnedMapIds: [map.id], mapGroups: [], viewports: {} },
+  workspace: { maps, pinnedMapIds: [map.id], mapGroups: [] },
+  view: { activeMapId: map.id, viewports: {} },
 })
 await write('preferences', {
   version: preferencesVersion,

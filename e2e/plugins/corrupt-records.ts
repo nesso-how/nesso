@@ -59,8 +59,8 @@ export async function verifyCorruptRecords({ window, url }: CheckContext) {
   const { saved, evaluate } = await openFixtureWorkspace({ window, url })
   const document = structuredClone(
     await waitFor(
-      async () => saved.get('document') as { workspace: { viewports: Record<string, unknown> } },
-      (record) => Object.keys(record?.workspace.viewports ?? {}).length > 0,
+      async () => saved.get('document') as { view: { viewports: Record<string, unknown> } },
+      (record) => Object.keys(record?.view.viewports ?? {}).length > 0,
     ),
   )
   const corrupt = `${createHash('sha256').update('test-unreadable').digest('hex')}.json`

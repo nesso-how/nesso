@@ -1,7 +1,7 @@
 import { parseGraph, serializeGraph, type Graph } from '@nesso-how/schema'
 import type { createNessoStore } from './create.ts'
 import { NessoError } from '@nesso-how/errors'
-import { fail, parseWorkspace } from './settings.ts'
+import { fail, parseSavedWorkspace, splitWorkspace } from './settings.ts'
 import type { Preferences, WorkspaceState } from '@nesso-how/core'
 import type { HostState } from './types.ts'
 import {
@@ -85,12 +85,13 @@ export const loadPersistence = async (
         })
         if (saved.graph === null) {
           if (saved.workspace !== null) fail('workspace', 'Expected no workspace without a graph')
+          if (saved.view !== null) fail('view', 'Expected no view without a graph')
           loaded.graph = null
         } else {
           const { graph, maps } = parseGraph(saved.graph)
           if (maps.length) fail('graph', 'Concept presentation belongs to the workspace')
           checkGraph(graph)
-          const workspace = parseWorkspace(saved.workspace)
+          const workspace = parseSavedWorkspace(saved.workspace, saved.view)
           checkWorkspace(graph, workspace)
           loaded.graph = graph
           loaded.workspace = workspace
@@ -154,7 +155,8 @@ export const connectPersistence = (
   const save = async (): Promise<void> => {
     if (needsBackup && pending.size) {
       try {
-        await storage.backup()
+        // The backup rejects unreadable records, so it may omit those the user confirmed replacing.
+        await storage.backup(sections.filter((section) => replacements.has(section)))
         needsBackup = false
       } catch (error) {
         const section = sections.find((section) => loaded.upgrades?.[section] !== undefined)!
@@ -193,7 +195,7 @@ export const connectPersistence = (
                   version: documentVersion,
                   documentId: state.documentId,
                   graph: serializedGraph!.value,
-                  workspace: state.workspace,
+                  ...splitWorkspace(state.workspace),
                 }
               : section === 'preferences'
                 ? { version: preferencesVersion, preferences: state.preferences }
@@ -279,6 +281,9 @@ export const connectPersistence = (
   return {
     flush,
     recover: async (section: Section) => {
+      // A running save may have taken its backup before this replacement was confirmed;
+      // otherwise its write loop picks up the replacement.
+      if (needsBackup) await writing
       if (blocked.has(section)) replacements.add(section)
       pending.add(section)
       await flush()

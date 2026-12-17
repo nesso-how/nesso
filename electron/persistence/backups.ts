@@ -33,7 +33,7 @@ export function createBackups(directory: () => string, appVersion: string) {
       return candidate.backup
     },
     save: async (file: string) => {
-      const text = await createBackup(createFileStorage(directory), appVersion)
+      const text = await createBackup(createFileStorage(directory), { appVersion })
       await saveChosenFile(
         file,
         { name: 'nesso-backup.json', mediaType: 'application/json', text },

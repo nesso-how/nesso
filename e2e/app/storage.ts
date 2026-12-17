@@ -60,7 +60,8 @@ export async function verifyStorage({ window, url, name }: CheckContext) {
         | {
             documentId: string
             graph: { schemaVersion: number; '@graph': { '@id': string }[] }
-            workspace: WorkspaceState
+            workspace: Pick<WorkspaceState, 'maps'>
+            view: Pick<WorkspaceState, 'activeMapId' | 'viewports'>
           }
         | undefined,
     Boolean,
@@ -125,8 +126,8 @@ export async function verifyStorage({ window, url, name }: CheckContext) {
       })),
     },
     workspace: {
-      activeViewId: document.workspace.activeMapId,
-      viewports: document.workspace.viewports,
+      activeViewId: document.view.activeMapId,
+      viewports: document.view.viewports,
       savedViews: document.workspace.maps.map(({ members, ...map }) => ({
         ...map,
         pinned: false,
@@ -149,14 +150,13 @@ export async function verifyStorage({ window, url, name }: CheckContext) {
         documentId: string
         graph: unknown
         workspace: object
+        view: object
       },
-    (value) => value.version === 11,
+    (value) => value.version === 12,
   )
   assert.deepEqual(upgraded.graph, document.graph)
-  assert.deepEqual(
-    { ...upgraded.workspace, viewports: document.workspace.viewports },
-    document.workspace,
-  )
+  assert.deepEqual(upgraded.workspace, document.workspace)
+  assert.deepEqual({ ...upgraded.view, viewports: document.view.viewports }, document.view)
   const backups = saved
     ? [...saved.entries()]
         .filter(([key]) => key.startsWith('backup:'))
@@ -247,7 +247,7 @@ export async function verifyStorage({ window, url, name }: CheckContext) {
   const matches = (expected: readonly number[]) => (actual: readonly number[] | null) =>
     actual !== null && actual.every((value, index) => near(value, expected[index]))
   const savedDocument = async () => (await read('document')) as typeof document
-  const graphActive = ({ workspace }: typeof document) => workspace.activeMapId === null
+  const graphActive = ({ view }: typeof document) => view.activeMapId === null
   const canvasWidth = () => evaluate<number>(`document.querySelector('${canvas}').width`)
   await openGraph()
   const fitted = await waitFor(graphBounds, Boolean)
@@ -283,13 +283,13 @@ export async function verifyStorage({ window, url, name }: CheckContext) {
   assert.equal(await zoomLevel(), manualZoom)
   const afterViewing = await waitFor(savedDocument, graphActive)
   const graphKey = viewportKey('knowledge-graph', null)
-  assert.equal(afterViewing.workspace.viewports[graphKey], undefined)
+  assert.equal(afterViewing.view.viewports[graphKey], undefined)
   await write('document', {
     ...afterViewing,
-    workspace: {
-      ...afterViewing.workspace,
+    view: {
+      ...afterViewing.view,
       viewports: {
-        ...afterViewing.workspace.viewports,
+        ...afterViewing.view.viewports,
         [graphKey]: { x: -10000, y: -10000, zoom: 4 },
       },
     },
@@ -378,8 +378,8 @@ export async function verifyStorage({ window, url, name }: CheckContext) {
   const stable = (view: MapViewport | null) =>
     !!view && near(view.x, manual.x) && near(view.y, manual.y) && view.zoom === manual.zoom
   await waitFor(mapViewport, (view) => view?.left === 0 && stable(view))
-  const savedViewport = ({ workspace }: typeof document) => {
-    const value = workspace.viewports[viewportKey('concept-map', workspace.activeMapId)]
+  const savedViewport = ({ view }: typeof document) => {
+    const value = view.viewports[viewportKey('concept-map', view.activeMapId)]
     return (
       !!value &&
       near(value.x, manual.x) &&

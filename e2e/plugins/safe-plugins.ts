@@ -48,8 +48,9 @@ export async function verifySafePlugins({ window, url }: CheckContext) {
   const initialViewportKey = viewportKey('concept-map', 'coffee')
   const document = structuredClone(
     await waitFor(
-      async () => saved.get('document') as { workspace: WorkspaceState | null } | undefined,
-      (record) => Boolean(record?.workspace?.viewports[initialViewportKey]),
+      async () =>
+        saved.get('document') as { view: Pick<WorkspaceState, 'viewports'> | null } | undefined,
+      (record) => Boolean(record?.view?.viewports[initialViewportKey]),
     ),
   )
   await evaluate(`document.querySelector('[data-settings-trigger]').click()`)
