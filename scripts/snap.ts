@@ -28,7 +28,8 @@ Options:
   --lang <locale>           App and system language: ${locales.join(', ')} (default en)
   --viewport <W>x<H>        Window size in CSS pixels (default 1280x800)
   --compact                 Phone layout with touch input, 390x844 unless --viewport is set
-  --platform <name>         desktop or static-web (default desktop)
+  --platform <name>         desktop or static-web (default desktop, or the one
+                            platform that the requested scenes require)
   --element '<role> "<name>"'
                             Also capture the first matching element to element.png
   --step '<step>'           Run a step after the scene's own steps; repeatable:
@@ -63,7 +64,7 @@ const { values, positionals } = parseArgs({
     lang: { type: 'string', default: 'en' },
     viewport: { type: 'string' },
     compact: { type: 'boolean', default: false },
-    platform: { type: 'string', default: 'desktop' },
+    platform: { type: 'string' },
     element: { type: 'string' },
     step: { type: 'string', multiple: true, default: [] },
     backup: { type: 'string' },
@@ -77,7 +78,15 @@ if (values.help) {
   process.exit(0)
 }
 
-const { theme, lang, platform } = values
+const { theme, lang } = values
+// Scenes limited to one platform select it unless --platform says otherwise.
+const required = new Set(
+  positionals.flatMap((scene) => {
+    const platforms = Object.hasOwn(scenes, scene) ? scenes[scene].platforms : undefined
+    return platforms?.length === 1 ? platforms : []
+  }),
+)
+const platform = values.platform ?? (required.size === 1 ? [...required][0] : 'desktop')
 if (theme !== 'light' && theme !== 'dark') fail('Expected --theme light or dark')
 if (!isLocale(lang)) fail(`Expected --lang ${locales.join(', ')}`)
 if (platform !== 'desktop' && platform !== 'static-web')
