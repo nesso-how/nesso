@@ -36,7 +36,8 @@
     "site:screenshot": "pnpm build && node scripts/site-screenshot.ts",
     "desktop": "pnpm build && electron .",
     "desktop:dev": "pnpm build:packages && tsc -b tsconfig.electron.json && electron . --dev",
-    "dist:mac": "pnpm build && electron-builder --mac dmg zip --universal --publish never",
+    "build:mcp-relay": "clang -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -o dist-electron/nesso-mcp electron/mcp/relay.c",
+    "dist:mac": "pnpm build && pnpm build:mcp-relay && electron-builder --mac dmg zip --universal --publish never",
     "dist:win": "pnpm build && electron-builder --win nsis --x64 --publish never",
     "dist:linux": "pnpm build && electron-builder --linux AppImage deb --x64 --publish never",
     "perf": "pnpm build:packages && node --expose-gc scripts/perf.ts",
@@ -128,7 +129,14 @@
       "hardenedRuntime": true,
       "notarize": true,
       "entitlements": "build/entitlements.mac.plist",
-      "entitlementsInherit": "build/entitlements.mac.plist"
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extraFiles": [
+        {
+          "from": "dist-electron/nesso-mcp",
+          "to": "Helpers/bin/nesso-mcp"
+        }
+      ],
+      "x64ArchFiles": "Contents/Helpers/bin/nesso-mcp"
     },
     "win": {
       "icon": "public/icon-512.png"
