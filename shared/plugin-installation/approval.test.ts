@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createPluginApproval } from './approval.ts'
 import { preparePluginPackage } from '@nesso-how/plugin/package'
-import type { InstalledPlugin, PluginAccess } from '../../shared/plugins.ts'
+import type { InstalledPlugin, PluginAccess } from '../plugins.ts'
 import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 
 const integrity = `sha512-${Buffer.alloc(64).toString('base64')}`

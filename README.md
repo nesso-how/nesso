@@ -20,7 +20,7 @@ Your knowledge lives in **one connected graph**, and **maps** let you focus on a
 
 ## Install
 
-Download Nesso for **macOS, Windows, or Linux** from [nesso.how](https://nesso.how) or [GitHub Releases](https://github.com/nesso-how/nesso/releases), or try the [web demo](https://app.nesso.how). The desktop app adds AI assistance, plugin installation, the local MCP server, and automatic backups.
+Download Nesso for **macOS, Windows, or Linux** from [nesso.how](https://nesso.how) or [GitHub Releases](https://github.com/nesso-how/nesso/releases), or try the [web demo](https://app.nesso.how). The desktop app adds AI assistance, local plugin development, the local MCP server, and automatic backups.
 
 When you first open Nesso, a short introduction lets you connect two ideas and switch between maps. You can come back to it anytime from **Settings → About → Introduction**.
 
@@ -35,7 +35,7 @@ Nesso is still in beta, so we'd love to hear what worked for you and what got in
 - **Work on a map.** Open a map from the Explorer, arrange ideas on the canvas, and edit whatever you select in the Inspector. On the canvas, you can connect a concept to or from a whole [relation group](docs/guide.md#connect-and-arrange) in one gesture. In the Explorer, group or pin maps and open **Graph** for the whole picture.
 - **Write and review.** Each map has its own Markdown notes with task lists in the Inspector, and the bundled **Review** panel quizzes you on the map's concepts with spaced repetition. Progress on a concept carries over to every map that contains it.
 - **Share your work.** The bundled **Export** commands save a map or the whole graph as JSON-LD or PNG, and **Import** merges the concepts and maps from a Nesso JSON-LD file into your graph.
-- **Extend Nesso.** Plugins add commands, panels, themes, and vocabularies. On desktop you can install published ones from **Settings → Plugins**, or [build your own](packages/plugin/README.md#create-a-plugin).
+- **Extend Nesso.** Plugins add commands, panels, themes, and vocabularies. You can install published ones from **Settings → Plugins**, or [build your own](packages/plugin/README.md#create-a-plugin).
 - **Ask for help with your graph.** On desktop, [connect your AI assistant](docs/guide.md#connect-an-ai-assistant) through the local MCP server to read and edit your graph. Edits you can see in the open map or graph can apply right away with an **Undo** notification. Other edits wait for your approval, and you can undo them through the normal history.
 
 ## FAQ

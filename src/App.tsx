@@ -30,6 +30,7 @@ import { useUpdateCheck } from '@/components/app/useUpdateCheck'
 import { AboutUpdate } from '@/components/app/AboutUpdate'
 import { PluginContent } from '@/components/app/PluginPanel'
 import { pluginPanel as activePluginPanel, openCanvasTabAt, usePluginPanel } from '@/plugins'
+import { pluginBridge } from '@/plugins/bridge'
 import { MapHeader } from '@/components/app/MapHeader'
 import { SearchDialog } from '@/components/app/SearchDialog'
 import { addToActiveMap, openSearchResult } from '@/graph/search'
@@ -339,7 +340,7 @@ export default function App({
         )}
       </Dialog.Root>
       <UnavailableMapDialog open={missingMap} onOpenGraph={openGraph} />
-      {window.nessoPlugins && <PluginApprovalDialog bridge={window.nessoPlugins} />}
+      <PluginApprovalDialog bridge={pluginBridge} />
       {window.nessoDataLocation && <DataTransferDialog bridge={window.nessoDataLocation} />}
       <DeleteMapDialog
         target={deleting}

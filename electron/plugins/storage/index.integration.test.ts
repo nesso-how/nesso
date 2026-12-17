@@ -169,6 +169,7 @@ test('manual updates atomically replace one exact package, preserve disabled sta
     storage.install({ ...next, npmIntegrity: 'invalid' }, () => true, previous.contentId),
   )
   await assert.rejects(storage.install(previous, () => true, previous.contentId))
+  await assert.rejects(storage.install({ ...next, enabled: true }, () => true, previous.contentId))
   let checks = 0
   await assert.rejects(storage.install(next, () => ++checks === 1, previous.contentId))
   assert.equal(await readFile(file, 'utf8'), bytes)

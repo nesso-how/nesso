@@ -137,7 +137,7 @@ export async function verifyWebNavigation({ window, url }: CheckContext) {
 
   await load(
     `${plugins}/@example/missing`,
-    `document.querySelector('.plugin-settings [role="status"]')?.textContent.includes('web app')`,
+    `document.querySelector('.plugin-settings [role="status"]')?.textContent.includes('isn’t installed')`,
   )
   await button('.plugin-settings button', 'Back to plugins')
   await at(plugins, heading('Plugins'))

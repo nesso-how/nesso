@@ -1,16 +1,12 @@
 import assert from 'node:assert/strict'
-import test, { type TestContext } from 'node:test'
-import { createServer, type RequestListener } from 'node:http'
-import { Agent } from 'node:https'
-import { connect } from 'node:net'
-import { once } from 'node:events'
+import test from 'node:test'
 import { createHash } from 'node:crypto'
 import { createGzip, gunzipSync, gzipSync } from 'node:zlib'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import registryFetch from 'npm-registry-fetch'
-import { Header, type HeaderData } from 'tar'
-import { acquireNpmPlugin, latestNpmPlugin, searchNpmPlugins } from './npm.ts'
+import { Header, Pax, type HeaderData } from 'tar'
+import { acquireNpmPlugin, latestNpmPlugin, searchNpmPlugins, type RegistryFetch } from './npm.ts'
+import { archiveLimits } from './archive.ts'
 import { preparePluginPackage } from '@nesso-how/plugin/package'
 import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 import themeFixture from '../../packages/plugin/test/theme.json' with { type: 'json' }
@@ -36,15 +32,30 @@ const manifest = {
 const code = 'throw new Error("Never run in the host")'
 const spec = { name: manifest.name, version: manifest.version }
 const url = 'https://registry.npmjs.org/test/-/test.tgz'
-type Entry = HeaderData & { data?: string | Buffer }
+type Entry = HeaderData & {
+  data?: string | Buffer
+  pax?: { path?: string; size?: number; global?: boolean; overlong?: true }
+}
+// `overlong` declares one more byte than the record holds, which the reader must not clamp.
+const paxBlock = (header: Pax, { overlong }: NonNullable<Entry['pax']>) => {
+  const block = header.encode()
+  const digits = /^\d+/.exec(block.toString('latin1', 512))![0]
+  if (overlong) block.write(String(Number(digits) + 1).padStart(digits.length, '0'), 512, 'latin1')
+  return block
+}
 const archive = (entries: Entry[]) =>
   gzipSync(
     Buffer.concat([
-      ...entries.flatMap(({ data = '', ...fields }) => {
+      ...entries.flatMap(({ data = '', pax, ...fields }) => {
         const bytes = Buffer.from(data)
         const header = new Header({ type: 'File', size: bytes.length, ...fields })
         header.encode()
-        return [header.block!, bytes, Buffer.alloc((512 - (bytes.length % 512)) % 512)]
+        return [
+          ...(pax ? [paxBlock(new Pax({ path: pax.path, size: pax.size }, pax.global), pax)] : []),
+          header.block!,
+          bytes,
+          Buffer.alloc((512 - (bytes.length % 512)) % 512),
+        ]
       }),
       Buffer.alloc(1024),
     ]),
@@ -62,30 +73,24 @@ const metadata = (bytes: Buffer) => ({
   },
 })
 
-async function registry(t: TestContext, listener: RequestListener) {
-  const server = createServer(listener)
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const address = server.address()
-  assert.ok(address && typeof address !== 'string')
-  t.after(() => {
-    server.closeAllConnections()
-    server.close()
-  })
-  const request: NonNullable<Parameters<typeof acquireNpmPlugin>[2]> = (url, options) => {
-    assert.ok(options.agent instanceof Agent)
-    options.agent.createConnection = () => connect(address.port, '127.0.0.1')
-    return registryFetch(url, options)
+const registry =
+  (handler: (url: URL, init: RequestInit) => Response | Promise<Response>): RegistryFetch =>
+  async (url, init) => {
+    assert.equal(init.redirect, 'error')
+    assert.equal(init.credentials, 'omit')
+    assert.equal(init.cache, 'no-store')
+    init.signal?.throwIfAborted()
+    return handler(new URL(url), init)
   }
-  return request
-}
+const respond = (body: string | Uint8Array, init?: ResponseInit) =>
+  new Response(body as BodyInit, init)
 
-test('latest metadata admits all supported kinds and rejects deprecated versions, prereleases, mismatched identities and APIs', async (t) => {
+test('latest metadata admits all supported kinds and rejects deprecated versions, prereleases, mismatched identities and APIs', async () => {
   let document = { ...manifest, version: '1.2.0' }
   let requests = 0
-  const request = await registry(t, (_req, res) => {
+  const request = registry(() => {
     requests++
-    res.end(JSON.stringify(document))
+    return respond(JSON.stringify(document))
   })
   for (const name of [null, 42, '', 'has spaces', 'a'.repeat(215), 'https://example.com/plugin']) {
     await assert.rejects(latestNpmPlugin(name, new AbortController().signal, request), {
@@ -125,14 +130,13 @@ test('latest metadata admits all supported kinds and rejects deprecated versions
   }
 })
 
-test('discovery enforces the exact keyword, excludes deprecated plugins, filters names rather than descriptions, and preserves pagination', async (t) => {
+test('discovery enforces the exact keyword, excludes deprecated plugins, filters names rather than descriptions, and preserves pagination', async () => {
   const requested: URL[] = []
   let offline = false
-  const request = await registry(t, (req, res) => {
-    const url = new URL(req.url!, 'https://registry.npmjs.org')
+  const request = registry((url) => {
     requested.push(url)
     if (url.pathname === '/-/v1/search') {
-      res.end(
+      return respond(
         JSON.stringify({
           total: 30,
           objects: [
@@ -144,12 +148,9 @@ test('discovery enforces the exact keyword, excludes deprecated plugins, filters
         }),
       )
     } else {
-      if (offline) {
-        res.writeHead(503).end()
-        return
-      }
+      if (offline) return respond('', { status: 503 })
       const name = decodeURIComponent(url.pathname.split('/')[1])
-      res.end(
+      return respond(
         JSON.stringify({
           ...manifest,
           name,
@@ -194,22 +195,19 @@ test('discovery enforces the exact keyword, excludes deprecated plugins, filters
   )
 })
 
-test('latest discovery gates prereleases by app channel and tolerates missing metadata', async (t) => {
+test('latest discovery gates prereleases by app channel and tolerates missing metadata', async () => {
   let document: unknown = { ...manifest, version: '1.0.0' }
   const requested: string[] = []
-  const request = await registry(t, (req, res) => {
-    requested.push(req.url!)
-    if (req.url?.startsWith('/-/v1/search')) {
-      res.end(
+  const request = registry((url) => {
+    requested.push(url.pathname)
+    if (url.pathname === '/-/v1/search')
+      return respond(
         JSON.stringify({
           total: 1,
           objects: [{ package: { name: manifest.name, keywords: ['nesso-plugin'] } }],
         }),
       )
-      return
-    }
-    if (!document) res.writeHead(404).end()
-    else res.end(JSON.stringify(document))
+    return document ? respond(JSON.stringify(document)) : respond('', { status: 404 })
   })
   const signal = new AbortController().signal
   assert.equal((await latestNpmPlugin(manifest.name, signal, request))?.version, '1.0.0')
@@ -240,20 +238,12 @@ test('latest discovery gates prereleases by app channel and tolerates missing me
   await assert.rejects(searchNpmPlugins({ query: '' }, signal, request, true))
 })
 
-test('npm acquisition streams real registry-fetch responses, verifies SHA-512, and admits only the declared entry without executing scripts', async (t) => {
+test('npm acquisition streams registry responses, verifies SHA-512, and admits only the declared entry without executing scripts', async () => {
   const bytes = archive(entries)
   const requested: string[] = []
-  const request = await registry(t, (req, res) => {
-    assert.equal(req.headers.authorization, undefined)
-    assert.equal(req.headers['accept-encoding'], 'identity')
-    assert.equal(req.headers['cache-control'], 'no-store')
-    requested.push(req.url!)
-    if (requested.length === 1) {
-      res.writeHead(302, { location: '/metadata' })
-      res.end()
-      return
-    }
-    res.end(req.url === '/metadata' ? JSON.stringify(metadata(bytes)) : bytes)
+  const request = registry((url) => {
+    requested.push(url.pathname)
+    return respond(url.pathname.endsWith('.tgz') ? bytes : JSON.stringify(metadata(bytes)))
   })
   assert.deepEqual(await acquireNpmPlugin(spec, new AbortController().signal, request), {
     ...(await preparePluginPackage({
@@ -262,19 +252,15 @@ test('npm acquisition streams real registry-fetch responses, verifies SHA-512, a
     })),
     npmIntegrity: metadata(bytes).dist.integrity,
   })
-  assert.deepEqual(requested, [
-    '/%40nesso%2Ftest/1.0.0-alpha.1%2Bbuild.1',
-    '/metadata',
-    '/test/-/test.tgz',
-  ])
+  assert.deepEqual(requested, ['/%40nesso%2Ftest/1.0.0-alpha.1%2Bbuild.1', '/test/-/test.tgz'])
 })
 
-test('npm definition acquisition shares validation and ignores assets outside the JSON entry', async (t) => {
+test('npm definition acquisition shares validation and ignores assets outside the JSON entry', async () => {
   let received = manifest
   let bytes = archive(entries)
-  const request = await registry(t, (req, res) =>
-    res.end(
-      req.url?.endsWith('.tgz') ? bytes : JSON.stringify({ ...metadata(bytes), ...received }),
+  const request = registry((url) =>
+    respond(
+      url.pathname.endsWith('.tgz') ? bytes : JSON.stringify({ ...metadata(bytes), ...received }),
     ),
   )
   const vocab = {
@@ -314,26 +300,21 @@ test('npm definition acquisition shares validation and ignores assets outside th
   )
 })
 
-test('npm acquisition rejects inexact identities, untrusted URLs and redirects, malformed metadata, integrity mismatches and cancelled requests', async (t) => {
+test('npm acquisition rejects inexact identities, untrusted URLs, malformed metadata, integrity mismatches and cancelled requests', async () => {
   const bytes = archive(entries)
   let document: unknown = metadata(bytes)
-  let redirect: string | undefined
   let tarball = bytes
   let hold = false
   let waiting: (() => void) | undefined
   let requests = 0
-  const request = await registry(t, (req, res) => {
+  const request = registry((url, init) => {
     requests++
-    if (hold) {
-      waiting?.()
-      return
-    }
-    if (redirect) {
-      res.writeHead(302, { location: redirect })
-      res.end()
-      return
-    }
-    res.end(req.url?.endsWith('.tgz') ? tarball : JSON.stringify(document))
+    if (hold)
+      return new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+        waiting?.()
+      })
+    return respond(url.pathname.endsWith('.tgz') ? tarball : JSON.stringify(document))
   })
   for (const input of [
     { ...spec, version: 'latest' },
@@ -351,19 +332,6 @@ test('npm acquisition rejects inexact identities, untrusted URLs and redirects, 
     document = { ...metadata(bytes), dist: { ...metadata(bytes).dist, tarball } }
     await assert.rejects(acquireNpmPlugin(spec, new AbortController().signal, request))
   }
-  for (const location of [
-    'https://evil.example/test',
-    'http://registry.npmjs.org/test',
-    'https://user:pass@registry.npmjs.org/test',
-    '/loop',
-  ]) {
-    document = metadata(bytes)
-    redirect = location
-    const before: number = requests
-    await assert.rejects(acquireNpmPlugin(spec, new AbortController().signal, request))
-    assert.equal(requests - before, location === '/loop' ? 6 : 1)
-  }
-  redirect = undefined
   for (const bad of [
     null,
     { ...metadata(bytes), name: 'another-package' },
@@ -388,11 +356,23 @@ test('npm acquisition rejects inexact identities, untrusted URLs and redirects, 
   await assert.rejects(pending)
 })
 
-test('npm archive admission rejects traversal, duplicates, links, special entries, missing or mismatched manifests and oversized files', async (t) => {
+test('npm archive admission accepts ustar prefixes, pax paths and directories, and rejects traversal, duplicates, links, special and global entries, missing or mismatched manifests and oversized files', async () => {
   let bytes = archive(entries)
-  const request = await registry(t, (req, res) =>
-    res.end(req.url?.endsWith('.tgz') ? bytes : JSON.stringify(metadata(bytes))),
+  const request = registry((url) =>
+    respond(url.pathname.endsWith('.tgz') ? bytes : JSON.stringify(metadata(bytes))),
   )
+  for (const valid of [
+    [{ path: 'package/', type: 'Directory' as const }, ...entries],
+    [...entries, { path: `package/${'nested/'.repeat(20)}file.md`, data: 'ustar prefix' }],
+    [
+      { path: 'package/other.js', data: code, pax: { path: 'package/dist/index.js' } },
+      ...entries.slice(1),
+    ],
+    [{ ...entries[0], size: 1, pax: { size: code.length } }, ...entries.slice(1)],
+  ]) {
+    bytes = archive(valid)
+    assert.equal((await acquireNpmPlugin(spec, new AbortController().signal, request)).code, code)
+  }
   const invalid: Entry[][] = [
     [...entries, { path: 'package/../escape', data: 'bad' }],
     [...entries, { path: '/package/escape', data: 'bad' }],
@@ -407,6 +387,15 @@ test('npm archive admission rejects traversal, duplicates, links, special entrie
     [...entries, { path: 'package/pipe', type: 'FIFO' }],
     [...entries, { path: 'package/device', type: 'CharacterDevice' }],
     [...entries, { path: 'package/large', size: 17 * 1024 * 1024 }],
+    [...entries, { path: 'package/global', pax: { path: 'package/global', global: true } }],
+    [
+      {
+        path: 'package/other.js',
+        data: code,
+        pax: { path: 'package/dist/index.js', overlong: true },
+      },
+      ...entries.slice(1),
+    ],
     [entries[0]],
     [entries[1]],
     [{ ...entries[1], data: JSON.stringify({ ...manifest, name: 'another-package' }) }, entries[0]],
@@ -415,46 +404,66 @@ test('npm archive admission rejects traversal, duplicates, links, special entrie
   for (const input of invalid) {
     bytes = archive(input)
     await assert.rejects(acquireNpmPlugin(spec, new AbortController().signal, request), {
-      name: 'ElectronError',
+      name: 'NessoError',
     })
   }
 })
 
-test('npm network budgets reject large, compressed HTTP, and error responses before buffering bodies', async (t) => {
-  let status = 200
-  let headers: Record<string, string> = {}
-  let body = Buffer.alloc(65 * 1024, 32)
-  const request = await registry(t, (_req, res) => {
-    res.writeHead(status, headers)
-    res.end(body)
-  })
+test('npm network budgets leave rejected bodies unread and stop streaming at the limit', async () => {
+  const bytes = archive(entries)
+  const valid = JSON.stringify(metadata(bytes))
+  let pulled = 0
+  let cancelled = false
+  const stream = (text: string) => {
+    const encoded = new TextEncoder().encode(text)
+    let offset = 0
+    return new ReadableStream<Uint8Array>(
+      {
+        pull: (controller) => {
+          pulled++
+          if (offset >= encoded.length) controller.close()
+          else controller.enqueue(encoded.subarray(offset, (offset += 16 * 1024)))
+        },
+        cancel: () => {
+          cancelled = true
+        },
+      },
+      { highWaterMark: 0 },
+    )
+  }
+  let described = () => respond(valid)
+  const request = registry((url) => (url.pathname.endsWith('.tgz') ? respond(bytes) : described()))
+  assert.equal((await acquireNpmPlugin(spec, new AbortController().signal, request)).code, code)
+  for (const init of [
+    { status: 404 },
+    { headers: { 'content-length': String(archiveLimits.metadata + 1) } },
+  ]) {
+    pulled = 0
+    described = () => new Response(stream(valid), init)
+    await assert.rejects(acquireNpmPlugin(spec, new AbortController().signal, request))
+    assert.equal(pulled, 0)
+  }
+  pulled = 0
+  cancelled = false
+  described = () => new Response(stream(valid + ' '.repeat(archiveLimits.metadata)))
   await assert.rejects(acquireNpmPlugin(spec, new AbortController().signal, request))
-  headers = { 'content-length': String(100 * 1024 * 1024) }
-  body = Buffer.from('small')
-  await assert.rejects(acquireNpmPlugin(spec, new AbortController().signal, request))
-  headers = { 'content-encoding': 'gzip' }
-  body = gzipSync(Buffer.alloc(100 * 1024 * 1024))
-  await assert.rejects(acquireNpmPlugin(spec, new AbortController().signal, request))
-  status = 404
-  await assert.rejects(acquireNpmPlugin(spec, new AbortController().signal, request))
-  status = 302
-  headers = { location: 'https://evil.example/test', 'content-length': String(100 * 1024 * 1024) }
-  body = Buffer.from('small')
-  await assert.rejects(acquireNpmPlugin(spec, new AbortController().signal, request))
+  assert.equal(pulled, Math.ceil((archiveLimits.metadata + 1) / (16 * 1024)))
+  assert.ok(cancelled)
 })
 
 test(
   'npm archive budgets reject excessive entry counts, expansion, truncation, nested compression and oversized download headers',
   { timeout: 10_000 },
-  async (t) => {
+  async () => {
     let bytes = archive(entries)
     let oversized = false
-    const request = await registry(t, (req, res) => {
-      if (req.url?.endsWith('.tgz')) {
-        if (oversized) res.setHeader('content-length', 33 * 1024 * 1024)
-        res.end(bytes)
-      } else res.end(JSON.stringify(metadata(bytes)))
-    })
+    const request = registry((url) =>
+      url.pathname.endsWith('.tgz')
+        ? respond(bytes, {
+            headers: oversized ? { 'content-length': String(33 * 1024 * 1024) } : {},
+          })
+        : respond(JSON.stringify(metadata(bytes))),
+    )
     for (const invalid of [
       archive([
         ...entries,
@@ -462,6 +471,7 @@ test(
       ]),
       gzipSync(archive(entries)),
       gzipSync(gunzipSync(archive(entries)).subarray(0, -1024)),
+      gzipSync(gunzipSync(archive(entries)).subarray(0, -512)),
       Buffer.from('invalid gzip'),
     ]) {
       bytes = invalid

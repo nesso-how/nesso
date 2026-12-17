@@ -1,8 +1,7 @@
-import { randomUUID } from 'node:crypto'
 import gt from 'semver/functions/gt.js'
 import prerelease from 'semver/functions/prerelease.js'
 import { PluginError } from '@nesso-how/plugin/runtime'
-import type { InstalledPlugin, PluginAccess } from '../../shared/plugins.ts'
+import type { InstalledPlugin, PluginAccess } from '../plugins.ts'
 
 export function createPluginApproval(
   received: InstalledPlugin,
@@ -42,7 +41,7 @@ export function createPluginApproval(
     ),
   }
   const routine = !!baseline && !access.writes.length && !access.capabilities.length
-  const challenge = routine ? undefined : randomUUID()
+  const challenge = routine ? undefined : crypto.randomUUID()
   let authorization: 'dialog' | 'existing-access' | undefined = routine
     ? 'existing-access'
     : undefined
