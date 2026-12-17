@@ -31,6 +31,9 @@ const reactFlowSelector = /\.react-flow\b|react-flow__/
 const runtimeFields = ['dependencies', 'peerDependencies', 'optionalDependencies'] as const
 const dependencyFields = [...runtimeFields, 'devDependencies'] as const
 const schemaDependencies = new Set(['zod', '@nesso-how/errors'])
+const syncDependencies = new Set([...schemaDependencies, '@nesso-how/schema'])
+const syncCore = '@nesso-how/core'
+const syncSource = 'packages/sync/src/'
 
 const lineAt = (text: string, offset: number) => text.slice(0, offset).split('\n').length
 
@@ -61,7 +64,50 @@ export function sourceFindings(file: string, text: string): Finding[] {
         })
     })
   if (!source.test(file) || file.startsWith('src/compact/')) return findings
-  const { staticImports, staticExports, dynamicImports } = parseSync(file, text).module
+  const parsed = parseSync(file, text)
+  if (file.startsWith(syncSource)) {
+    const check = (start: number, specifier: unknown, typeOnly = false) => {
+      if (typeof specifier === 'string') {
+        if (syncDependencies.has(specifier) || (typeOnly && specifier === syncCore)) return
+        if (
+          (specifier.startsWith('./') || specifier.startsWith('../')) &&
+          !/[\\%]/.test(specifier) &&
+          path.posix.join(path.posix.dirname(file), specifier).startsWith(syncSource)
+        )
+          return
+      }
+      findings.push({
+        at: `${file}:${lineAt(text, start)}`,
+        rule: 'Keep packages/sync transport-independent.',
+        fix: 'Import only local modules, @nesso-how/schema, @nesso-how/errors, zod, or types from @nesso-how/core.',
+      })
+    }
+    new Visitor({
+      ImportDeclaration(node) {
+        check(node.start, node.source.value, node.importKind === 'type')
+      },
+      ExportNamedDeclaration(node) {
+        if (node.source) check(node.start, node.source.value, node.exportKind === 'type')
+      },
+      ExportAllDeclaration(node) {
+        check(node.start, node.source.value, node.exportKind === 'type')
+      },
+      ImportExpression({ start, source }) {
+        check(start, source.type === 'Literal' ? source.value : undefined)
+      },
+      TSImportType(node) {
+        check(node.start, node.source.value, true)
+      },
+      TSImportEqualsDeclaration(node) {
+        if (node.moduleReference.type === 'TSExternalModuleReference')
+          check(node.start, node.moduleReference.expression.value, node.importKind === 'type')
+      },
+      CallExpression({ start, callee }) {
+        if (callee.type === 'Identifier' && callee.name === 'require') check(start, undefined)
+      },
+    }).visit(parsed.program)
+  }
+  const { staticImports, staticExports, dynamicImports } = parsed.module
   const requests = [
     ...staticImports.map(({ start, moduleRequest }) => ({ start, specifier: moduleRequest.value })),
     ...staticExports.flatMap(({ entries }) =>
@@ -151,6 +197,25 @@ export function manifestFindings(read: (file: string) => string): Finding[] {
           at: `${schemaFile}:${manifestLine(schemaText, name)}`,
           rule: '@nesso-how/schema depends at runtime only on zod and @nesso-how/errors.',
           fix: `Remove ${name} from ${field}, or move it to devDependencies if only tests or builds use it.`,
+        })
+  const syncFile = 'packages/sync/package.json'
+  const syncText = read(syncFile)
+  const sync = JSON.parse(syncText) as { private?: boolean } & Partial<
+    Record<(typeof dependencyFields)[number], Record<string, string>>
+  >
+  if (!sync.private)
+    findings.push({
+      at: syncFile,
+      rule: 'Keep @nesso-how/sync private.',
+      fix: 'Set private to true.',
+    })
+  for (const field of dependencyFields)
+    for (const name of Object.keys(sync[field] ?? {}))
+      if (!syncDependencies.has(name) && !(name === syncCore && field === 'devDependencies'))
+        findings.push({
+          at: `${syncFile}:${manifestLine(syncText, name)}`,
+          rule: 'Limit @nesso-how/sync dependencies to its portable contracts.',
+          fix: `Remove ${name} from ${field}. Only @nesso-how/core is allowed as a types-only dev dependency.`,
         })
   const listFile = 'scripts/release-packages.json'
   const listText = read(listFile)
