@@ -195,5 +195,32 @@ export const preferencesSchema = z.strictObject({
 
 export const parseWorkspace = (value: unknown): WorkspaceState =>
   parseSettings(workspaceSchema, value, 'workspace')
+
+const sharedWorkspaceFields = { maps: true, pinnedMapIds: true, mapGroups: true } as const
+const savedWorkspaceSchema = z
+  .strictObject({
+    workspace: workspaceFieldsSchema.pick(sharedWorkspaceFields),
+    view: workspaceFieldsSchema.omit(sharedWorkspaceFields),
+  })
+  .superRefine(({ workspace, view }, context) =>
+    checkReferences({ ...workspace, ...view }, (path, message) =>
+      context.addIssue({
+        code: 'custom',
+        path: [String(path[0]) in sharedWorkspaceFields ? 'workspace' : 'view', ...path],
+        message,
+      }),
+    ),
+  )
+
+// The document record keeps device-specific state in `view`, outside the workspace that sync shares.
+export const splitWorkspace = ({ maps, pinnedMapIds, mapGroups, ...view }: WorkspaceState) => ({
+  workspace: { maps, pinnedMapIds, mapGroups },
+  view,
+})
+
+export const parseSavedWorkspace = (workspace: unknown, view: unknown): WorkspaceState => {
+  const parsed = parseSettings(savedWorkspaceSchema, { workspace, view })
+  return { ...parsed.workspace, ...parsed.view }
+}
 export const parsePreferences = (value: unknown): Preferences =>
   parseSettings(preferencesSchema, value, 'preferences')

@@ -107,6 +107,34 @@ test('backups larger than the plugin file limit save and restore', async (contex
   assert.deepEqual(backups.take(1, candidate.id).records.document, await storage.read('document'))
 })
 
+test('migration backups omit confirmed replacements only while they are unreadable', async (context) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'nesso-migration-backup-'))
+  context.after(() => rm(directory, { recursive: true, force: true }))
+  const storage = createFileStorage(directory)
+  const persistence = connectPersistence(
+    createNessoStore(null),
+    storage,
+    await loadPersistence(storage),
+  )
+  assert.equal(await persistence.flush(), true)
+  await persistence.dispose()
+  const document = await storage.read('document')
+  const preferences = await storage.read('preferences')
+  const backups = async () => {
+    const [file] = (await readdir(directory)).filter((name) => automaticBackupName.test(name))
+    const backup = JSON.parse(await readFile(path.join(directory, file), 'utf8')) as Backup
+    await rm(path.join(directory, file))
+    return backup.records
+  }
+  await writeFile(path.join(directory, 'preferences.json'), 'unreadable')
+  await assert.rejects(storage.backup())
+  await storage.backup(['preferences'])
+  assert.deepEqual(await backups(), { document, preferences: null, 'plugin-storage': null })
+  await storage.write('preferences', preferences)
+  await storage.backup(['preferences'])
+  assert.deepEqual(await backups(), { document, preferences, 'plugin-storage': null })
+})
+
 test('migration backups preserve all original records and restore through the manual backup path', async (context) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'nesso-migration-backup-'))
   context.after(() => rm(directory, { recursive: true, force: true }))
@@ -118,7 +146,8 @@ test('migration backups preserve all original records and restore through the ma
   await persistence.dispose()
   const document = (await storage.read('document')) as {
     graph: { schemaVersion: number; '@graph': { '@id': string }[] }
-    workspace: WorkspaceState
+    workspace: Pick<WorkspaceState, 'maps'>
+    view: Pick<WorkspaceState, 'activeMapId' | 'viewports'>
   }
   const positions = new Map(
     document.workspace.maps.flatMap(({ members }) =>
@@ -135,8 +164,8 @@ test('migration backups preserve all original records and restore through the ma
       ),
     },
     workspace: {
-      activeViewId: document.workspace.activeMapId,
-      viewports: document.workspace.viewports,
+      activeViewId: document.view.activeMapId,
+      viewports: document.view.viewports,
       savedViews: document.workspace.maps.map(({ members, ...map }) => ({
         ...map,
         pinned: false,

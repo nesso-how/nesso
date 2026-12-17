@@ -59,8 +59,8 @@ export async function verifyPanelWorkspace(context: CheckContext) {
     )
   }
   await waitFor(
-    async () => saved.get('document') as { workspace: { viewports: Record<string, unknown> } },
-    (record) => Object.keys(record?.workspace.viewports ?? {}).length > 0,
+    async () => saved.get('document') as { view: { viewports: Record<string, unknown> } },
+    (record) => Object.keys(record?.view.viewports ?? {}).length > 0,
   )
   const before = structuredClone(saved.get('document'))
   const header = await evaluate<string>(

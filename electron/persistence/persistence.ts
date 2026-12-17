@@ -39,12 +39,17 @@ export function connectDesktopPersistence(
         !trusted(event) ||
         session !== generation() ||
         ((operation === 'read' || operation === 'write') &&
-          !persistenceSections.includes(section as PersistenceSection))
+          !persistenceSections.includes(section as PersistenceSection)) ||
+        (operation === 'backup' &&
+          !(
+            Array.isArray(section) &&
+            section.every((item) => persistenceSections.includes(item as PersistenceSection))
+          ))
       ) {
         throw new ElectronError([{ path: 'storage', message: 'Invalid storage request' }])
       }
       if (operation === 'backup') {
-        await storage.backup()
+        await storage.backup(section as PersistenceSection[])
         return { value: null }
       }
       if (operation === 'snapshot') {
@@ -73,8 +78,8 @@ export function connectDesktopPersistence(
   ipcMain.handle('storage:write', (event, section: unknown, value: unknown, session: unknown) =>
     handle(event, section, 'write', value, session),
   )
-  ipcMain.handle('storage:backup', (event, session: unknown) =>
-    handle(event, undefined, 'backup', undefined, session),
+  ipcMain.handle('storage:backup', (event, omittable: unknown, session: unknown) =>
+    handle(event, omittable, 'backup', undefined, session),
   )
   ipcMain.handle('storage:snapshot', (event, session: unknown) =>
     handle(event, undefined, 'snapshot', undefined, session),

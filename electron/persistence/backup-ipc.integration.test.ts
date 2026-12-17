@@ -104,14 +104,21 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
     'backup:default-directory',
     'backup:open-directory',
   ]) {
-    const result = (await handlers.get(channel)!({ ...event, trusted: false }, 0)) as {
+    const input = channel === 'storage:backup' ? [[], 0] : [0]
+    const result = (await handlers.get(channel)!({ ...event, trusted: false }, ...input)) as {
       issues?: unknown
     }
     assert.ok(result.issues)
   }
   assert.equal((await call('backup:open-directory')).value, null)
   assert.equal(opened, copies)
-  assert.equal((await call('storage:backup', 0)).value, null)
+  assert.equal((await call('storage:backup', [], 0)).value, null)
+  assert.ok((await call('storage:backup', ['other'], 0)).issues)
+  const pluginStorage = path.join(directory, 'plugin-storage.json')
+  await writeFile(pluginStorage, 'unreadable')
+  assert.ok((await call('storage:backup', [], 0)).issues)
+  assert.equal((await call('storage:backup', ['plugin-storage'], 0)).value, null)
+  await rm(pluginStorage)
   assert.equal((await call('backup:create')).value, false)
   nextFile = path.join(directory, 'document.json')
   assert.equal((await call('backup:create')).issues?.[0].message, 'backupDestination')
@@ -144,7 +151,7 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
   assert.equal(transfer.generation(), 1)
   assert.equal(transfer.locked(), false)
   assert.ok((await call('storage:write', 'preferences', { stale: true }, 0)).issues)
-  assert.ok((await call('storage:backup', 0)).issues)
+  assert.ok((await call('storage:backup', [], 0)).issues)
   assert.ok((await call('storage:snapshot', 0)).issues)
   for (const section of Object.keys(backup.records))
     assert.deepEqual(
@@ -177,6 +184,6 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
     true,
   )
   assert.ok((await call('storage:write', 'preferences', { stale: true }, 1)).issues)
-  assert.ok((await call('storage:backup', 1)).issues)
+  assert.ok((await call('storage:backup', [], 1)).issues)
   assert.equal((await call('backup:default-directory')).issues?.[0].message, 'storageBusy')
 })
