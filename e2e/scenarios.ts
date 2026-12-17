@@ -86,6 +86,13 @@ export const scenarios: Record<string, Scenario> = {
     load: () =>
       import('./plugins/installation.ts').then(({ verifyInstallation }) => verifyInstallation),
   },
+  'web-installation': {
+    platforms: ['static-web'],
+    load: () =>
+      import('./plugins/web-installation.ts').then(
+        ({ verifyWebInstallation }) => verifyWebInstallation,
+      ),
+  },
   'safe-plugins': {
     platforms: desktop,
     args: ['--safe-plugins'],

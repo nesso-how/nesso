@@ -460,7 +460,7 @@ function DetailFooter({
 }) {
   const lifecycleAvailable =
     !!installed && (!!installed.contentId || installed.kind === 'extension')
-  if (!useAvailable && !lifecycleAvailable && !(target && window.nessoPlugins)) return null
+  if (!useAvailable && !lifecycleAvailable && !target) return null
   return (
     <footer className="plugin-detail-footer">
       <div className="flex flex-wrap gap-1">

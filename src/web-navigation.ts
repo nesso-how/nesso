@@ -19,7 +19,7 @@ function route(): Route {
   const path = pathname.replace(/\/$/, '')
   const panelId = new URLSearchParams(search).get('panel')
   if (path === '/graph') return { kind: 'workspace', view: { mapId: null, panelId } }
-  const settings = /^\/settings(?:\/(general|plugins|shortcuts|about))?$/.exec(path)
+  const settings = /^\/settings(?:\/(general|plugins|plugin-find|shortcuts|about))?$/.exec(path)
   if (settings) return { kind: 'settings', page: settings[1] ?? 'general' }
   try {
     const map = /^\/maps\/([^/]+)$/.exec(path)?.[1]
@@ -71,7 +71,9 @@ export function useWebNavigation(loading: boolean, introOpen: boolean, panelId: 
   const restore = useCallback((view: WorkspaceView, explore = false) => {
     if (pluginPanel.getSnapshot()?.contributionId !== view.panelId) pluginPanel.close()
     nessoStore.setMap(view.mapId)
-    if (view.panelId) openBundledPanel(view.panelId)
+    // Direct links open only bundled panels; a panel that is already open stays open.
+    if (view.panelId && pluginPanel.getSnapshot()?.contributionId !== view.panelId)
+      openBundledPanel(view.panelId)
     setExploring(explore)
     lastWorkspace.current = readWorkspace()
   }, [])

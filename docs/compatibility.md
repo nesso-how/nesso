@@ -37,7 +37,7 @@ Neither the app nor plugins convert newer data back to an older format automatic
 
 An app backup contains the document and its workspace, preferences, and private plugin data, but it leaves out device secrets and installed plugin packages. Restoring a backup therefore brings back saved data without restoring the whole installation or earlier plugin code.
 
-Installed packages and data-location configuration are device-local records. Before upgrading one of them, Nesso saves a copy of the original in the desktop profile, and these copies aren't part of app backups or data-folder transfers. See the [data folder layout](architecture.md#from-memory-to-disk) and the format index below.
+Installed packages and data-location configuration are device-local records. Before upgrading one of them, Nesso saves a copy of the original next to it, in the desktop profile or the web package store, and these copies aren't part of app backups or data-folder transfers. See the [data folder layout](architecture.md#from-memory-to-disk) and the format index below.
 
 ## Data formats
 
@@ -63,7 +63,8 @@ Each module validates and converts the formats it uses, and the table below link
 | Startup appearance                                        | [Appearance schema](../electron/shell/appearance.ts)                                                                             | No migrations yet                                                               |
 | AI connections and credentials (retired)                  | None. [Startup cleanup](../electron/persistence/chat-cleanup.ts) deletes `ai-connections.enc`                                    | Not applicable                                                                  |
 | Data location and transfer journal                        | [Configuration schema](../electron/persistence/data-location/index.ts)                                                           | [Data location migrations](../electron/persistence/data-location/migrations.ts) |
-| Installed plugin envelope                                 | [Record reader](../electron/plugins/storage/index.ts) and [package verification](../packages/plugin/src/package.ts)              | [Installed plugin migrations](../electron/plugins/storage/migrations.ts)        |
+| Installed plugin envelope                                 | [Record reader](../shared/plugin-installation/storage.ts) and [package verification](../packages/plugin/src/package.ts)          | [Installed plugin migrations](../shared/plugin-installation/migrations.ts)      |
+| Web package store (IndexedDB `nesso-plugins`)             | Installed plugin envelopes in the [web records](../src/plugins/bridge.ts)                                                        | No migrations yet                                                               |
 | Desktop log entries                                       | [Log entry schema](../shared/logs.ts)                                                                                            | No migrations yet                                                               |
 | Window geometry                                           | [Window state schema](../electron/shell/window-state.ts)                                                                         | Not versioned                                                                   |
 | Latest launched desktop version                           | [Version reader](../electron/shell/release-launch.ts)                                                                            | Not versioned                                                                   |

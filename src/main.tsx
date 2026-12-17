@@ -104,7 +104,11 @@ const stopMcp = window.nessoMcp
   : () => {}
 window.addEventListener('pagehide', stopMcp)
 window.addEventListener('pagehide', stopPluginContributions)
-window.addEventListener('pagehide', stopExternalPlugins)
+// A page kept in the back/forward cache resumes with its installation runtime connected.
+const stopRuntime = (event: PageTransitionEvent) => {
+  if (!event.persisted) stopExternalPlugins()
+}
+window.addEventListener('pagehide', stopRuntime)
 import.meta.hot?.dispose(() => {
   stopTheme()
   stopAppearance()
@@ -114,7 +118,7 @@ import.meta.hot?.dispose(() => {
   stopExternalPlugins()
   window.removeEventListener('pagehide', stopMcp)
   window.removeEventListener('pagehide', stopPluginContributions)
-  window.removeEventListener('pagehide', stopExternalPlugins)
+  window.removeEventListener('pagehide', stopRuntime)
 })
 
 const panels = preloadPluginPanels()

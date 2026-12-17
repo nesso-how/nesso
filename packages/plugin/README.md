@@ -14,7 +14,7 @@ For a new extension, start with the [standalone example](example/README.md#build
 
 The app, UI package, SDK, and official example share one release version and publish to npm's default `latest` channel, beta versions included. Plugin compatibility is tracked separately by `nesso.apiVersion`, so your plugin does not need to match the app's exact version.
 
-The desktop plugin catalog offers the newest compatible version on `latest` and leaves out other prerelease channels. The [compatibility guide](../../docs/compatibility.md#plugin-api) explains API support and version changes.
+The plugin catalog offers the newest compatible version on `latest` and leaves out other prerelease channels. The [compatibility guide](../../docs/compatibility.md#plugin-api) explains API support and version changes.
 
 ## Create a plugin
 

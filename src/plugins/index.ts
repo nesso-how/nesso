@@ -42,6 +42,7 @@ import { createPluginPanel } from './panel.ts'
 import { createPluginEntry } from './entry.ts'
 import { canvasTabs } from './canvas-tabs.ts'
 import { visiblePanelBounds } from './capture.ts'
+import { pluginBridge } from './bridge.ts'
 
 export const pluginPanel = createPluginPanel(
   nessoStore,
@@ -157,7 +158,7 @@ export const stopPluginContributions = () => {
   for (const controller of active.keys()) controller.abort()
   for (const [id, controller] of installations) {
     controller.abort()
-    window.nessoPlugins?.cancel(id)
+    pluginBridge.cancel(id)
   }
 }
 export const stopContributionsForPlugin = (name: string) => {
@@ -307,11 +308,10 @@ const publish = (
 }
 
 export async function initializeExternalPlugins(signal: AbortSignal) {
-  const bridge = window.nessoPlugins
-  if (!bridge || signal.aborted) return () => {}
+  if (signal.aborted) return () => {}
   const t = getTranslation()
   try {
-    const stored = result(await withInitializationTimeout(() => bridge.list(), signal))
+    const stored = result(await withInitializationTimeout(() => pluginBridge.list(), signal))
     if (stored.safeMode) return () => {}
     const entries: PluginEntry[] = []
     const staged: DiscoveredPlugin[] = []
@@ -381,7 +381,7 @@ export async function initializeExternalPlugins(signal: AbortSignal) {
     })
   }
   if (signal.aborted) return () => {}
-  const stop = bridge.subscribe((event) => {
+  const stop = pluginBridge.subscribe((event) => {
     if (event.type === 'cancel') {
       installations.get(event.id)?.abort()
       return
@@ -417,14 +417,14 @@ export async function initializeExternalPlugins(signal: AbortSignal) {
         changing.add(entry.id)
         locked = true
         stopContributionsForPlugin(entry.id)
-        result(await bridge.settle(event.id, event.package.contentId, true))
+        result(await pluginBridge.settle(event.id, event.package.contentId, true))
         localErrors.delete(entry.id)
         publish(
           [...registry.getSnapshot().filter((previous) => previous.id !== entry.id), entry],
           [discovered],
         )
       } catch (error) {
-        await bridge
+        await pluginBridge
           .settle(event.id, event.package.contentId, false, reportedIssues(error))
           .catch(() => {})
       } finally {
@@ -451,17 +451,16 @@ export async function setPluginEnabled(target: PluginEntry, enabled: boolean) {
   const entry = registry
     .getSnapshot()
     .find((plugin) => plugin.id === target.id && plugin.contentId === target.contentId)
-  const bridge = window.nessoPlugins
   const bundled = bundledExtensions.find(({ source }) => source.name === target.id)
-  if (!entry || (entry.contentId ? !bridge : !bundled)) return
+  if (!entry || (!entry.contentId && !bundled)) return
   if (changing.size) return notifyBusy(enabled ? 'pluginEnableFailed' : 'pluginDisableFailed')
   changing.add(entry.id)
   stopContributionsForPlugin(entry.id)
   const controller = new AbortController()
   try {
     let discovered: DiscoveredPlugin
-    if (entry.contentId && bridge) {
-      const prepared = result(await bridge.list()).packages.find(
+    if (entry.contentId) {
+      const prepared = result(await pluginBridge.list()).packages.find(
         (record) => record.contentId === entry.contentId,
       )
       if (!prepared)
@@ -479,7 +478,7 @@ export async function setPluginEnabled(target: PluginEntry, enabled: boolean) {
             throw error
           })
         : undefined
-      const record = result(await bridge.setEnabled(entry.contentId, enabled))
+      const record = result(await pluginBridge.setEnabled(entry.contentId, enabled))
       discovered = loaded ?? { entry: externalEntry(record) }
     } else {
       discovered = await discoverBundledExtension(bundledExtensionPackage(bundled!), enabled)
@@ -521,12 +520,12 @@ export async function setPluginEnabled(target: PluginEntry, enabled: boolean) {
 
 export async function removeExternalPlugin(contentId: string) {
   const entry = registry.getSnapshot().find((plugin) => plugin.contentId === contentId)
-  if (!entry || !window.nessoPlugins) return
+  if (!entry) return
   if (changing.size) return notifyBusy('pluginRemoveFailed')
   changing.add(entry.id)
   stopContributionsForPlugin(entry.id)
   try {
-    result(await window.nessoPlugins.remove(contentId))
+    result(await pluginBridge.remove(contentId))
     localErrors.delete(entry.id)
     publish(registry.getSnapshot().filter((plugin) => plugin.contentId !== contentId))
     return true
