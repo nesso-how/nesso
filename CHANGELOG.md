@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.48 — 2026-12-17
+
+### Fixes
+
+- **mcp:** Bridge macos clients through a native relay (#548)
+
 ## 1.0.0-beta.47 — 2026-12-17
 
 ### Features
