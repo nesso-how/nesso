@@ -48,13 +48,13 @@ export function relay(
     })
   }
   lines(input, (line) => {
-    const { id, method, params } = parse(line)
+    const { id, method } = parse(line)
     if (Buffer.byteLength(line) >= 1_048_576) {
       if (id !== undefined) fail(id, 'Request exceeds 1 MiB')
       return
     }
-    if (method === 'notifications/cancelled') pending.delete(JSON.stringify(params?.requestId))
-    else if (typeof method === 'string' && id !== undefined) pending.set(JSON.stringify(id), id)
+    // Requests the client cancelled stay pending: MCP clients ignore their later responses.
+    if (typeof method === 'string' && id !== undefined) pending.set(JSON.stringify(id), id)
     if (!socket) open()
     socket!.write(`${line}\n`)
   })

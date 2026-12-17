@@ -69,6 +69,7 @@ jobs:
         run: |
           app=release/mac-universal/Nesso.app
           lipo "$app/Contents/MacOS/Nesso" -verify_arch arm64 x86_64
+          lipo "$app/Contents/MacOS/nesso-mcp" -verify_arch arm64 x86_64
           codesign --verify --deep --strict --verbose=2 "$app"
           for attempt in 1 2 3 4 5; do
             if xcrun stapler validate "$app"; then break; fi

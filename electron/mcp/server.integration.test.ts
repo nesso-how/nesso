@@ -1,18 +1,21 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
+import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { createConnection, createServer } from 'node:net'
-import { PassThrough } from 'node:stream'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import {
+  StdioClientTransport,
+  type StdioServerParameters,
+} from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { aiMcpTools, aiTools } from '@nesso-how/ai'
 import { mcpAddress } from './address.ts'
 import { claudeRelay } from './clients.ts'
-import { relay } from './relay.ts'
 import { startMcpServer } from './server.ts'
 import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 
@@ -106,78 +109,105 @@ test('MCP serves validated tools with host results and errors on a socket only i
   assert.equal(calls.length, 3)
 })
 
-test('The relay forwards stdio to the socket, explains when Nesso is unreachable and recovers', async (t) => {
-  const address = await addressFor(t)
-  const execute = async () => ({ value: { status: 'applied' } })
-  const relay = async () => {
-    const client = new Client({ name: 'test', version: '1' })
-    await client.connect(
-      new StdioClientTransport({
-        command: process.execPath,
-        args: ['-e', claudeRelay],
-        env: { NESSO_MCP_SOCKET: address },
-      }),
-    )
-    t.after(() => client.close())
-    return client
-  }
-  await assert.rejects(relay(), /Nesso is not reachable/)
-  const first = await startMcpServer(execute, 'test', address)
-  const client = await relay()
-  const call = () => client.callTool({ name: 'context', arguments: {} })
-  assert.deepEqual((await call()).content, [{ type: 'text', text: '{"status":"applied"}' }])
-  await assert.rejects(
-    client.callTool({ name: 'concepts', arguments: { query: 'x'.repeat(1_048_576) } }),
-    /Request exceeds 1 MiB/,
-  )
-  assert.equal((await call()).isError, false)
-  await first.close()
-  await assert.rejects(call(), /Nesso is not reachable/)
-  const second = await startMcpServer(execute, 'test', address)
-  t.after(() => second.close())
-  assert.equal((await call()).isError, false)
-})
+const relays = [
+  {
+    name: 'relay.ts',
+    skip: false,
+    launch: async (_: TestContext, address: string): Promise<StdioServerParameters> => ({
+      command: process.execPath,
+      args: ['-e', claudeRelay],
+      env: { NESSO_MCP_SOCKET: address },
+    }),
+  },
+  {
+    name: 'relay.c',
+    skip: process.platform === 'win32',
+    launch: async (t: TestContext, address: string): Promise<StdioServerParameters> => {
+      const root = await mkdtemp(path.join(tmpdir(), 'nesso-mcp-relay-'))
+      t.after(() => rm(root, { recursive: true, force: true }))
+      const command = path.join(root, 'nesso-mcp')
+      await promisify(execFile)('cc', [
+        ...['-std=c11', '-Wall', '-Wextra', '-Wpedantic', '-Werror'],
+        ...['-o', command, 'electron/mcp/relay.c'],
+      ])
+      return { command, args: [address] }
+    },
+  },
+]
 
-test('The relay fails only requests left unanswered and not cancelled when Nesso stops', async (t) => {
-  const address = await addressFor(t)
-  const methods: unknown[] = []
-  const server = createServer((socket) => {
-    let buffer = ''
-    socket.on('data', (data) => {
-      const lines = (buffer + data).split('\n')
-      buffer = lines.pop()!
-      for (const line of lines) {
-        const { id, method } = JSON.parse(line)
-        methods.push(method)
-        if (id === 3) socket.destroy()
+for (const { name, skip, launch } of relays) {
+  test(
+    `${name} forwards stdio to the socket, explains when Nesso is unreachable and recovers`,
+    { skip },
+    async (t) => {
+      const address = await addressFor(t)
+      const execute = async () => ({ value: { status: 'applied' } })
+      const parameters = await launch(t, address)
+      const relay = async () => {
+        const client = new Client({ name: 'test', version: '1' })
+        await client.connect(new StdioClientTransport(parameters))
+        t.after(() => client.close())
+        return client
       }
-    })
-  })
-  await new Promise<void>((resolve) => server.listen(address, resolve))
-  t.after(() => server.close())
-  const input = new PassThrough()
-  const output = new PassThrough()
-  let written = ''
-  output.on('data', (chunk) => (written += chunk))
-  const done = Promise.withResolvers<void>()
-  relay(createConnection, address, input, output, done.resolve)
-  const send = (message: object) =>
-    input.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)
-  send({ id: 1, method: 'tools/call' })
-  send({ method: 'notifications/cancelled', params: { requestId: 1 } })
-  send({ id: 2, method: 'tools/call' })
-  send({ id: 3, method: 'ping' })
-  input.end()
-  await done.promise
-  assert.deepEqual(
-    written
-      .trim()
-      .split('\n')
-      .map((line) => JSON.parse(line).id),
-    [2, 3],
+      await assert.rejects(relay(), /Nesso is not reachable/)
+      const first = await startMcpServer(execute, 'test', address)
+      const client = await relay()
+      const call = () => client.callTool({ name: 'context', arguments: {} })
+      assert.deepEqual((await call()).content, [{ type: 'text', text: '{"status":"applied"}' }])
+      await assert.rejects(
+        client.callTool({ name: 'concepts', arguments: { query: 'x'.repeat(1_048_576) } }),
+        /Request exceeds 1 MiB/,
+      )
+      assert.equal((await call()).isError, false)
+      await first.close()
+      await assert.rejects(call(), /Nesso is not reachable/)
+      const second = await startMcpServer(execute, 'test', address)
+      t.after(() => second.close())
+      assert.equal((await call()).isError, false)
+    },
   )
-  assert.deepEqual(methods, ['tools/call', 'notifications/cancelled', 'tools/call', 'ping'])
-})
+
+  test(`${name} fails only requests left unanswered when Nesso stops`, { skip }, async (t) => {
+    const address = await addressFor(t)
+    const methods: unknown[] = []
+    const server = createServer((socket) => {
+      let buffer = ''
+      socket.on('data', (data) => {
+        const lines = (buffer + data).split('\n')
+        buffer = lines.pop()!
+        for (const line of lines) {
+          const { id, method } = JSON.parse(line)
+          methods.push(method)
+          if (id === 0) socket.write('{ "result": {}, "id": 0, "jsonrpc": "2.0" }\n')
+          if (id === 3) socket.destroy()
+        }
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(address, resolve))
+    t.after(() => server.close())
+    const { command, args, env } = await launch(t, address)
+    const child = spawn(command, args, { env: { ...process.env, ...env } })
+    let written = ''
+    child.stdout.setEncoding('utf8').on('data', (chunk) => (written += chunk))
+    const send = (message: object) =>
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)
+    send({ id: 0, method: 'ping' })
+    await once(child.stdout, 'data')
+    send({ method: 'notifications/initialized' })
+    send({ id: 'two', method: 'tools/call' })
+    send({ id: 3, method: 'ping' })
+    child.stdin.end()
+    await once(child, 'close')
+    assert.deepEqual(
+      written
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line).id),
+      [0, 'two', 3],
+    )
+    assert.deepEqual(methods, ['ping', 'notifications/initialized', 'tools/call', 'ping'])
+  })
+}
 
 test('MCP plugin proposals forward only the package entry read from its directory', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'nesso-mcp-plugin-'))
