@@ -128,29 +128,42 @@ export function KnowledgeGraph({
     let frame = 0
     let motion = 0
     let settling = 0
-    const fit = (bubbles = current.bubbles) => {
-      const { clientWidth: width, clientHeight: height } = element
+    // Keep gestures and animations in client coordinates while the canvas moves underneath.
+    let rect = element.getBoundingClientRect()
+    let windowSize = `${innerWidth}x${innerHeight}`
+    const toCanvas = ({ x, y, k }: Transform) => ({ x: x - rect.left, y: y - rect.top, k })
+    let overviewFilter: GraphOverlay['filtered'] = null
+    const fit = () => {
+      const { width, height, left, top } = rect
+      const filter = overviewFilter
+      const filtered = filter && current.bubbles.filter(({ id }) => filter.has(id))
+      const bubbles = filtered?.length ? filtered : current.bubbles
       if (!bubbles.length || !width || !height) return
       const box = bounds(bubbles)
       const margin = Math.min(padding, width / 4, height / 4)
       const k = Math.min(1.2, (width - margin * 2) / box.width, (height - margin * 2) / box.height)
       return {
         k,
-        x: width / 2 - (box.x + box.width / 2) * k,
-        y: height / 2 - (box.y + box.height / 2) * k,
+        x: left + width / 2 - (box.x + box.width / 2) * k,
+        y: top + height / 2 - (box.y + box.height / 2) * k,
       }
     }
-    let autoFit = !layout.viewport
-    let transform: Transform = layout.viewport ?? fit() ?? { x: 0, y: 0, k: 1 }
+    let saved = layout.viewport && {
+      ...layout.viewport,
+      x: layout.viewport.x + rect.left,
+      y: layout.viewport.y + rect.top,
+    }
+    let autoFit = !saved
+    let transform: Transform = saved ?? fit() ?? { x: rect.left, y: rect.top, k: 1 }
     let aim: { transform: Transform; id: string } | undefined
-    const save = (value = transform) => {
+    const save = () => {
       autoFit = false
-      if (!readOnly && store.getState().workspace.activeMapId === null) layout.viewport = value
+      saved = transform
     }
     const render = () => {
       frame = 0
       if (settling) return
-      if (autoFit) transform = fit() ?? transform
+      if (autoFit && !motion) transform = fit() ?? transform
       const percentage = `${Math.round(transform.k * 100)}%`
       if (readout.textContent !== percentage) readout.textContent = percentage
       const ratio = window.devicePixelRatio || 1
@@ -163,7 +176,7 @@ export function KnowledgeGraph({
         context,
         { ...current, labels: relationLabels(state) },
         readTheme((token) => style.getPropertyValue(`--${token}`).trim()),
-        transform,
+        toCanvas(transform),
         {
           concepts: new Set([...ids('concept'), ...pending]),
           relations: ids('relation'),
@@ -205,9 +218,14 @@ export function KnowledgeGraph({
         forces.restart()
       }
     }
-    const move = (next: Transform) => {
+    const stopMotion = () => {
       cancelAnimationFrame(motion)
-      save(next)
+      motion = 0
+    }
+    const move = (next: Transform, overview = false) => {
+      stopMotion()
+      saved = next
+      autoFit = overview
       if (reduced) {
         transform = next
         invalidate()
@@ -226,16 +244,16 @@ export function KnowledgeGraph({
                 k: from.k + (next.k - from.k) * eased,
               }
             : next
+        motion = progress < 1 ? requestAnimationFrame(step) : 0
         render()
-        if (progress < 1) motion = requestAnimationFrame(step)
       }
       motion = requestAnimationFrame(step)
     }
     recenter.current = () => {
-      const filtered = emphasis.current?.().filtered
-      const bubbles = filtered ? current.bubbles.filter(({ id }) => filtered.has(id)) : []
-      const next = fit(bubbles.length ? bubbles : current.bubbles)
-      if (next) move(next)
+      aim = undefined
+      overviewFilter = emphasis.current?.().filtered ?? null
+      const next = fit()
+      if (next) move(next, true)
     }
     focus.current = (id) => {
       const bubble = current.byId.get(id)
@@ -243,8 +261,8 @@ export function KnowledgeGraph({
       const k = Math.max(transform.k, 1)
       const next = {
         k,
-        x: element.clientWidth / 2 - bubble.x! * k,
-        y: Math.max(0, element.clientHeight - inset.current) / 2 - bubble.y! * k,
+        x: rect.left + rect.width / 2 - bubble.x! * k,
+        y: rect.top + Math.max(0, rect.height - inset.current) / 2 - bubble.y! * k,
       }
       move(next)
       if (forces.alpha() >= forces.alphaMin()) aim = { transform: next, id }
@@ -276,6 +294,24 @@ export function KnowledgeGraph({
       invalidate()
     })
     const resize = new ResizeObserver(() => {
+      if (element.checkVisibility?.() === false) return
+      const bounds = element.getBoundingClientRect()
+      if (!bounds.width || !bounds.height) return
+      const previousWindow = windowSize
+      windowSize = `${innerWidth}x${innerHeight}`
+      if (autoFit && (bounds.width !== rect.width || bounds.height !== rect.height)) {
+        overviewFilter = emphasis.current?.().filtered ?? null
+        stopMotion()
+      } else if (!autoFit && saved && previousWindow !== windowSize) {
+        // A window resize keeps the view centered; a panel resize keeps the content still.
+        stopMotion()
+        transform = saved = {
+          ...saved,
+          x: saved.x + bounds.left + bounds.width / 2 - rect.left - rect.width / 2,
+          y: saved.y + bounds.top + bounds.height / 2 - rect.top - rect.height / 2,
+        }
+      }
+      rect = bounds
       const ratio = window.devicePixelRatio || 1
       element.width = Math.round(element.clientWidth * ratio)
       element.height = Math.round(element.clientHeight * ratio)
@@ -284,12 +320,9 @@ export function KnowledgeGraph({
     resize.observe(element)
     const restyle = new MutationObserver(invalidate)
     restyle.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
-    const local = (event: { clientX: number; clientY: number }) => {
-      const rect = element.getBoundingClientRect()
-      return { x: event.clientX - rect.left, y: event.clientY - rect.top }
-    }
+    const pointer = ({ clientX, clientY }: MouseEvent) => ({ x: clientX, y: clientY })
     const world = (event: PointerEvent | MouseEvent) => {
-      const point = local(event)
+      const point = pointer(event)
       return { x: (point.x - transform.x) / transform.k, y: (point.y - transform.y) / transform.k }
     }
     const hit = (event: PointerEvent | MouseEvent) => {
@@ -365,9 +398,9 @@ export function KnowledgeGraph({
     }
     const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return
-      cancelAnimationFrame(motion)
+      stopMotion()
       element.setPointerCapture(event.pointerId)
-      pointers.set(event.pointerId, local(event))
+      pointers.set(event.pointerId, pointer(event))
       if (pointers.size > 1) {
         releaseGesture()
         startPinch()
@@ -378,13 +411,13 @@ export function KnowledgeGraph({
         pointerId: event.pointerId,
         bubble,
         area: !bubble && event.shiftKey,
-        start: local(event),
+        start: pointer(event),
         origin: transform,
         moved: false,
       }
     }
     const onPointerMove = (event: PointerEvent) => {
-      const point = local(event)
+      const point = pointer(event)
       if (pointers.has(event.pointerId)) {
         pointers.set(event.pointerId, point)
         if (pinch) {
@@ -414,15 +447,15 @@ export function KnowledgeGraph({
       const dy = point.y - gesture.start.y
       if (!gesture.moved && Math.hypot(dx, dy) < 4) return
       if (!gesture.moved && gesture.bubble) {
-        autoFit = false
+        save()
         forces.alphaTarget(0.3).restart()
       }
       gesture.moved = true
       if (gesture.area) {
         Object.assign(area.style, {
           display: 'block',
-          left: `${Math.min(point.x, gesture.start.x)}px`,
-          top: `${Math.min(point.y, gesture.start.y)}px`,
+          left: `${Math.min(point.x, gesture.start.x) - rect.left}px`,
+          top: `${Math.min(point.y, gesture.start.y) - rect.top}px`,
           width: `${Math.abs(dx)}px`,
           height: `${Math.abs(dy)}px`,
         })
@@ -496,8 +529,8 @@ export function KnowledgeGraph({
     }
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
-      cancelAnimationFrame(motion)
-      const point = local(event)
+      stopMotion()
+      const point = pointer(event)
       const delta = event.deltaY * (event.deltaMode === 1 ? 20 : 1) * (event.ctrlKey ? 5 : 1)
       const k = Math.min(4, Math.max(0.1, transform.k * Math.exp(-delta * 0.002)))
       transform = {
@@ -528,12 +561,13 @@ export function KnowledgeGraph({
     element.addEventListener('wheel', onWheel, { passive: false })
     container.addEventListener('keydown', onKeyDown)
     return () => {
+      if (!readOnly && saved) layout.viewport = toCanvas(autoFit ? (fit() ?? saved) : saved)
       forces.stop()
       unsubscribe()
       resize.disconnect()
       restyle.disconnect()
       cancelAnimationFrame(frame)
-      cancelAnimationFrame(motion)
+      stopMotion()
       cancelAnimationFrame(settling)
       focus.current = () => {}
       recenter.current = () => {}
