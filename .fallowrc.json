@@ -9,11 +9,19 @@
     "packages/plugin/src/worker.ts",
     "packages/plugin/src/command-relay.ts",
     "packages/plugin/src/panel.ts",
-    "packages/plugin/src/react.ts"
+    "packages/plugin/src/react.ts",
+    "packages/opencode-plugin/gui/app.cts",
+    "packages/opencode-plugin/gui/init.cts",
+    "packages/opencode-plugin/worker.mts"
   ],
   "ignorePatterns": ["dist-electron/**"],
   "workspaces": {
-    "patterns": ["packages/plugin/example"]
+    "patterns": ["packages/plugin/example"],
+    "settings": {
+      "packages/opencode-plugin": {
+        "ignoreDependencies": ["@opencode/plugin", "@opencode/ui"]
+      }
+    }
   },
   "ignoreDependencies": ["shadcn"],
   "rules": {

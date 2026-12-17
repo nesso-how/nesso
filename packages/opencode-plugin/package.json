@@ -1,0 +1,27 @@
+{
+  "name": "@nesso-how/opencode-plugin",
+  "version": "1.0.1",
+  "description": "Development previews and checks for Nesso in OpenCode Desktop",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nesso-how/nesso.git",
+    "directory": "packages/opencode-plugin"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./gui-experimental": "./dist/plugin.toml"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "prepack": "node build.mts"
+  },
+  "devDependencies": {
+    "@nesso-how/errors": "workspace:*",
+    "rolldown": "^1.2.14"
+  }
+}

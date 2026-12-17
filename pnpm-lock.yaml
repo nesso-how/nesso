@@ -421,6 +421,15 @@ importers:
         specifier: ^19.2.18
         version: 19.3.0
 
+  packages/opencode-plugin:
+    devDependencies:
+      '@nesso-how/errors':
+        specifier: workspace:*
+        version: link:../errors
+      rolldown:
+        specifier: ^1.2.14
+        version: 1.2.14
+
   packages/plugin:
     dependencies:
       '@types/react':

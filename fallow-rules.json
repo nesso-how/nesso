@@ -24,7 +24,7 @@
       "kind": "banned-import",
       "specifiers": ["fs", "node:fs"],
       "files": ["src/**", "shared/**", "packages/**", "plugins/**"],
-      "exclude": ["**/*.test.{ts,tsx}"],
+      "exclude": ["**/*.test.{ts,tsx}", "packages/opencode-plugin/{build,worker}.mts"],
       "message": "Keep native file access behind the Electron bridge; use the shared persistence API or an Electron IPC handler.",
       "severity": "error"
     },
