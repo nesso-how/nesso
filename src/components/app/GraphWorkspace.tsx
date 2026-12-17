@@ -96,6 +96,8 @@ export function GraphWorkspace({
   useImperativeHandle(ref, () => ({
     focusConcept,
     addToMap: (id) => map.current?.addToMap(id),
+    flushViewport: () => map.current?.flushViewport(),
+    pauseViewportSave: (paused) => map.current?.pauseViewportSave(paused),
   }))
 
   const [opening, setOpening] = useState<{

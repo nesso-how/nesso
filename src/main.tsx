@@ -1,6 +1,7 @@
 import '@/error-reports'
-import { StrictMode } from 'react'
+import { createRef, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import type { ConceptMapHandle } from '@nesso-how/concept-map'
 import { defaultLocale } from '@nesso-how/i18n'
 import {
   getThemePresentation,
@@ -28,6 +29,7 @@ document.documentElement.style.colorScheme = document.documentElement.dataset.co
 const appearance = window.nessoAppearance
 const stopAppearance = appearance ? syncAppearance(host, appearance.set) : () => {}
 const root = createRoot(document.getElementById('root')!)
+const renderer = createRef<ConceptMapHandle>()
 const animate =
   (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)
     ?.type !== 'reload'
@@ -36,7 +38,7 @@ const showApp = (loading = false, ready = false) =>
     <StrictMode>
       <div key="app" className="contents" inert={loading} aria-hidden={loading}>
         <ErrorBoundary save={persistence.save}>
-          <App persistence={persistence} loading={loading} />
+          <App persistence={persistence} loading={loading} renderer={renderer} />
         </ErrorBoundary>
       </div>
       {loading && <Splash key="splash" ready={ready} animate={animate} onDone={showApp} />}
@@ -78,7 +80,10 @@ const stopTheme = connectTheme(host, systemDark, (definition, scheme) => {
 })
 const externalStartup = new AbortController()
 const stopExternalPlugins = await initializeExternalPlugins(externalStartup.signal)
-const persistence = startAutosave(stopPluginContributions)
+const persistence = startAutosave(stopPluginContributions, {
+  flush: () => renderer.current?.flushViewport(),
+  pause: (paused) => renderer.current?.pauseViewportSave(paused),
+})
 const getTranslation = () => translate(host.store.getState().preferences.locale ?? defaultLocale)
 const stopMcp = window.nessoMcp
   ? connectMcpHost(

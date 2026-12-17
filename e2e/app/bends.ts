@@ -38,6 +38,9 @@ export async function verifyBends(context: CheckContext) {
     })
   })()`
   await ready(anchorsAligned)
+  await ready(
+    `!document.getAnimations().some(animation => animation.transitionProperty === 'width')`,
+  )
   const automatic = await path()
   const points = await evaluate<{ x: number; y: number; dx: number; dy: number }>(`(() => {
     const path=document.querySelector(${JSON.stringify(`${edge} .react-flow__edge-path`)})

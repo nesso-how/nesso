@@ -24,6 +24,8 @@ export type ConceptMapContext = {
 export type ConceptMapHandle = {
   readonly focusConcept: (id: string) => void
   readonly addToMap: (id: string) => void
+  readonly flushViewport: () => void
+  readonly pauseViewportSave: (paused: boolean) => void
 }
 
 export type CanvasProps = {

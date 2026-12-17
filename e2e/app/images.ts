@@ -112,6 +112,17 @@ export async function verifyImages(context: CheckContext) {
       document.querySelectorAll('${canvas} .react-flow__edge.selected').length===1`,
   )
   await click(`${canvas} .react-flow__pane`)
+  if (context.name === 'desktop') {
+    const ratio = await evaluate<number>('devicePixelRatio')
+    webContents.setZoomLevel(1)
+    await ready(`devicePixelRatio > ${ratio}`)
+  }
+  await ready(
+    `!document.getAnimations().some(animation => animation.transitionProperty === 'width')`,
+  )
+  await evaluate(
+    `new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`,
+  )
 
   const before = await evaluate<{ transform: string; selected: number }>(
     `({transform:document.querySelector('#canvas .react-flow__viewport').style.transform,selected:document.querySelectorAll('#canvas .selected').length})`,
@@ -136,7 +147,6 @@ export async function verifyImages(context: CheckContext) {
     }
   })()`)
   assert.ok(geometry.edges.length > 0, 'The export fixture must contain relations')
-  if (context.name === 'desktop') context.window.webContents.setZoomLevel(1)
   const trigger = `#canvas header button[aria-haspopup="menu"]:not(.canvas-tabs-more):not([disabled])`
   await waitFor(
     () => evaluate<boolean>(`!!document.querySelector(${JSON.stringify(trigger)})`),
