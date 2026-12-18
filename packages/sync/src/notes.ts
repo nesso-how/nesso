@@ -8,7 +8,7 @@ import {
   type Change,
   type Edit,
 } from './formats.ts'
-import { targetKey } from './targets.ts'
+import { isNoteTarget, targetKey } from './targets.ts'
 
 const firstUnseen = (edits: readonly NoteEdit[], sequence: number) => {
   let low = 0
@@ -39,6 +39,7 @@ export class Notes {
   private readonly pending = new Map<string, Map<string, NoteEdit[]>>()
   private readonly copies = new Map<string, CopyRecord>()
   private readonly discarded = new Map<string, NoteIdentity>()
+  private readonly deletions = new Map<string, Map<string, NoteIdentity>>()
   private stable: Progress = {}
 
   private copy({ target, dot, text, stamp }: CopyRecord) {
@@ -52,6 +53,29 @@ export class Notes {
     this.copies.delete(key)
   }
 
+  // When only one version has seen a deletion its rival hasn't, such as a note restored by undo,
+  // it wins; otherwise the later stamp wins.
+  private outranks(edit: NoteEdit, other: NoteEdit) {
+    let saw = false
+    let missed = false
+    for (const { dot } of this.deletions.get(targetKey(edit.target))?.values() ?? []) {
+      saw ||= sees(edit.seen, dot) && !sees(other.seen, dot)
+      missed ||= sees(other.seen, dot) && !sees(edit.seen, dot)
+    }
+    return saw === missed ? compareStamp(edit.stamp, other.stamp) > 0 : saw
+  }
+
+  // Keeps a deletion while a pending version or a future one may not have seen it.
+  private prune() {
+    for (const [key, deletions] of this.deletions) {
+      const edits = [...(this.pending.get(key)?.values() ?? [])].flat()
+      for (const [version, { dot }] of deletions)
+        if (sees(this.stable, dot) && edits.every(({ seen }) => sees(seen, dot)))
+          deletions.delete(version)
+      if (!deletions.size) this.deletions.delete(key)
+    }
+  }
+
   private insert(edit: NoteEdit) {
     if (sees(this.stable, edit.dot)) return
     const key = targetKey(edit.target)
@@ -60,7 +84,7 @@ export class Notes {
     const index = firstUnseen(existing, edit.dot.sequence - 1)
     if (existing[index]?.dot.sequence === edit.dot.sequence) return
     for (const other of concurrentEdits(edit, branches))
-      this.copy(compareStamp(edit.stamp, other.stamp) < 0 ? edit : other)
+      this.copy(this.outranks(edit, other) ? other : edit)
     existing.splice(index, 0, edit)
     branches.set(edit.dot.device, existing)
     this.pending.set(key, branches)
@@ -70,6 +94,8 @@ export class Notes {
     for (const change of changes) {
       if (change.action === 'discard-copy') {
         for (const dot of change.versions) this.discard({ target: change.target, dot })
+      } else if (change.action === 'delete') {
+        if (isNoteTarget(change.target)) this.delete({ target: change.target, dot: edit.dot })
       } else {
         const note = asNoteEdit(change, edit)
         if (note) this.insert(note)
@@ -77,7 +103,13 @@ export class Notes {
     }
   }
 
-  compact(stable: Progress): void {
+  private delete(identity: NoteIdentity) {
+    const key = targetKey(identity.target)
+    const deletions = this.deletions.get(key) ?? new Map<string, NoteIdentity>()
+    this.deletions.set(key, deletions.set(noteEditKey(identity), identity))
+  }
+
+  private advance(stable: Progress) {
     const next = joinProgress(this.stable, stable)
     if (next === this.stable) return
     this.stable = next
@@ -91,16 +123,26 @@ export class Notes {
     }
   }
 
+  compact(stable: Progress): void {
+    this.advance(stable)
+    this.prune()
+  }
+
   join(
     stable: Progress,
     edits: readonly NoteEdit[],
     copies: readonly CopyRecord[],
     discarded: readonly NoteIdentity[],
+    deletions: readonly NoteIdentity[],
   ): void {
     for (const identity of discarded) this.discard(identity)
+    for (const identity of deletions) this.delete(identity)
     for (const copy of copies) this.copy(copy)
+    // The snapshot already compared the versions its frontier covers, and may have pruned
+    // deletions they would need.
+    this.advance(stable)
     for (const edit of edits) this.insert(edit)
-    this.compact(stable)
+    this.prune()
   }
 
   snapshot() {
@@ -109,6 +151,7 @@ export class Notes {
       noteEdits: [...this.pending.values()].flatMap((branches) => [...branches.values()].flat()),
       copies: [...this.copies.values()],
       discardedCopies: [...this.discarded.values()],
+      noteDeletions: [...this.deletions.values()].flatMap((deletions) => [...deletions.values()]),
     }
   }
 
