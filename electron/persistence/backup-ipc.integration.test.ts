@@ -174,7 +174,7 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
     ...syncRecord,
     replace: true,
   })
-  // Startup recovery clears the mark when it rolls a restore back.
+  // Clearing the mark leaves the rest of the record as it was.
   const { clearSyncReplacement } = await import('../sync/ipc.ts')
   await clearSyncReplacement(directory)
   assert.deepEqual(

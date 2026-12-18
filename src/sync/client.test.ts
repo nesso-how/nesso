@@ -306,8 +306,41 @@ test('a restore replaces the shared document and other devices back up unpublish
   assert.deepEqual(document(b.store.getState()), document(a.store.getState()))
 })
 
+test('a document that never synced here goes to a backup and the shared one comes back', async (context) => {
+  const { shared, a, b } = await pair(context)
+  const syncId = shared.root()?.syncId
+  const expected = document(b.store.getState())
+  // The saved document was missing, so the app started with a new one.
+  a.client.dispose()
+  a.store.applyOperations([{ kind: 'document.reset', id: 'urn:fresh' }])
+  const { graph, workspace, pluginStorage } = a.store.getState()
+  a.host.applyRemote({ graph, workspace, pluginStorage }, 'urn:document:new')
+  const fresh = document(a.store.getState())
+  // Without a backup, sync stays inactive until the next start.
+  a.onBackup(() => {
+    a.onBackup(() => {})
+    throw new Error('backup')
+  })
+  a.client = a.connect()
+  await a.client.start()
+  await a.client.sync()
+  await b.client.sync()
+  assert.deepEqual(document(b.store.getState()), expected)
+  assert.deepEqual(document(a.store.getState()), fresh)
+  await assert.rejects(a.client.connect(candidate(shared), 'folder'), /syncConnected/)
+
+  a.client.dispose()
+  a.client = a.connect()
+  await a.client.start()
+  assert.deepEqual(a.backups.at(-1), fresh)
+  assert.equal(shared.root()?.syncId, syncId)
+  await b.client.sync()
+  assert.deepEqual(document(a.store.getState()), expected)
+  assert.deepEqual(document(b.store.getState()), expected)
+})
+
 test('a removed device stops until it reconnects', async (context) => {
-  const { a, b } = await pair(context)
+  const { shared, a, b } = await pair(context)
   await a.client.remove(b.saved()!.device)
   await b.client.sync()
   assert.equal(b.client.status().state, 'removed')
@@ -320,6 +353,10 @@ test('a removed device stops until it reconnects', async (context) => {
     a.client.status().devices.map(({ current }) => current),
     [true],
   )
+  const syncId = shared.root()?.syncId
+  await restore(b)
+  assert.equal(b.client.status().state, 'removed')
+  assert.equal(shared.root()?.syncId, syncId)
 })
 
 test('a newer folder format pauses sync while local edits keep queueing', async (context) => {
@@ -459,6 +496,7 @@ test('connecting fails when another device set up the folder after the choice', 
   const a = createDevice(context, shared)
   const chosen = candidate(shared)
   await a.client.connect(chosen, 'local')
+  await assert.rejects(a.client.connect(candidate(shared), 'folder'), /syncConnected/)
   const b = createDevice(context, shared)
   await assert.rejects(b.client.connect(chosen, 'local'), /syncFolderChanged/)
   assert.equal(b.saved(), null)

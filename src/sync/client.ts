@@ -690,10 +690,10 @@ export function createSyncClient({
       fail('syncFolderIncomplete')
   }
 
-  // Replaces the local document with the folder's. Baseline is the local state before the last
-  // backup started; edits made since are backed up too before the swap.
-  const join = async (folder: string, root: SyncRoot, baseline: SharedState) => {
-    await load(folder, root)
+  // Replaces the local document with the merged one. Baseline is the local state before the
+  // last backup started; edits made since are backed up too before the swap.
+  const replaceLocal = async (baseline: SharedState, documentId: string) => {
+    suspended = true
     for (let attempt = 0; !sameShared(sharedOf(store.getState()), baseline); attempt++) {
       if (attempt === 3) fail('syncBusy')
       baseline = sharedOf(store.getState())
@@ -703,12 +703,18 @@ export function createSyncClient({
     const read = merged()
     applying = true
     try {
-      host.applyRemote(fromRead(read, emptyShared), root.documentId)
+      host.applyRemote(fromRead(read, emptyShared), documentId)
     } finally {
       applying = false
       suspended = false
     }
     mirror = sharedOf(store.getState())
+  }
+
+  // Replaces the local document with the folder's.
+  const join = async (folder: string, root: SyncRoot, baseline: SharedState) => {
+    await load(folder, root)
+    await replaceLocal(baseline, root.documentId)
     await save()
     await publish()
   }
@@ -861,15 +867,27 @@ export function createSyncClient({
     }
     saved = { through: engine!.coverage[record!.device] ?? 0, coverage: engine!.coverage }
     setStatus({ folder: record!.folder, device: record!.device })
-    const state = store.getState()
-    if (record!.replace || record!.documentId !== state.documentId) {
-      // A restore here, or a reset that the record missed, replaces the shared document.
-      await createIdentity(record!.folder, sharedIdentity())
-    } else {
-      // Local edits saved after the last sync record become new operations.
-      mirror = fromRead(engine!.read(), sharedOf(state))
-      capture()
+    // A removed device waits until the user reconnects it, even after a restore.
+    if (record!.stopped) return setStatus({ state: 'removed' })
+    // Only a restore here replaces the shared document.
+    if (record!.replace) return createIdentity(record!.folder, sharedIdentity())
+    if (record!.documentId !== store.getState().documentId) {
+      // A document that never synced here, such as one created when the saved one was missing
+      // or unreadable, goes to a backup, and the shared document comes back.
+      try {
+        // An empty baseline backs up the whole document before the swap.
+        await replaceLocal(emptyShared, record!.documentId)
+      } catch (error) {
+        // Leaves sync inactive until the next start, so the document never reaches the folder.
+        reset()
+        suspended = false
+        throw error
+      }
+      return
     }
+    // Local edits saved after the last sync record become new operations.
+    mirror = fromRead(engine!.read(), sharedOf(store.getState()))
+    capture()
   }
 
   // Runs a step that may replace the engine, reopening the saved record if it fails.
@@ -887,6 +905,9 @@ export function createSyncClient({
 
   const connect = (candidate: SyncCandidate, keep: 'local' | 'folder') =>
     enqueue(async () => {
+      // Another folder needs a disconnect first, so the current one learns that this device left.
+      // The status keeps the folder even while sync is inactive.
+      if (status.folder && status.state !== 'removed') fail('syncConnected')
       const { folder, state } = candidate
       // Another device may have set up the folder since the user chose what to keep.
       const identity = (folder: SyncCandidate['state']) =>
