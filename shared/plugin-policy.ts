@@ -1,5 +1,5 @@
 const runnerCsp =
-  "default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+  "default-src 'none'; script-src 'unsafe-inline' data: blob:; style-src 'unsafe-inline'; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
 export const commandRunnerCsp = runnerCsp.replace("worker-src 'none'", 'worker-src data:')
 export const panelRunnerCsp = runnerCsp
 export const desktopHostCsp =

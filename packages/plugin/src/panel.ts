@@ -1,5 +1,5 @@
 import { createPluginClient, PluginError, type ExtensionContributions } from './runtime.ts'
-import { contributionIdsOf, validateExtension } from './module.ts'
+import { contributionIdsOf, importEntry, validateExtension } from './module.ts'
 import { failureMessage } from './errors.ts'
 
 const runtime: string = JSON.parse(
@@ -7,7 +7,7 @@ const runtime: string = JSON.parse(
 ).imports['nesso:react']
 const load = (entry: string) =>
   Promise.all([
-    import(entry) as Promise<{
+    importEntry(entry) as Promise<{
       create: () => ExtensionContributions | Promise<ExtensionContributions>
     }>,
     import(runtime) as Promise<typeof import('./react.ts')>,

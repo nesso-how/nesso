@@ -12,12 +12,21 @@ export const reactModules = {
   'react/jsx-dev-runtime': 'JSXDevRuntime',
 } as const
 
+const entryBytes = (entry: string) =>
+  Uint8Array.from(atob(entry.slice(entry.indexOf(',') + 1)), (character) => character.charCodeAt(0))
+
+// Chromium compiles large modules from data: URLs several times slower than from blob: URLs.
+export const importEntry = (entry: string) => {
+  const comma = entry.indexOf(',')
+  const code = entry.slice(0, comma).endsWith(';base64')
+    ? entryBytes(entry)
+    : decodeURIComponent(entry.slice(comma + 1))
+  const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))
+  return import(url).finally(() => URL.revokeObjectURL(url))
+}
+
 export async function resolvePluginEntry(entry: string, source: string): Promise<string> {
-  let code = new TextDecoder().decode(
-    Uint8Array.from(atob(entry.slice(entry.indexOf(',') + 1)), (character) =>
-      character.charCodeAt(0),
-    ),
-  )
+  let code = new TextDecoder().decode(entryBytes(entry))
   const [imports] = parse(code)
   const replacements = imports.filter(({ n }) => n !== undefined && Object.hasOwn(reactModules, n))
   if (!replacements.length) return entry

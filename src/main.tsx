@@ -121,8 +121,6 @@ import.meta.hot?.dispose(() => {
   window.removeEventListener('pagehide', stopRuntime)
 })
 
-const panels = preloadPluginPanels()
-showApp(true)
-await panels
+void preloadPluginPanels()
 showApp(true, true)
 window.nessoUpdater?.startupComplete()
