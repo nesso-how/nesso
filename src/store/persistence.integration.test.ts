@@ -6,7 +6,11 @@ import { parseGraph, serializeGraph, type Graph } from '@nesso-how/schema'
 import { createNessoStore } from './create.ts'
 import { connectPersistence, loadPersistence } from './persistence.ts'
 import { documentVersion } from './migrations.ts'
-import { createDesktopStorage, createIndexedDbStorage } from './storage.ts'
+import {
+  createDesktopStorage,
+  createIndexedDbStorage,
+  requestPersistentStorage,
+} from './storage.ts'
 import { createBackup } from './backup.ts'
 import type { Backup } from '../../shared/backup.ts'
 import { sectionIds } from './types.ts'
@@ -1336,4 +1340,23 @@ test('workspace-only changes reuse the serialized graph', async () => {
   assert.equal(graphs.length, 2)
   assert.equal(graphs[1], graphs[0])
   await persistence.dispose()
+})
+
+test('persistent storage is requested once at the first undoable edit', async () => {
+  const host = registeredHost(fixture(), { workspace: workspace() })
+  let requests = 0
+  requestPersistentStorage(host.store, {
+    persist: async () => {
+      requests++
+      throw new Error('denied')
+    },
+  })
+  host.store.applyOperations([
+    { kind: 'selection.set', value: [{ kind: 'concept', id: 'urn:one' }] },
+  ])
+  setPluginData(host, 'settings')
+  assert.equal(requests, 0)
+  for (const label of ['Edited', 'Edited again'])
+    host.store.applyOperations([{ kind: 'concept.label', id: 'urn:one', value: label }])
+  assert.equal(requests, 1)
 })

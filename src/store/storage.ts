@@ -6,6 +6,7 @@ import type {
 import { NessoError } from '@nesso-how/errors'
 import { persistenceSections } from '../../shared/persistence.ts'
 import { createBackup } from './backup.ts'
+import type { HostStore } from './types.ts'
 
 export function createIndexedDbStorage(source: () => IDBFactory): PersistenceStorage {
   let database: Promise<IDBDatabase> | undefined
@@ -105,6 +106,18 @@ export function createIndexedDbStorage(source: () => IDBFactory): PersistenceSto
       })
     },
   }
+}
+
+// Ask at the first undoable edit, so read-only visits never trigger Firefox's permission prompt.
+export function requestPersistentStorage(
+  store: Pick<HostStore, 'getState' | 'subscribe'>,
+  storage: Pick<StorageManager, 'persist'> | undefined,
+): void {
+  const unsubscribe = store.subscribe(() => {
+    if (!store.getState().history.canUndo) return
+    unsubscribe()
+    void storage?.persist().catch(() => {})
+  })
 }
 
 export function createDesktopStorage(bridge: PersistenceBridge): PersistenceStorage {
