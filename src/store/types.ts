@@ -24,7 +24,6 @@ export type GraphHighlight = Omit<GraphFilterTerm, 'exclude'>
 export type HostState = NessoState & {
   readonly graphHighlight: GraphHighlight | null
   readonly hoveredConceptId: string | null
-  readonly documentEpoch: number
   readonly documentId: string
   readonly pluginStorage: readonly PluginStorageNamespace[]
   readonly persistenceIssues: readonly Readonly<PersistenceIssue>[]

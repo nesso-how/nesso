@@ -542,10 +542,7 @@ test('typed plugin writes are asynchronous, synchronize snapshots and preserve v
   await document.refresh()
   await document.setConceptLabel('urn:a', 'Plugin edit', 'edit')
   assert.equal(instance.host.store.getState().graph.concepts[0].label, 'Plugin edit')
-  assert.equal(
-    'resetGraph' in document || 'setViewport' in document || 'setActiveRenderer' in document,
-    false,
-  )
+  assert.equal('setViewport' in document || 'setActiveRenderer' in document, false)
 })
 
 test('concept colors cross isolated snapshots and declared commands with atomic validation', async (t) => {
@@ -1056,7 +1053,6 @@ test('storage initializes the write baseline lazily and rejects overlapping writ
       kind: 'plugin-storage.set',
       pluginId: 'nesso-plugin-example',
       local: false,
-      documentId: host.store.getState().documentId,
       revision: 0,
       record: { key: 'settings', value: 'saved' },
     },
@@ -1116,7 +1112,7 @@ test('raw storage identity injection and internal store mutations are rejected w
   }
 })
 
-test('storage requests cannot publish after channel revocation or document replacement', async (t) => {
+test('storage requests cannot publish after channel revocation', async (t) => {
   const instance = fixture(undefined, [], ['storage'])
   t.after(instance.close)
   await instance.start()
@@ -1126,11 +1122,4 @@ test('storage requests cannot publish after channel revocation or document repla
   instance.runtime.close()
   await rejected
   assert.equal(instance.host.store.getState(), before)
-  const reset = fixture(undefined, [], ['storage'])
-  t.after(reset.close)
-  await reset.start()
-  await reset.client.context.storage.set('saved', 1)
-  reset.host.store.resetGraph()
-  await assert.rejects(reset.client.context.storage.set('late', 2), { code: 'closed' })
-  assert.deepEqual(reset.host.store.getState().pluginStorage, [])
 })

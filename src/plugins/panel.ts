@@ -65,13 +65,6 @@ export function createPluginPanel(
     publish()
     return frame
   }
-  let document = store.getState()
-  store.subscribe(() => {
-    const next = store.getState()
-    if (next.documentId !== document.documentId || next.documentEpoch !== document.documentEpoch)
-      invalidate()
-    document = next
-  })
   return {
     getSnapshot: () => current,
     getFrames: () => frames,

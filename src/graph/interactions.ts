@@ -12,7 +12,6 @@ import { defaultLocale } from '@nesso-how/i18n'
 import type { Position } from '@nesso-how/schema'
 import type { HostStore } from '../store/types.ts'
 import { notifications } from '../notifications/index.ts'
-import { useNessoStore } from '../store/index.ts'
 import { translate } from '../i18n/index.ts'
 import {
   canCutSelection,
@@ -44,11 +43,10 @@ export function useGraphInteractions(
     focusRef: RefObject<HTMLElement | null>
   },
 ) {
-  const epoch = useNessoStore((state) => state.documentEpoch, store)
   const canvas = useRef<HTMLDivElement>(null)
   const clipboardEpoch = useRef(0)
-  const pasted = useRef({ epoch, text: '', count: 0 })
-  const cutText = useRef({ epoch, text: '' })
+  const pasted = useRef({ text: '', count: 0 })
+  const cutText = useRef('')
   useLayoutEffect(
     () => () => {
       clipboardEpoch.current++
@@ -121,7 +119,7 @@ export function useGraphInteractions(
       )
         return
       if (cut) {
-        cutText.current = { epoch, text }
+        cutText.current = text
         remove()
       }
       focus()
@@ -146,10 +144,7 @@ export function useGraphInteractions(
         store.getState() !== before
       )
         return
-      const count =
-        pasted.current.epoch === epoch && pasted.current.text === text
-          ? pasted.current.count + 1
-          : 1
+      const count = pasted.current.text === text ? pasted.current.count + 1 : 1
       let operations: ReturnType<typeof pasteOperations>
       try {
         operations = pasteOperations(
@@ -157,7 +152,7 @@ export function useGraphInteractions(
           position,
           count * 40,
           before.workspace.activeMapId !== null,
-          cutText.current.epoch === epoch && cutText.current.text === text
+          cutText.current === text
             ? { graph: before.graph, mapId: before.workspace.activeMapId }
             : undefined,
         )
@@ -171,12 +166,11 @@ export function useGraphInteractions(
         notify('commandFailed')
         return
       }
-      pasted.current = { epoch, text, count }
+      pasted.current = { text, count }
       focus()
     },
   }
   return {
-    epoch,
     commands,
     surfaceProps: {
       ref: canvas,

@@ -229,7 +229,7 @@
   "storageSaveFailure": "无法在所有窗口中保存更改，操作未执行。请解决存储错误后重试。",
   "storageOpenFailure": "无法打开数据文件夹，请确认其仍可访问。",
   "backup": "备份",
-  "backupDescription": "如有更改，Nesso 每 15 分钟自动备份一次数据，并会在重置或恢复前进行备份，保留最近 10 份。",
+  "backupDescription": "如有更改，Nesso 每 15 分钟自动备份一次数据，并会在恢复前进行备份，保留最近 10 份。",
   "backupCreate": "创建备份",
   "backupRestore": "恢复备份",
   "backupCreated": "备份已创建",

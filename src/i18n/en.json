@@ -231,7 +231,7 @@
   "storageSaveFailure": "Changes could not be saved in every window. The operation was not performed. Resolve storage errors and retry.",
   "storageOpenFailure": "Could not open the data folder. Check that it is still accessible.",
   "backup": "Backup",
-  "backupDescription": "Nesso automatically backs up your data every 15 minutes if there are changes, and before a reset or restore. It keeps the latest 10 copies.",
+  "backupDescription": "Nesso automatically backs up your data every 15 minutes if there are changes, and before a restore. It keeps the latest 10 copies.",
   "backupCreate": "Create backup",
   "backupRestore": "Restore backup",
   "backupCreated": "Backup created",

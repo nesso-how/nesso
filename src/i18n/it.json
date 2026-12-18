@@ -233,7 +233,7 @@
   "storageSaveFailure": "Impossibile salvare le modifiche in tutte le finestre. L’operazione non è stata eseguita. Risolvi gli errori di salvataggio e riprova.",
   "storageOpenFailure": "Impossibile aprire la cartella dati. Verifica che sia ancora accessibile.",
   "backup": "Backup",
-  "backupDescription": "Nesso salva automaticamente una copia dei tuoi dati ogni 15 minuti, se ci sono modifiche, e prima di un reset o ripristino. Conserva le ultime 10 copie.",
+  "backupDescription": "Nesso salva automaticamente una copia dei tuoi dati ogni 15 minuti, se ci sono modifiche, e prima di un ripristino. Conserva le ultime 10 copie.",
   "backupCreate": "Crea backup",
   "backupRestore": "Ripristina backup",
   "backupCreated": "Backup creato",

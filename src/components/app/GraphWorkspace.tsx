@@ -56,7 +56,7 @@ export function GraphWorkspace({
   const localFocus = useRef<HTMLDivElement>(null)
   const target = focusRef ?? localFocus
   const readOnly = preview || locked
-  const { epoch, commands, surfaceProps } = useGraphInteractions(store, {
+  const { commands, surfaceProps } = useGraphInteractions(store, {
     readOnly: readOnly || suspended,
     preview,
     onDeleteMap,
@@ -128,7 +128,7 @@ export function GraphWorkspace({
   }
 
   return (
-    <div key={epoch} {...surfaceProps} className="h-full w-full">
+    <div {...surfaceProps} className="h-full w-full">
       {inGraph ? (
         <KnowledgeGraph
           ref={graph}

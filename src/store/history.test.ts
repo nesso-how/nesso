@@ -477,7 +477,7 @@ test('no-ops and failures preserve redo; new document edits clear it; reset clea
   assert.equal(host.store.getState().history.canRedo, true)
   host.store.setConceptPosition('urn:n1', { x: 100, y: 200 })
   assert.equal(host.store.getState().history.canRedo, false)
-  host.store.resetGraph()
+  host.store.applyOperations([{ kind: 'document.reset', id: 'urn:fresh' }])
   const reset = host.store.getState()
   assert.deepEqual(reset.history, { canUndo: false, canRedo: false })
   host.store.undo()

@@ -14,14 +14,12 @@ import { logError } from '../logs.ts'
 import type { TrustedRequest } from '../ipc.ts'
 import { onDocumentNavigation } from '../shell/navigation.ts'
 import type { DataLocation } from './data-location/index.ts'
-import type { AutomaticBackups } from './automatic-backups.ts'
 
 export function connectDesktopPersistence(
   trusted: TrustedRequest,
   location: DataLocation,
   locked: () => boolean,
   generation: () => number,
-  automatic: AutomaticBackups,
 ) {
   const storage = createFileStorage(() => {
     if (locked()) throw new ElectronError([{ path: 'dataLocation', message: 'storageBusy' }])
@@ -30,7 +28,7 @@ export function connectDesktopPersistence(
   const handle = async (
     event: IpcMainInvokeEvent,
     section: unknown,
-    operation: 'read' | 'write' | 'backup' | 'snapshot',
+    operation: 'read' | 'write' | 'backup',
     value?: unknown,
     session?: unknown,
   ) => {
@@ -50,11 +48,6 @@ export function connectDesktopPersistence(
       }
       if (operation === 'backup') {
         await storage.backup(section as PersistenceSection[])
-        return { value: null }
-      }
-      if (operation === 'snapshot') {
-        if (locked()) throw new ElectronError([{ path: 'dataLocation', message: 'storageBusy' }])
-        await automatic.capture()
         return { value: null }
       }
       if (operation === 'write') {
@@ -80,9 +73,6 @@ export function connectDesktopPersistence(
   )
   ipcMain.handle('storage:backup', (event, omittable: unknown, session: unknown) =>
     handle(event, omittable, 'backup', undefined, session),
-  )
-  ipcMain.handle('storage:snapshot', (event, session: unknown) =>
-    handle(event, undefined, 'snapshot', undefined, session),
   )
   let quitting = false
   app.on('before-quit', (event) => {

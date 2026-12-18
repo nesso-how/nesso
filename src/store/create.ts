@@ -50,7 +50,6 @@ export const createNessoStore = (graph: Graph | null, restored: RestoredState = 
       }
   const store = createStore<HostState>()(() => ({
     graph: initial,
-    documentEpoch: 0,
     documentId,
     pluginStorage,
     workspace,
@@ -103,12 +102,8 @@ export const createNessoStore = (graph: Graph | null, restored: RestoredState = 
         ? state.history
         : flags
     if (reset) knowledgeGraphLayout = { positions: new Map(), alpha: 0 }
-    if (next !== state || historyState !== state.history || reset)
-      store.setState({
-        ...next,
-        documentEpoch: state.documentEpoch + (reset ? 1 : 0),
-        history: historyState,
-      })
+    if (next !== state || historyState !== state.history)
+      store.setState({ ...next, history: historyState })
   }
 
   const renderers = new Map<string, RendererDefinition>()

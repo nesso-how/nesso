@@ -8,8 +8,7 @@ type Document = readonly unknown[]
 
 const duration = 15_000
 
-const documentOf = ({ documentId, graph, workspace }: HostState): Document => [
-  documentId,
+const documentOf = ({ graph, workspace }: HostState): Document => [
   graph,
   workspace.maps,
   workspace.pinnedMapIds,

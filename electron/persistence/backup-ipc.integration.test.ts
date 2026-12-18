@@ -90,7 +90,7 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
   const automatic = await createAutomaticBackups(directory, storage, app.getVersion(), location)
   const copies = automatic.state().directory
   const transfer = connectDataLocation(trusted, location, () => false, automatic)
-  connectDesktopPersistence(trusted, location, transfer.locked, transfer.generation, automatic)
+  connectDesktopPersistence(trusted, location, transfer.locked, transfer.generation)
   const event: Event = { sender: windows[0].webContents, trusted: true }
   const call = (channel: string, ...input: unknown[]) =>
     handlers.get(channel)!(event, ...input) as Promise<{
@@ -152,7 +152,6 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
   assert.equal(transfer.locked(), false)
   assert.ok((await call('storage:write', 'preferences', { stale: true }, 0)).issues)
   assert.ok((await call('storage:backup', [], 0)).issues)
-  assert.ok((await call('storage:snapshot', 0)).issues)
   for (const section of Object.keys(backup.records))
     assert.deepEqual(
       (await call('storage:read', section, 1)).value,

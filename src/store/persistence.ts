@@ -149,7 +149,8 @@ export const connectPersistence = (
   let serializedGraph:
     | { source: HostState['graph']; value: ReturnType<typeof serializeGraph> }
     | undefined
-  let savedDocumentId = loaded.upgrades?.document === undefined ? loaded.documentId : undefined
+  let documentSaved =
+    loaded.upgrades?.document === undefined && loaded.documentId === initial.documentId
   let needsBackup = loaded.upgrades !== undefined
 
   const save = async (): Promise<void> => {
@@ -173,18 +174,8 @@ export const connectPersistence = (
         const replace = replacements.delete(section)
         if (blocked.has(section) && !replace) continue
         try {
-          if (
-            section === 'plugin-storage' &&
-            (blocked.has('document') || savedDocumentId !== state.documentId)
-          ) {
+          if (section === 'plugin-storage' && (blocked.has('document') || !documentSaved)) {
             fail('documentId', 'Save the document before saving its plugin storage')
-          }
-          if (
-            section === 'document' &&
-            savedDocumentId !== undefined &&
-            savedDocumentId !== state.documentId
-          ) {
-            await storage.snapshot?.().catch(() => {})
           }
           if (section === 'document' && serializedGraph?.source !== state.graph) {
             serializedGraph = { source: state.graph, value: serializeGraph(state.graph as Graph) }
@@ -201,7 +192,7 @@ export const connectPersistence = (
                 ? { version: preferencesVersion, preferences: state.preferences }
                 : { version: 4, documentId: state.documentId, plugins: state.pluginStorage }
           await storage.write(section, saved)
-          if (section === 'document') savedDocumentId = state.documentId
+          if (section === 'document') documentSaved = true
           if (replace) {
             blocked.delete(section)
             readIssues = readIssues.filter((issue) => issue.section !== section)
@@ -234,13 +225,11 @@ export const connectPersistence = (
         pending.size === 0 &&
         [...blocked].every((section) =>
           section === 'document'
-            ? state.documentId === initial.documentId &&
-              sameGraph(state.graph, initial.graph) &&
+            ? sameGraph(state.graph, initial.graph) &&
               sameWorkspace(state.workspace, initial.workspace)
             : section === 'preferences'
               ? samePreferences(state.preferences, initial.preferences)
-              : state.documentId === initial.documentId &&
-                JSON.stringify(state.pluginStorage) === JSON.stringify(initial.pluginStorage),
+              : JSON.stringify(state.pluginStorage) === JSON.stringify(initial.pluginStorage),
         )
       )
     })
@@ -260,13 +249,9 @@ export const connectPersistence = (
   const unsubscribe = host.store.subscribe(() => {
     const state = host.store.getState()
     const changed = {
-      document:
-        state.documentId !== previous.documentId ||
-        state.graph !== previous.graph ||
-        state.workspace !== previous.workspace,
+      document: state.graph !== previous.graph || state.workspace !== previous.workspace,
       preferences: state.preferences !== previous.preferences,
-      'plugin-storage':
-        state.documentId !== previous.documentId || state.pluginStorage !== previous.pluginStorage,
+      'plugin-storage': state.pluginStorage !== previous.pluginStorage,
     }
     previous = state
     for (const section of sections) {

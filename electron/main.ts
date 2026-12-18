@@ -171,7 +171,6 @@ app
       location,
       dataLocation.locked,
       dataLocation.generation,
-      automatic,
     )
     connectPermissions(session.defaultSession, rendererUrl, () => BrowserWindow.getAllWindows())
     protocol.handle('nesso', (request) => serveAppAsset(root, request))

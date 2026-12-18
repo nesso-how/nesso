@@ -61,7 +61,6 @@ export function createAiTurn(
   const editStillApplies = (approved: DocumentDelta): boolean => {
     const state = boundary.store.getState()
     if (state === base) return true
-    if (state.documentId !== base.documentId) return false
     try {
       const { delta } = boundary.previewOperations(state, operations, editOptions)
       return sameDocumentDelta(approved, delta)

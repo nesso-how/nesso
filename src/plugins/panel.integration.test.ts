@@ -28,8 +28,8 @@ const source: ExtensionPackage = {
   },
 }
 
-test('central sessions are revoked by replacement, cancellation, reset or target deletion', async () => {
-  for (const reason of ['replace', 'abort', 'reset', 'delete'] as const) {
+test('central sessions are revoked by replacement, cancellation or target deletion', async () => {
+  for (const reason of ['replace', 'abort', 'delete'] as const) {
     const host = createNessoStore(null)
     const panel = createPluginPanel(host.store, { notify: () => '', dismiss: () => {} })
     const mapId = host.store.createMap(
@@ -43,8 +43,6 @@ test('central sessions are revoked by replacement, cancellation, reset or target
     const controller = new AbortController()
     const pending = panel.open(source, invocation, controller.signal)
     if (reason === 'abort') controller.abort()
-    if (reason === 'reset')
-      host.store.applyOperations([{ kind: 'document.reset', id: host.store.getState().documentId }])
     if (reason === 'delete') host.store.deleteMap(mapId)
     if (reason === 'replace') {
       const replaced = panel.open(source, invocation, new AbortController().signal)
@@ -173,9 +171,6 @@ test('only Review is preloaded and retained until invalidation', async () => {
   assert.notEqual(replacement, initial[0])
   assert.deepEqual(panel.getFrames(), [replacement])
   panel.invalidate(review.name)
-  assert.deepEqual(panel.getFrames(), [])
-  await open(review)
-  host.store.applyOperations([{ kind: 'document.reset', id: host.store.getState().documentId }])
   assert.deepEqual(panel.getFrames(), [])
   await warming
 })

@@ -44,7 +44,6 @@ const put = (
       kind: 'plugin-storage.set',
       pluginId: 'nesso-plugin-example',
       local: false,
-      documentId: host.store.getState().documentId,
       revision,
       record:
         conceptId === undefined
@@ -97,7 +96,6 @@ test('startup and backups retain concept and map orphans without executing plugi
       kind: 'plugin-storage.set',
       pluginId: 'nesso-plugin-example',
       local: false,
-      documentId: host.store.getState().documentId,
       revision: 3,
       record,
     },
@@ -172,43 +170,6 @@ test('failed, missing or mismatched document/storage restoration never overwrite
     )
     await restoredPersistence.dispose()
   }
-})
-
-test('reset snapshots the old document before saving the new identity and plugin data', async () => {
-  const { storage, host, persistence } = await fixture()
-  let document = structuredClone(storage.records.get('document'))
-  let snapshots = 0
-  Object.assign(storage, {
-    snapshot: async () => {
-      assert.deepEqual(storage.records.get('document'), document)
-      snapshots++
-    },
-  })
-  put(host, 'settings', 'old')
-  host.store.setConceptLabel('urn:a', 'Edited')
-  await persistence.flush()
-  assert.equal(snapshots, 0)
-  document = structuredClone(storage.records.get('document'))
-  const original = structuredClone(storage.records.get('plugin-storage'))
-  const save = storage.write
-  storage.write = async (section, value) => {
-    if (section === 'document') throw new Error('Disk full')
-    await save(section, value)
-  }
-  host.store.resetGraph()
-  assert.equal(await persistence.flush(), false)
-  assert.equal(snapshots, 1)
-  assert.deepEqual(storage.records.get('plugin-storage'), original)
-  assert.ok(host.store.getState().persistenceIssues.some(({ section }) => section === 'document'))
-  storage.write = save
-  storage.writes.length = 0
-  assert.equal(await persistence.flush(), true)
-  assert.deepEqual(storage.writes, ['document', 'plugin-storage'])
-  const restored = await loadPersistence(storage)
-  assert.deepEqual(restored.blocked, [])
-  assert.equal(restored.documentId, host.store.getState().documentId)
-  assert.deepEqual(restored.pluginStorage, [])
-  await persistence.dispose()
 })
 
 const migrated = [

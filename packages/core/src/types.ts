@@ -220,7 +220,6 @@ export type NessoStore = {
   readonly setLocale: (locale: Locale) => void
   readonly setPanelSizes: (sizes: PanelSizes) => void
   readonly setSectionOpen: (id: SectionId, open: boolean) => void
-  readonly resetGraph: () => void
   readonly createMap: (name: string, conceptIds: readonly string[]) => string
   readonly renameMap: (id: string, name: string) => void
   readonly setMapNotes: (id: string, notes: string, historyGroup?: string) => void
