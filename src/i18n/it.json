@@ -127,7 +127,6 @@
   "pluginRemoveFailed": "Impossibile rimuovere il plugin",
   "pluginRemoveFailedDescription": "Impossibile rimuovere {{name}} da questo dispositivo. Riprova.",
   "pluginLoadFailed": "Alcuni plugin non sono stati caricati",
-  "pluginBundledFailedDescription": "Nesso ha saltato questi plugin preinstallati e riproverà al prossimo avvio. Il documento resta invariato.",
   "pluginExternalFailedDescription": "Nesso li ha saltati e riproverà al prossimo avvio. Il documento e le funzioni integrate non sono interessati.",
   "pluginExternalFailedStaleHint": "Aggiorna o rimuovi i plugin obsoleti da Impostazioni → Plugin, oppure reinstalla quelli illeggibili da Cerca su npm. I loro dati salvati vengono conservati.",
   "pluginRemove": "Rimuovi plugin",

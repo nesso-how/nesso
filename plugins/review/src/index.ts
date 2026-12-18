@@ -5,8 +5,6 @@ export const create = (): ExtensionContributions => ({
   panels: [
     {
       id: 'review',
-      label: { en: 'Review', it: 'Ripasso', 'zh-CN': '复习' },
-      icon: 'repeat',
       component: ReviewPanel,
     },
   ],

@@ -3,8 +3,8 @@ import { contributionInvocation, countWorkers, waitFor, type CheckContext } from
 
 export async function verifyWorker({ window, url, name, attempted }: CheckContext) {
   const code = `export const create=(...args)=>{
-    if(args.length)throw new Error('Discovery must not receive context');return {commands:[{
-    id:'probe',label:{en:'Probe'},
+    if(args.length)throw new Error('create() must not receive context');return {commands:[{
+    id:'probe',
     run:async({document,notifications,clipboard,mapId})=>{
       if(clipboard!==undefined||navigator.clipboard!==undefined)throw new Error('Unexpected clipboard access');
       if(mapId!==undefined||document.getState().targetMapId!==null||!document.getState().mapGraph)throw new Error('Missing execution state');

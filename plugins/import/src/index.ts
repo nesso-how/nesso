@@ -121,8 +121,6 @@ export const create = (): ExtensionContributions => ({
   commands: [
     {
       id: 'import',
-      label: i18n.label,
-      icon: 'upload',
       run: async ({ document, files }) => {
         const file = await files.open({
           extensions: ['jsonld', 'json'],

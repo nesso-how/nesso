@@ -16,6 +16,8 @@ const source: ExtensionPackage = {
     entry: 'index.js',
     writes: [],
     capabilities: ['panels'],
+    commands: [],
+    panels: [{ id: 'browse', label: { en: 'Browse' } }],
   },
   i18n: {
     metadata: {
@@ -37,7 +39,6 @@ test('central sessions are revoked by replacement, cancellation, reset or target
     const invocation = {
       mapId,
       contributionId: 'browse',
-      descriptors: { commands: [], panels: [{ id: 'browse', label: { en: 'Browse' } }] },
     }
     const controller = new AbortController()
     const pending = panel.open(source, invocation, controller.signal)
@@ -70,7 +71,6 @@ test('map navigation reuses panel frames without ending the action or reopening 
       {
         mapId: first,
         contributionId: 'browse',
-        descriptors: { commands: [], panels: [{ id: 'browse', label: { en: 'Browse' } }] },
       },
       new AbortController().signal,
     )
@@ -121,7 +121,6 @@ test('panel captures require the open local panel, its exact build and a ready s
       {
         contributionId: 'browse',
         mapId: null,
-        descriptors: { commands: [], panels: [{ id: 'browse', label: { en: 'Browse' } }] },
       },
       new AbortController().signal,
     )
@@ -159,7 +158,6 @@ test('only Review is preloaded and retained until invalidation', async () => {
       {
         contributionId: 'browse',
         mapId: null,
-        descriptors: { commands: [], panels: [{ id: 'browse', label: { en: 'Browse' } }] },
       },
       new AbortController().signal,
     )

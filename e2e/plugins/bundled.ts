@@ -6,7 +6,7 @@ import { contributionInvocation, extensionState, waitFor, type CheckContext } fr
 type Probe = {
   done: boolean
   contribution: unknown
-  discoveryRequests: number
+  loadRequests: number
   requests: { method: string; params: { name?: string; text?: string } }[]
   complete?: { ok: boolean; error?: { code: string } }
   error?: string
@@ -26,18 +26,18 @@ export async function verifyBundled({ window, url }: CheckContext) {
     text: JSON.stringify(serializeGraph(graph)),
   }
   for (const [name, phase] of [
-    ['import', 'discovery'],
-    ['export', 'discovery'],
+    ['import', 'load'],
+    ['export', 'load'],
     ['import', 'run'],
     ['export', 'run'],
     ['import', 'conflict'],
-    ['review', 'discovery'],
+    ['review', 'load'],
   ] as const) {
-    const invocation = phase !== 'discovery'
+    const invocation = phase !== 'load'
     const conflict = phase === 'conflict'
     const runner = new URL('plugin-runner/commands.html', url)
     await window.webContents.executeJavaScript(`(async()=>{
-      window.__bundled={done:false,contribution:null,discoveryRequests:0,requests:[]};
+      window.__bundled={done:false,contribution:null,loadRequests:0,requests:[]};
       const response=await fetch(${JSON.stringify(new URL(`preinstalled/${name}/index.js`, url).href)});
       if(!response.ok)throw new Error('Could not load bundled plugin: '+${JSON.stringify(name)});
       const bytes=new Uint8Array(await response.arrayBuffer());
@@ -48,9 +48,9 @@ export async function verifyBundled({ window, url }: CheckContext) {
       channel.port1.onmessage=({data})=>{
         const result=window.__bundled;
         if(data.type==='contribution'){
-          result.contribution=data.value;result.discoveryRequests=result.requests.length;
+          result.contribution=data.value;result.loadRequests=result.requests.length;
           if(${invocation}){
-            channel.port1.postMessage({type:'invoke',contributionId:data.value.commands[0].id,...${JSON.stringify(contributionInvocation(state))}});
+            channel.port1.postMessage({type:'invoke',contributionId:data.value.commands[0],...${JSON.stringify(contributionInvocation(state))}});
           }else result.done=true;
         }
         if(data.type==='request'){
@@ -76,10 +76,10 @@ export async function verifyBundled({ window, url }: CheckContext) {
         (value) => value.done,
       )
       assert.equal(result.error, undefined, name)
-      assert.equal(result.discoveryRequests, 0, name)
-      const descriptors = parseContribution('extension', result.contribution)
+      assert.equal(result.loadRequests, 0, name)
+      const ids = parseContribution('extension', result.contribution)
       assert.deepEqual(
-        [...descriptors.commands, ...descriptors.panels].map(({ id }) => id),
+        [...ids.commands, ...ids.panels],
         name === 'export' ? ['export', 'export-png'] : [name],
       )
       if (invocation) {

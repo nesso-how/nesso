@@ -28,8 +28,8 @@ export async function verifyPanel({ window, url, name, attempted }: CheckContext
     return createElement('p',null,ready?'Plugin content':'Loading');
   }
   export const create=()=>({panels:[
-    {id:'browse',label:{en:'Browse'},component:Browse},
-    {id:'broken',label:{en:'Broken'},component:()=>{throw new Error('Render failure')}},
+    {id:'browse',component:Browse},
+    {id:'broken',component:()=>{throw new Error('Render failure')}},
   ]});`
   const state = {
     ...extensionState(),

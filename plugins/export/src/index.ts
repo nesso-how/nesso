@@ -29,8 +29,6 @@ function serializeMap(graph: MapGraphSnapshot, map?: { name: string; notes?: str
 export const create = (): ExtensionContributions => ({
   commands: (['jsonld', 'png'] as const).map((format) => ({
     id: format === 'png' ? 'export-png' : 'export',
-    label: format === 'png' ? i18n.pngLabel : i18n.label,
-    icon: 'download',
     run: async ({ document, files, images, notifications }) => {
       const state = await document.refresh()
       const map = state.workspace.maps.find(({ id }) => id === state.targetMapId)

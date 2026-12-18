@@ -19,7 +19,7 @@ export async function verifyCorruptRecords({ window, url }: CheckContext) {
     const entry = kind === 'extension' ? 'index.js' : 'definition.json'
     const content =
       kind === 'extension'
-        ? 'export const create=()=>({commands:[{id:"restored-command",label:{en:"Restored command"},run(){}}]})'
+        ? 'export const create=()=>({commands:[{id:"restored-command",run(){}}]})'
         : JSON.stringify(
             kind === 'theme'
               ? { ...theme, id: 'restored-theme' }
@@ -34,7 +34,16 @@ export async function verifyCorruptRecords({ window, url }: CheckContext) {
         manifest: {
           name: `test-restored-${kind}`,
           version: '1.0.0',
-          nesso: { apiVersion: pluginApiVersion, kind, entry, writes: [], capabilities: [] },
+          nesso: {
+            apiVersion: pluginApiVersion,
+            kind,
+            entry,
+            writes: [],
+            capabilities: [],
+            ...(kind === 'extension'
+              ? { commands: [{ id: 'restored-command', label: { en: 'Restored command' } }] }
+              : {}),
+          },
           i18n: {
             metadata: {
               name: { en: `Restored ${kind}` },

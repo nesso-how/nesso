@@ -12,7 +12,7 @@ Import and export exchange graph data and optional maps, but not the complete ap
 
 ## API
 
-- `create()`: factory contributing the `import` command, whose `run(context)` receives its execution APIs. Access declarations and the localized labels and failure text live in `package.json`, and Nesso resolves the current language with English as the fallback.
+- `create()`: factory contributing the `import` command, whose `run(context)` receives its execution APIs. The command declaration, access declarations, and the localized label and failure text live in `package.json`, and Nesso resolves the current language with English as the fallback.
 - `deriveMapName(fileName)`: returns the file basename without its extension or `nesso-` prefix, with dashes normalized, at most 70 characters long.
 - `buildImportOperations(snapshot, activeMapId, mapName)`: a pure function that builds an atomic operation batch, which merges a parsed graph and recreates only the maps present in the file.
 

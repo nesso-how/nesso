@@ -184,6 +184,10 @@ const parseDefinitionCode = (kind: 'theme' | 'vocab', code: string, path: string
   }
   return parseContribution(kind, raw)
 }
+const descriptorsOf = ({ manifest: { commands, panels } }: ExtensionPackage) => ({
+  commands,
+  panels,
+})
 const packageEntry = (
   plugin: Omit<IncompatiblePlugin, 'apiVersion'>,
   details: Pick<PluginEntry, 'access' | 'error' | 'incompatible'>,
@@ -235,15 +239,10 @@ const discoverExternal = async (
       manifest: verified.nesso,
       i18n: verified.i18n,
     }
-    const contribution = await loadExtension(
-      nessoStore,
+    discovered = {
       source,
-      notifications.api,
-      undefined,
-      undefined,
-      signal,
-    )
-    discovered = { source, entry: { ...externalEntry(prepared), kind: 'extension', contribution } }
+      entry: { ...externalEntry(prepared), kind: 'extension', contribution: descriptorsOf(source) },
+    }
   } else {
     const contribution = parseDefinitionCode(
       verified.nesso.kind,
@@ -481,7 +480,7 @@ export async function setPluginEnabled(target: PluginEntry, enabled: boolean) {
       const record = result(await pluginBridge.setEnabled(entry.contentId, enabled))
       discovered = loaded ?? { entry: externalEntry(record) }
     } else {
-      discovered = await discoverBundledExtension(bundledExtensionPackage(bundled!), enabled)
+      discovered = discoverBundledExtension(bundled!, enabled)
       registry.check(
         registry
           .getSnapshot()
@@ -598,7 +597,10 @@ export async function proposeLocalPlugin(
   }
 }
 
-function bundledExtensionPackage({ source, id }: (typeof bundledExtensions)[number]) {
+function discoverBundledExtension(
+  { source, id }: (typeof bundledExtensions)[number],
+  enabled: boolean,
+): DiscoveredPlugin {
   const manifest = parsePluginManifest(source.nesso)
   if (manifest.kind !== 'extension')
     throw new PluginError('invalid-input', [
@@ -613,27 +615,18 @@ function bundledExtensionPackage({ source, id }: (typeof bundledExtensions)[numb
     manifest,
     i18n,
   }
-  const entry = {
-    id: source.name,
-    version: source.version,
-    author,
-    repository,
-    kind: 'extension' as const,
-    i18n,
-    access: { writes: manifest.writes, capabilities: manifest.capabilities },
-  }
-  return { packageEntry, entry }
-}
-
-async function discoverBundledExtension(
-  { packageEntry, entry }: ReturnType<typeof bundledExtensionPackage>,
-  enabled: boolean,
-): Promise<DiscoveredPlugin> {
-  const contribution = enabled
-    ? await loadExtension(nessoStore, packageEntry, notifications.api)
-    : { commands: [], panels: [] }
   return {
-    entry: { ...entry, disabled: !enabled, contribution },
+    entry: {
+      id: source.name,
+      version: source.version,
+      author,
+      repository,
+      kind: 'extension',
+      i18n,
+      access: { writes: manifest.writes, capabilities: manifest.capabilities },
+      disabled: !enabled,
+      contribution: enabled ? descriptorsOf(packageEntry) : { commands: [], panels: [] },
+    },
     source: enabled ? packageEntry : undefined,
   }
 }
@@ -682,52 +675,16 @@ export async function initializeBundledPlugins() {
     if (entry.kind === 'theme' && entry.contribution) registerTheme(entry.contribution)
     if (entry.kind === 'vocab' && entry.contribution) registerVocab(entry.contribution)
   }
-  const commands = await initializeBundledExtensions()
+  const commands = initializeBundledExtensions()
   for (const { entry, source } of commands) if (source) extensions.set(entry.id, source)
   registry.replace([...entries, ...commands.map(({ entry }) => entry)])
 }
 
-async function initializeBundledExtensions() {
-  const { disabledBundledExtensions = [], locale = defaultLocale } =
-    nessoStore.getState().preferences
-  const t = getTranslation()
-  const commands = await Promise.all(
-    bundledExtensions.map(async (bundled): Promise<DiscoveredPlugin> => {
-      const prepared = bundledExtensionPackage(bundled)
-      const { entry } = prepared
-      try {
-        return await discoverBundledExtension(
-          prepared,
-          !disabledBundledExtensions.includes(entry.id),
-        )
-      } catch (error) {
-        reportPluginFailure(
-          entry.id,
-          error,
-          error instanceof ExtensionFailure ? error.stage : undefined,
-        )
-        return {
-          entry: {
-            ...entry,
-            contribution: { commands: [], panels: [] },
-            error: t('pluginUnavailable'),
-          },
-        }
-      }
-    }),
+function initializeBundledExtensions() {
+  const { disabledBundledExtensions = [] } = nessoStore.getState().preferences
+  return bundledExtensions.map((bundled) =>
+    discoverBundledExtension(bundled, !disabledBundledExtensions.includes(bundled.source.name)),
   )
-  const failed = commands.filter(({ entry }) => entry.error)
-  if (failed.length) {
-    notifications.api.notify({
-      tone: 'warning',
-      title: t('pluginLoadFailed'),
-      description: [
-        t('pluginBundledFailedDescription'),
-        failed.map(({ entry }) => `• ${pluginMetadata(entry, locale).name}`).join('\n'),
-      ].join('\n\n'),
-    })
-  }
-  return commands
 }
 
 export const preloadPluginPanels = () => pluginPanel.preload([...extensions.values()])
@@ -751,7 +708,7 @@ export async function invokeContribution(
   active.set(controller, source.name)
   publishContributions()
   try {
-    const invocation = { contributionId, mapId, descriptors: plugin.contribution }
+    const invocation = { contributionId, mapId }
     if (plugin.contribution.panels.some(({ id }) => id === contributionId))
       await pluginPanel.open(source, invocation, controller.signal)
     else

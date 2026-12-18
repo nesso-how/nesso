@@ -33,16 +33,6 @@
         "zh-CN": "导出功能可将当前导图保存为包含布局和样式的 JSON-LD，或按当前主题导出为高分辨率 PNG。在图谱中，可将所有概念导出为不含布局的 JSON-LD，或将图谱画布导出为 PNG。PNG 包含所有概念和内部关系，不含画布控件或选中状态。"
       }
     },
-    "label": {
-      "en": "Export json",
-      "it": "Esporta json",
-      "zh-CN": "导出 json"
-    },
-    "pngLabel": {
-      "en": "Export PNG",
-      "it": "Esporta PNG",
-      "zh-CN": "导出 PNG"
-    },
     "pngExportedDescription": {
       "en": "PNG file saved or download requested.",
       "it": "File PNG salvato o download avviato.",
@@ -60,7 +50,7 @@
     }
   },
   "nesso": {
-    "apiVersion": "9.0",
+    "apiVersion": "10.0",
     "kind": "extension",
     "entry": "dist/index.js",
     "writes": [],
@@ -68,6 +58,26 @@
       "files",
       "images",
       "notifications"
+    ],
+    "commands": [
+      {
+        "id": "export",
+        "label": {
+          "en": "Export json",
+          "it": "Esporta json",
+          "zh-CN": "导出 json"
+        },
+        "icon": "download"
+      },
+      {
+        "id": "export-png",
+        "label": {
+          "en": "Export PNG",
+          "it": "Esporta PNG",
+          "zh-CN": "导出 PNG"
+        },
+        "icon": "download"
+      }
     ]
   }
 }

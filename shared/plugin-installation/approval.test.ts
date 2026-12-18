@@ -14,7 +14,13 @@ const make = async (
     manifest: {
       name: 'test-plugin',
       version,
-      nesso: { apiVersion: pluginApiVersion, kind: 'extension', entry: 'index.js', ...access },
+      nesso: {
+        apiVersion: pluginApiVersion,
+        kind: 'extension',
+        entry: 'index.js',
+        commands: [{ id: 'run', label: { en: 'Run' } }],
+        ...access,
+      },
       i18n: {
         metadata: {
           name: { en: 'Test' },

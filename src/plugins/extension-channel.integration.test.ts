@@ -5,6 +5,7 @@ import {
   themeTokens,
   runtimeLimits,
   PluginError,
+  type ContributionIds,
   type ExtensionDescriptors,
   type FileOpenResult,
   type ImageRenderOptions,
@@ -22,6 +23,10 @@ import { relationKey } from '@nesso-how/schema'
 
 const example = { id: 'example', label: { en: 'Example' } }
 const descriptors: ExtensionDescriptors = { commands: [example], panels: [] }
+const idsOf = ({ commands, panels }: ExtensionDescriptors): ContributionIds => ({
+  commands: commands.map(({ id }) => id),
+  panels: panels.map(({ id }) => id),
+})
 const base = {
   contextId: 'context',
   locale: 'en' as const,
@@ -38,7 +43,6 @@ const graph = {
 }
 
 function fixture(
-  discovery = false,
   open: () => Promise<FileOpenResult> = async () => null,
   writes: readonly PluginOperation['kind'][] = ['concept.label', 'concept.color'],
   capabilities: readonly string[] = ['files'],
@@ -56,7 +60,6 @@ function fixture(
   host.store.setSelection([{ kind: 'concept', id: 'urn:b' }])
   const channel = new MessageChannel()
   const failures: PluginError[] = []
-  const found: ExtensionDescriptors[] = []
   const notified: string[] = []
   const descriptions: (string | undefined)[] = []
   const dismissed: string[] = []
@@ -69,10 +72,9 @@ function fixture(
       local: false,
       writes,
       capabilities,
+      ...contributions,
       ...(panel ? { mode: 'panel' } : {}),
-      invocation: discovery
-        ? undefined
-        : { contributionId: 'example', mapId: inGraph ? null : target, descriptors: contributions },
+      invocation: { contributionId: 'example', mapId: inGraph ? null : target },
     },
     base,
     {
@@ -86,7 +88,6 @@ function fixture(
       dismiss: (id) => {
         dismissed.push(id)
       },
-      discovered: (value) => found.push(value),
       activated: () => {},
       unresponsive: () => unresponsive.push(failures.length),
       complete: () => {},
@@ -97,21 +98,19 @@ function fixture(
   const messages: { type: string }[] = []
   channel.port2.addEventListener('message', ({ data }) => messages.push(data))
   channel.port2.start()
-  const start = (value = contributions) =>
+  const start = (value: ContributionIds = idsOf(contributions)) =>
     new Promise<void>((resolve, reject) => {
       channel.port2.onmessage = ({ data }) => {
         if (data.type === 'invoke') {
           client = createPluginClient(channel.port2, data)
           if (panel) {
-            channel.port2.postMessage({ type: 'panel-mounting' })
+            channel.port2.postMessage({ type: 'panel-mounting', value })
             channel.port2.postMessage({ type: 'panel-ready' })
           }
           resolve()
         }
-        if (data.type === 'close') {
-          if (discovery) resolve()
-          else reject(new PluginError('closed', [{ path: 'channel', message: data.reason }]))
-        }
+        if (data.type === 'close')
+          reject(new PluginError('closed', [{ path: 'channel', message: data.reason }]))
       }
       channel.port2.postMessage(panel ? { type: 'panel-ready' } : { type: 'contribution', value })
     })
@@ -131,7 +130,6 @@ function fixture(
     },
     messages,
     failures,
-    found,
     notified,
     descriptions,
     dismissed,
@@ -150,14 +148,14 @@ test('image rendering requires its own capability, is scoped to the invoked map 
       return rendered.promise
     },
   )
-  const denied = fixture(false, undefined, [], ['files'], undefined, undefined, false, render)
+  const denied = fixture(undefined, [], ['files'], undefined, undefined, false, render)
   t.after(denied.close)
   await denied.start()
   await assert.rejects(denied.client.context.images.renderCanvas({ format: 'png' }), {
     code: 'denied',
   })
   assert.equal(render.mock.callCount(), 0)
-  const allowed = fixture(false, undefined, [], ['images'], undefined, undefined, false, render)
+  const allowed = fixture(undefined, [], ['images'], undefined, undefined, false, render)
   t.after(allowed.close)
   await allowed.start()
   const pending = allowed.client.context.images.renderCanvas({ format: 'png' })
@@ -215,7 +213,7 @@ test('extension projections stay bound to the invoked map, filter off-map select
 })
 
 test('snapshots keep unknown selection kinds while writes accept only concepts and relations', async (t) => {
-  const instance = fixture(false, undefined, ['selection.set'])
+  const instance = fixture(undefined, ['selection.set'])
   t.after(instance.close)
   await instance.start()
   const invoke = instance.messages.find(({ type }) => type === 'invoke') as unknown as {
@@ -234,7 +232,7 @@ test('snapshots keep unknown selection kinds while writes accept only concepts a
 })
 
 test('action clients receive vocabulary translations without adding them to document types', async (t) => {
-  const instance = fixture(false, undefined, ['relation.connect'])
+  const instance = fixture(undefined, ['relation.connect'])
   t.after(instance.close)
   const vocab = {
     id: 'example',
@@ -252,15 +250,7 @@ test('action clients receive vocabulary translations without adding them to docu
 })
 
 test('injected panel presentation updates never advance the graph write baseline', async (t) => {
-  const instance = fixture(
-    false,
-    undefined,
-    ['concept.label'],
-    ['panels'],
-    undefined,
-    undefined,
-    true,
-  )
+  const instance = fixture(undefined, ['concept.label'], ['panels'], undefined, undefined, true)
   t.after(instance.close)
   await instance.start()
   const { document } = instance.client.context
@@ -278,7 +268,7 @@ test('injected panel presentation updates never advance the graph write baseline
 
 test('panel sessions have heartbeats rather than a bounded action lifetime', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
-  const instance = fixture(false, undefined, [], ['panels'], undefined, undefined, true)
+  const instance = fixture(undefined, [], ['panels'], undefined, undefined, true)
   t.after(instance.close)
   await instance.start()
   await instance.client.context.document.refresh()
@@ -296,34 +286,36 @@ test('panel sessions have heartbeats rather than a bounded action lifetime', asy
 })
 
 test('panel initialization and action execution cannot bypass their accepted execution modes', async (t) => {
-  const undeclared = fixture(false, undefined, [], [], undefined, undefined, true)
+  const undeclared = fixture(undefined, [], [], undefined, undefined, true)
   t.after(undeclared.close)
   await assert.rejects(undeclared.start(), { code: 'closed' })
   assert.equal(undeclared.failures[0].code, 'denied')
-  for (const [sent, phase] of [
-    [['panel-ready'], 'load'],
-    [['panel-mounting', 'panel-mounting'], 'mount'],
+  const mounting = { type: 'panel-mounting', value: { commands: [], panels: ['example'] } }
+  for (const [sent, phase, issue] of [
+    [[{ type: 'panel-ready' }], 'load', 'Unexpected panel initialization'],
+    [[mounting, mounting], 'mount', 'Unexpected panel mount'],
   ] as const) {
-    const panel = fixture(false, undefined, [], ['panels'], undefined, undefined, true)
+    const panel = fixture(undefined, [], ['panels'], undefined, undefined, true)
     t.after(panel.close)
     await new Promise<void>((resolve) => {
       panel.channel.port2.onmessage = ({ data }) => {
         if (data.type === 'invoke')
-          for (const type of sent) panel.channel.port2.postMessage({ type })
+          for (const message of sent) panel.channel.port2.postMessage(message)
         if (data.type === 'close') resolve()
       }
       panel.channel.port2.postMessage({ type: 'panel-ready' })
     })
     assert.equal(panel.failures[0].code, 'invalid-input')
+    assert.equal(panel.failures[0].issues[0].message, issue)
     assert.equal(panel.runtime.phase(), phase)
   }
-  const discovery = fixture(true)
-  t.after(discovery.close)
-  discovery.channel.port2.postMessage({ type: 'panel-ready' })
+  const command = fixture()
+  t.after(command.close)
+  command.channel.port2.postMessage({ type: 'panel-ready' })
   await new Promise<void>((resolve) => {
-    discovery.channel.port2.onmessage = () => resolve()
+    command.channel.port2.onmessage = () => resolve()
   })
-  assert.equal(discovery.failures[0].code, 'denied')
+  assert.equal(command.failures[0].code, 'denied')
 })
 
 test('plugin batches and helpers automatically reject stale reads without changes or retries', async (t) => {
@@ -382,8 +374,8 @@ test('isolated clients have no clipboard API and raw clipboard requests close th
 
 test('files capability is required for both opening and saving', async (t) => {
   const open = t.mock.fn(async () => null)
-  const denied = fixture(false, open, [], ['storage', 'notifications'])
-  const allowed = fixture(false, open, [], ['files'])
+  const denied = fixture(open, [], ['storage', 'notifications'])
+  const allowed = fixture(open, [], ['files'])
   for (const instance of [denied, allowed]) {
     t.after(instance.close)
     await instance.start()
@@ -407,7 +399,7 @@ test('notifications require a declared capability and retain host rate limits an
     { code: 'denied' },
   )
   assert.deepEqual(denied.notified, [])
-  const allowed = fixture(false, undefined, [], ['notifications'])
+  const allowed = fixture(undefined, [], ['notifications'])
   t.after(allowed.close)
   await allowed.start()
   for (let index = 0; index < 10; index++)
@@ -435,7 +427,7 @@ test('notifications require a declared capability and retain host rate limits an
 })
 
 test('the host resolves notification text in the current locale and preserves localized action failures', async (t) => {
-  const instance = fixture(false, undefined, [], ['notifications'])
+  const instance = fixture(undefined, [], ['notifications'])
   t.after(instance.close)
   await instance.start()
   instance.host.store.setLocale('it')
@@ -464,9 +456,9 @@ test('the host resolves notification text in the current locale and preserves lo
   assert.deepEqual(instance.failures[0].issues, [{ path: 'action', message: 'Technical failure' }])
 })
 
-test('discovery sends no state and denies requests; invocation rejects changed descriptors', async (t) => {
-  const discovery = fixture(true, undefined, undefined, ['files', 'notifications', 'storage'])
-  t.after(discovery.close)
+test('extensions get no state or effects before initialization and must provide exactly the declared contributions', async (t) => {
+  const pending = fixture(undefined, undefined, ['files', 'notifications', 'storage'])
+  t.after(pending.close)
   let id = 0
   for (const [method, params] of [
     ['document.refresh', {}],
@@ -478,11 +470,11 @@ test('discovery sends no state and denies requests; invocation rejects changed d
     ['storage.delete', { revision: 0, key: 'denied' }],
   ]) {
     const response = new Promise((resolve) =>
-      discovery.channel.port2.addEventListener('message', ({ data }) => resolve(data), {
+      pending.channel.port2.addEventListener('message', ({ data }) => resolve(data), {
         once: true,
       }),
     )
-    discovery.channel.port2.postMessage({
+    pending.channel.port2.postMessage({
       type: 'request',
       id: ++id,
       contextId: base.contextId,
@@ -499,23 +491,26 @@ test('discovery sends no state and denies requests; invocation rejects changed d
       },
     })
   }
-  discovery.host.store.setConceptLabel('urn:a', 'Not exposed')
-  await discovery.start()
-  assert.ok(discovery.messages.every(({ type }) => type === 'response' || type === 'close'))
-  assert.deepEqual(discovery.found, [descriptors])
-  const invocation = fixture()
-  t.after(invocation.close)
-  await assert.rejects(
-    invocation.start({ commands: [{ ...example, label: { en: 'Changed' } }], panels: [] }),
-    {
-      code: 'closed',
-    },
-  )
-  assert.equal(invocation.failures[0].code, 'denied')
+  assert.ok(pending.messages.every(({ type }) => type === 'response'))
+  for (const [panel, value] of [
+    [false, { commands: ['other'], panels: [] }],
+    [false, { commands: ['example', 'other'], panels: [] }],
+    [true, { commands: ['example'], panels: [] }],
+  ] as const) {
+    const instance = fixture(undefined, [], ['panels'], undefined, undefined, panel)
+    t.after(instance.close)
+    const closed = new Promise((resolve) =>
+      instance.runtime.signal.addEventListener('abort', resolve, { once: true }),
+    )
+    await instance.start(value).catch(() => {})
+    await closed
+    assert.equal(instance.failures[0].code, 'invalid-input')
+    assert.match(instance.failures[0].message, /do not match the manifest/)
+  }
 })
 
 test('typed plugin writes are asynchronous, synchronize snapshots and preserve validation, declarations and history groups', async (t) => {
-  const instance = fixture(false, undefined, ['concept.label', 'concept.color', 'concept.notes'])
+  const instance = fixture(undefined, ['concept.label', 'concept.color', 'concept.notes'])
   t.after(instance.close)
   instance.host.store.setMap(instance.target)
   await instance.start()
@@ -554,13 +549,13 @@ test('typed plugin writes are asynchronous, synchronize snapshots and preserve v
 })
 
 test('concept colors cross isolated snapshots and declared commands with atomic validation', async (t) => {
-  const denied = fixture(false, undefined, ['concept.label'])
+  const denied = fixture(undefined, ['concept.label'])
   t.after(denied.close)
   await denied.start()
   await assert.rejects(denied.client.context.document.setConceptColor('urn:a', '#654321'), {
     code: 'denied',
   })
-  const instance = fixture(false, undefined, ['concept.color', 'concept.label'])
+  const instance = fixture(undefined, ['concept.color', 'concept.label'])
   t.after(instance.close)
   instance.host.store.setMap(instance.target)
   instance.host.store.setConceptColor('urn:a', '#123456')
@@ -585,7 +580,7 @@ test('concept colors cross isolated snapshots and declared commands with atomic 
 })
 
 test('strikethrough requires its own declared plugin write', async (t) => {
-  const denied = fixture(false, undefined, ['concept.bold', 'concept.italic'])
+  const denied = fixture(undefined, ['concept.bold', 'concept.italic'])
   t.after(denied.close)
   await denied.start()
   const unchanged = denied.host.store.getState()
@@ -593,7 +588,7 @@ test('strikethrough requires its own declared plugin write', async (t) => {
     code: 'denied',
   })
   assert.equal(denied.host.store.getState(), unchanged)
-  const instance = fixture(false, undefined, ['concept.strikethrough'])
+  const instance = fixture(undefined, ['concept.strikethrough'])
   t.after(instance.close)
   instance.host.store.setMap(instance.target)
   await instance.start()
@@ -611,7 +606,6 @@ test('relation bends cross isolated snapshots with declarations and active-map g
       relations: [relation],
     })
     const instance = fixture(
-      false,
       undefined,
       allowed ? ['relation.bend', 'relation.connect'] : [],
       [],
@@ -650,7 +644,7 @@ test('relation bends cross isolated snapshots with declarations and active-map g
 
 test('deleteConcept follows Delete on the invoked map and rejects once the user leaves it', async (t) => {
   const host = createNessoStore(graph)
-  const instance = fixture(false, undefined, ['concept.delete', 'map.create'], [], host)
+  const instance = fixture(undefined, ['concept.delete', 'map.create'], [], host)
   t.after(instance.close)
   host.store.setSelection([])
   const outside = host.store.addConcept()
@@ -688,7 +682,6 @@ test('deleteConcept follows Delete on the invoked map and rejects once the user 
 test('deleteConcept invoked from the graph deletes from the graph after map.create', async (t) => {
   const host = createNessoStore(graph)
   const instance = fixture(
-    false,
     undefined,
     ['concept.delete', 'map.create'],
     [],
@@ -719,7 +712,7 @@ test('plugin concepts never link to the selection and get distinct default posit
     relationTypes: [{ id: 'urn:p', label: 'p' }],
     defaultTypeId: 'urn:p',
   })
-  const instance = fixture(false, undefined, ['concept.add', 'relation.connect'], [], host)
+  const instance = fixture(undefined, ['concept.add', 'relation.connect'], [], host)
   t.after(instance.close)
   host.store.setMap(instance.target)
   host.store.setSelection([{ kind: 'concept', id: 'urn:a' }])
@@ -760,7 +753,6 @@ test('relations keep long IDs usable and reject self-relation bends in either wr
     relations: [relation, loop],
   })
   const instance = fixture(
-    false,
     undefined,
     ['relation.bend', 'relation.connect', 'concept.label'],
     [],
@@ -814,7 +806,7 @@ test('relations keep long IDs usable and reject self-relation bends in either wr
 })
 
 test('declared writes reject relative graph identifiers atomically without changing snapshots or history', async (t) => {
-  const instance = fixture(false, undefined, ['concept.add', 'concept.label', 'relation.connect'])
+  const instance = fixture(undefined, ['concept.add', 'concept.label', 'relation.connect'])
   t.after(instance.close)
   await instance.start()
   const { document } = instance.client.context
@@ -842,7 +834,7 @@ test('declared writes reject relative graph identifiers atomically without chang
 })
 
 test('plugin creation helpers resolve stable IDs after commit and reject failed or closed requests without publishing IDs', async (t) => {
-  const instance = fixture(false, undefined, ['concept.add', 'concept.label', 'map.create'])
+  const instance = fixture(undefined, ['concept.add', 'concept.label', 'map.create'])
   t.after(instance.close)
   await instance.start()
   instance.host.store.setMap(instance.target)
@@ -880,7 +872,7 @@ test('a panel write that switches maps and closes the channel still reports its 
     if (watched && host.store.getState().workspace.activeMapId !== watched.target) watched.close()
   })
   t.after(unsubscribe)
-  const instance = fixture(false, undefined, ['map.create'], ['panels'], host, undefined, true)
+  const instance = fixture(undefined, ['map.create'], ['panels'], host, undefined, true)
   t.after(instance.close)
   await instance.start()
   host.store.setMap(instance.target)
@@ -904,7 +896,7 @@ test('pending file work survives navigation but target deletion revokes it and p
   const started = new Promise<void>((done) => {
     began = done
   })
-  const instance = fixture(false, () => {
+  const instance = fixture(() => {
     began()
     return new Promise((done) => {
       resolve = done
@@ -935,7 +927,7 @@ test('pending file work survives navigation but target deletion revokes it and p
 
 test('initialization timeout identifies the plugin and closes its extension channel', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const instance = fixture(true)
+  const instance = fixture()
   t.after(instance.close)
   t.mock.timers.tick(runtimeLimits.initialization)
   assert.equal(instance.runtime.signal.aborted, true)
@@ -955,7 +947,7 @@ test('host deadlines revoke running actions and pause only within the bounded fi
   const started = new Promise<void>((resolve) => {
     began = resolve
   })
-  const waiting = fixture(false, () => {
+  const waiting = fixture(() => {
     began()
     return new Promise(() => {})
   })
@@ -979,7 +971,7 @@ test('storage capability authorizes listing and single writes independently of g
   await assert.rejects(denied.client.context.storage.list(), { code: 'denied' })
   await assert.rejects(denied.client.context.storage.set('settings', null), { code: 'denied' })
   await assert.rejects(denied.client.context.storage.delete('settings'), { code: 'denied' })
-  const writable = fixture(false, undefined, ['concept.label'], ['storage'])
+  const writable = fixture(undefined, ['concept.label'], ['storage'])
   t.after(writable.close)
   await writable.start()
   const before = writable.host.store.getState()
@@ -1021,9 +1013,9 @@ test('storage capability authorizes listing and single writes independently of g
 
 test('storage namespaces follow granted package identity, synchronize across instances and reject stale writes without retries', async (t) => {
   const capabilities = ['storage']
-  const first = fixture(false, undefined, [], capabilities)
-  const second = fixture(false, undefined, [], capabilities, first.host)
-  const other = fixture(false, undefined, [], capabilities, first.host, 'nesso-plugin-other')
+  const first = fixture(undefined, [], capabilities)
+  const second = fixture(undefined, [], capabilities, first.host)
+  const other = fixture(undefined, [], capabilities, first.host, 'nesso-plugin-other')
   for (const instance of [first, second, other]) {
     t.after(instance.close)
     await instance.start()
@@ -1069,7 +1061,7 @@ test('storage initializes the write baseline lazily and rejects overlapping writ
       record: { key: 'settings', value: 'saved' },
     },
   ])
-  const instance = fixture(false, undefined, [], ['storage'], host)
+  const instance = fixture(undefined, [], ['storage'], host)
   t.after(instance.close)
   await instance.start()
   const { storage } = instance.client.context
@@ -1107,7 +1099,7 @@ test('raw storage identity injection and internal store mutations are rejected w
     ],
     ['storage.set', { revision: 0, key: 'bad', value: undefined }],
   ]) {
-    const instance = fixture(false, undefined, [], ['storage'])
+    const instance = fixture(undefined, [], ['storage'])
     t.after(instance.close)
     await instance.start()
     const before = instance.host.store.getState()
@@ -1125,7 +1117,7 @@ test('raw storage identity injection and internal store mutations are rejected w
 })
 
 test('storage requests cannot publish after channel revocation or document replacement', async (t) => {
-  const instance = fixture(false, undefined, [], ['storage'])
+  const instance = fixture(undefined, [], ['storage'])
   t.after(instance.close)
   await instance.start()
   const before = instance.host.store.getState()
@@ -1134,7 +1126,7 @@ test('storage requests cannot publish after channel revocation or document repla
   instance.runtime.close()
   await rejected
   assert.equal(instance.host.store.getState(), before)
-  const reset = fixture(false, undefined, [], ['storage'])
+  const reset = fixture(undefined, [], ['storage'])
   t.after(reset.close)
   await reset.start()
   await reset.client.context.storage.set('saved', 1)

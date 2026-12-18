@@ -14,6 +14,8 @@ const target = (name: string) => ({
       entry: 'index.js',
       writes: [],
       capabilities: [],
+      commands: [{ id: 'run', label: { en: 'Run' } }],
+      panels: [],
     },
     i18n: {
       metadata: { name: { en: name }, description: { en: name }, documentation: { en: name } },

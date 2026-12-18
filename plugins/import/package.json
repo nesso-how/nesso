@@ -33,11 +33,6 @@
         "zh-CN": "导入功能将 JSON-LD 文件合并到图谱中，创建新概念 ID 并保留标签、笔记、关系和类型。文件中的每张导图都会成为带有布局和样式的新导图，未命名时以文件名命名。没有导图的文件仅导入概念和关系，不创建导图，也不向当前导图添加概念。"
       }
     },
-    "label": {
-      "en": "Import json",
-      "it": "Importa json",
-      "zh-CN": "导入 json"
-    },
     "importFailure": {
       "en": "Could not import this file into Nesso.",
       "it": "Impossibile importare questo file in Nesso.",
@@ -45,7 +40,7 @@
     }
   },
   "nesso": {
-    "apiVersion": "9.0",
+    "apiVersion": "10.0",
     "kind": "extension",
     "entry": "dist/index.js",
     "writes": [
@@ -65,6 +60,17 @@
     ],
     "capabilities": [
       "files"
+    ],
+    "commands": [
+      {
+        "id": "import",
+        "label": {
+          "en": "Import json",
+          "it": "Importa json",
+          "zh-CN": "导入 json"
+        },
+        "icon": "upload"
+      }
     ]
   }
 }

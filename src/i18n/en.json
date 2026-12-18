@@ -126,7 +126,6 @@
   "pluginRemoveFailed": "Could not remove plugin",
   "pluginRemoveFailedDescription": "Could not remove {{name}} from this device. Try again.",
   "pluginLoadFailed": "Some plugins couldn't load",
-  "pluginBundledFailedDescription": "Nesso skipped these built-in plugins and will try again next launch. Your document is unaffected.",
   "pluginExternalFailedDescription": "Nesso skipped them and will try again next launch. Your document and built-in features are unaffected.",
   "pluginExternalFailedStaleHint": "Update or remove outdated plugins in Settings → Plugins, or reinstall unreadable ones from Find on npm. Their saved data is kept.",
   "pluginRemove": "Remove plugin",

@@ -125,7 +125,6 @@
   "pluginRemoveFailed": "无法移除插件",
   "pluginRemoveFailedDescription": "无法从此设备移除 {{name}}。请重试。",
   "pluginLoadFailed": "部分插件无法加载",
-  "pluginBundledFailedDescription": "Nesso 已跳过这些内置插件，并将在下次启动时重试。文档不受影响。",
   "pluginExternalFailedDescription": "Nesso 已跳过这些插件，并将在下次启动时重试。文档和内置功能不受影响。",
   "pluginExternalFailedStaleHint": "请在“设置 → 插件”中更新或移除过时的插件，或从“在 npm 中查找”重新安装无法读取的插件。其已保存的数据会保留。",
   "pluginRemove": "移除插件",

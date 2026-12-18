@@ -24,6 +24,7 @@ const manifest = {
     entry: 'dist/index.js',
     writes: [],
     capabilities: [],
+    commands: [{ id: 'run', label: { en: 'Run' } }],
   },
   i18n: {
     metadata: { name: { en: 'Test' }, description: { en: 'Test' }, documentation: { en: 'Test' } },
@@ -86,7 +87,7 @@ const respond = (body: string | Uint8Array, init?: ResponseInit) =>
   new Response(body as BodyInit, init)
 
 test('latest metadata admits all supported kinds and rejects deprecated versions, prereleases, mismatched identities and APIs', async () => {
-  let document = { ...manifest, version: '1.2.0' }
+  let document: Record<string, unknown> = { ...manifest, version: '1.2.0' }
   let requests = 0
   const request = registry(() => {
     requests++
@@ -101,11 +102,16 @@ test('latest metadata admits all supported kinds and rejects deprecated versions
   for (const kind of ['extension', 'theme', 'vocab']) {
     document = {
       ...document,
-      nesso: {
-        ...manifest.nesso,
-        kind,
-        entry: kind === 'extension' ? 'index.js' : 'definition.json',
-      },
+      nesso:
+        kind === 'extension'
+          ? { ...manifest.nesso, entry: 'index.js' }
+          : {
+              apiVersion: manifest.nesso.apiVersion,
+              kind,
+              entry: 'definition.json',
+              writes: [],
+              capabilities: [],
+            },
     }
     const plugin = await latestNpmPlugin(manifest.name, new AbortController().signal, request)
     assert.ok(plugin)
@@ -119,8 +125,8 @@ test('latest metadata admits all supported kinds and rejects deprecated versions
     { ...manifest, version: '1.2.0', deprecated: 'Temporary test package' },
     { ...manifest, version: '1.3.0-beta.1' },
     { ...manifest, name: 'other-package' },
-    { ...manifest, nesso: { ...manifest.nesso, apiVersion: '8.0' } },
-    { ...manifest, nesso: { ...manifest.nesso, apiVersion: '10.0' } },
+    { ...manifest, nesso: { ...manifest.nesso, apiVersion: '9.0' } },
+    { ...manifest, nesso: { ...manifest.nesso, apiVersion: '11.0' } },
   ]) {
     document = invalid
     assert.equal(
@@ -158,7 +164,7 @@ test('discovery enforces the exact keyword, excludes deprecated plugins, filters
           deprecated: name === 'deprecated' ? 'Temporary test package' : undefined,
           description: 'Description-only match',
           i18n: { metadata: { ...manifest.i18n.metadata, name: { en: 'Visible display name' } } },
-          nesso: { ...manifest.nesso, apiVersion: name === 'future' ? '10.0' : pluginApiVersion },
+          nesso: { ...manifest.nesso, apiVersion: name === 'future' ? '11.0' : pluginApiVersion },
         }),
       )
     }
@@ -226,7 +232,7 @@ test('latest discovery gates prereleases by app channel and tolerates missing me
   document = { ...manifest, version: '1.1.0' }
   assert.equal((await latestNpmPlugin(manifest.name, signal, request, true))?.version, '1.1.0')
   for (const invalid of [
-    { ...manifest, version: '1.1.0-beta.2', nesso: { ...manifest.nesso, apiVersion: '10.0' } },
+    { ...manifest, version: '1.1.0-beta.2', nesso: { ...manifest.nesso, apiVersion: '11.0' } },
     { ...manifest, version: '2.0.0-alpha.1' },
     { ...manifest, version: '2.0.0-rc.1' },
   ]) {
@@ -256,7 +262,7 @@ test('npm acquisition streams registry responses, verifies SHA-512, and admits o
 })
 
 test('npm definition acquisition shares validation and ignores assets outside the JSON entry', async () => {
-  let received = manifest
+  let received: Record<string, unknown> = manifest
   let bytes = archive(entries)
   const request = registry((url) =>
     respond(
@@ -271,7 +277,16 @@ test('npm definition acquisition shares validation and ignores assets outside th
   const theme = { ...themeFixture, id: 'test-theme' }
   for (const kind of ['vocab', 'theme']) {
     const definition = kind === 'theme' ? theme : vocab
-    received = { ...manifest, nesso: { ...manifest.nesso, kind, entry: 'definition.json' } }
+    received = {
+      ...manifest,
+      nesso: {
+        apiVersion: manifest.nesso.apiVersion,
+        kind,
+        entry: 'definition.json',
+        writes: [],
+        capabilities: [],
+      },
+    }
     const definitionFile = { path: 'package/definition.json', data: JSON.stringify(definition) }
     const fonts =
       kind === 'theme' ? [{ path: 'fonts/sans.woff2', bytes: Buffer.from('wOF2font') }] : []

@@ -72,6 +72,7 @@ test('storage contracts accept scoped JSON records and single writes without nam
     entry: 'index.js',
     writes: [],
     capabilities: ['storage'],
+    commands: [{ id: 'run', label: { en: 'Run' } }],
   }
   assert.deepEqual(parsePluginManifest(manifest).capabilities, manifest.capabilities)
   assert.throws(

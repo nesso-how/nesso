@@ -92,16 +92,31 @@ export async function verifyStartup({ window, url }: CheckContext) {
   await reload()
   const degraded = await waitFor(inspect, (state) => state.intro || state.recovery)
   assert.equal(degraded.recovery, false)
-  assert.equal(degraded.warnings.length, 1)
-  const reviewName = Object.values(reviewPackage.i18n.metadata.name).find((name) =>
-    degraded.warnings[0].includes(`• ${name}`),
-  )
-  assert.ok(reviewName, 'The warning should name Review')
-  assert.deepEqual(failures, [{ plugin: reviewPackage.name, code: 'failed', stage: 'frame' }])
+  assert.equal(degraded.warnings.length, 0)
+  assert.deepEqual(failures, [])
 
   await window.webContents.executeJavaScript(`document.querySelector('.intro-skip').click()`)
-  const degradedWorkspace = await waitFor(inspect, ({ tabs }) => tabs.length > 0)
-  assert.ok(!degradedWorkspace.tabs.some((label) => label.startsWith(reviewName)))
+  const reviewName = Object.values(reviewPackage.nesso.panels[0].label)
+  const degradedWorkspace = await waitFor(inspect, ({ tabs }) =>
+    tabs.some((label) => reviewName.some((name) => label.startsWith(name))),
+  )
+  const reviewTab = degradedWorkspace.tabs.find((label) =>
+    reviewName.some((name) => label.startsWith(name)),
+  )!
+  await window.webContents.executeJavaScript(
+    `[...document.querySelectorAll('#canvas [role="tab"]')].find(tab => tab.textContent.trim() === ${JSON.stringify(reviewTab)}).click()`,
+  )
+  await waitFor(
+    () =>
+      window.webContents.executeJavaScript(
+        `!!document.querySelector('[data-plugin-panel] [role="alert"]')`,
+      ) as Promise<boolean>,
+    Boolean,
+  )
+  assert.deepEqual(
+    failures.map((failure) => (failure as { plugin: string }).plugin),
+    [reviewPackage.name],
+  )
 
   window.webContents.session.webRequest.onBeforeRequest(null)
   await reload()
@@ -109,7 +124,7 @@ export async function verifyStartup({ window, url }: CheckContext) {
   if (restored.intro)
     await window.webContents.executeJavaScript(`document.querySelector('.intro-skip').click()`)
   const restoredWorkspace = await waitFor(inspect, ({ tabs }) =>
-    tabs.some((label) => label.startsWith(reviewName)),
+    tabs.some((label) => reviewName.some((name) => label.startsWith(name))),
   )
   assert.equal(restoredWorkspace.warnings.length, 0)
 }
