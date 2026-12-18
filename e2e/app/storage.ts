@@ -152,7 +152,7 @@ export async function verifyStorage({ window, url, name }: CheckContext) {
         workspace: object
         view: object
       },
-    (value) => value.version === 12,
+    (value) => value.version === 13,
   )
   assert.deepEqual(upgraded.graph, document.graph)
   assert.deepEqual(upgraded.workspace, document.workspace)

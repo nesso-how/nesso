@@ -19,8 +19,11 @@ export const sectionIds = [
   'inspector',
 ] as const satisfies readonly SectionId[]
 
+export type GraphHighlight = Omit<GraphFilterTerm, 'exclude'>
+
 export type HostState = NessoState & {
-  readonly highlightedMapId: string | null
+  readonly graphHighlight: GraphHighlight | null
+  readonly hoveredConceptId: string | null
   readonly documentEpoch: number
   readonly documentId: string
   readonly pluginStorage: readonly PluginStorageNamespace[]
@@ -51,8 +54,13 @@ export type HostOperation =
   | { readonly kind: 'map-group.remove'; readonly id: string }
   | { readonly kind: 'map-group.setOpen'; readonly id: string; readonly open: boolean }
   | { readonly kind: 'graph-filter.set'; readonly terms: readonly GraphFilterTerm[] }
-  | { readonly kind: 'graph-filter.setGroupOpen'; readonly id: string; readonly open: boolean }
-  | { readonly kind: 'graph-filter.highlight'; readonly mapId: string | null }
+  | {
+      readonly kind: 'graph-filter.setGroupOpen'
+      readonly id: string | null
+      readonly open: boolean
+    }
+  | { readonly kind: 'graph-filter.highlight'; readonly term: GraphHighlight | null }
+  | { readonly kind: 'graph.hover'; readonly id: string | null }
   | { readonly kind: 'preferences.intro-seen' }
   | { readonly kind: 'preferences.mcpEnabled'; readonly value: boolean }
   | {

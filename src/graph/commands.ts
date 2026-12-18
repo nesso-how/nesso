@@ -2,7 +2,6 @@ import type {
   GraphSnapshot,
   NessoOperation,
   NessoState,
-  NessoStore,
   Selection,
   MapGraphSnapshot,
 } from '@nesso-how/core'
@@ -15,15 +14,25 @@ import {
   type Position,
   type RelationBend,
 } from '@nesso-how/schema'
+import { graphOverlay } from '../store/graph-filter.ts'
+import type { HostStore } from '../store/types.ts'
 
-export const selectAllInView = (store: Pick<NessoStore, 'getState' | 'setSelection'>): void => {
-  const { mapGraph } = store.getState()
+export const selectAllInView = (store: Pick<HostStore, 'getState' | 'setSelection'>): void => {
+  const state = store.getState()
+  const { mapGraph, selected, workspace } = state
+  // In the Graph, hidden concepts stay out unless they are already selected and so drawn.
+  const hidden = workspace.activeMapId === null ? graphOverlay(state).hidden : new Set<string>()
+  const kept = new Set(selected.flatMap(({ kind, id }) => (kind === 'concept' ? [id] : [])))
+  const visible = (id: string) => !hidden.has(id) || kept.has(id)
   store.setSelection([
-    ...mapGraph.concepts.map(({ id }) => ({ kind: 'concept' as const, id })),
-    ...mapGraph.relations.map((relation) => ({
-      kind: 'relation' as const,
-      id: relationKey(relation),
-    })),
+    ...mapGraph.concepts.flatMap(({ id }) =>
+      visible(id) ? [{ kind: 'concept' as const, id }] : [],
+    ),
+    ...mapGraph.relations.flatMap((relation) =>
+      visible(relation.source) && visible(relation.target)
+        ? [{ kind: 'relation' as const, id: relationKey(relation) }]
+        : [],
+    ),
   ])
 }
 

@@ -141,6 +141,7 @@ export function GraphWorkspace({
           focusRef={target}
           overlay={() => graphOverlay(store.getState())}
           onOpen={preview ? undefined : open}
+          onHover={(id) => store.applyOperations([{ kind: 'graph.hover', id }])}
         />
       ) : (
         <ConceptMap

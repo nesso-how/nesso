@@ -76,7 +76,7 @@ function drawOutlines(
 
 const labelGap = 14
 const faded = 0.4
-const unfocused = 0.15
+const unfocused = 0.2
 
 export const readTheme = (value: (token: keyof Theme) => string): Theme =>
   Object.fromEntries(
@@ -124,11 +124,25 @@ export const bounds = (bubbles: readonly Bubble[]) => {
   return { x: left, y: top, width: right - left, height: bottom - top }
 }
 
+export const visibleScene = (
+  { bubbles, lines }: { bubbles: readonly Bubble[]; lines: readonly Line[] },
+  overlay: GraphOverlay | undefined,
+  selected: ReadonlySet<string>,
+) => {
+  const hidden = overlay?.hidden
+  if (!hidden?.size) return { bubbles, lines }
+  const visible = (id: string) => !hidden.has(id) || selected.has(id)
+  return {
+    bubbles: bubbles.filter(({ id }) => visible(id)),
+    lines: lines.filter(({ source, target }) => visible(source.id) && visible(target.id)),
+  }
+}
+
 export function draw(
   context: CanvasRenderingContext2D,
   {
-    bubbles,
-    lines,
+    bubbles: allBubbles,
+    lines: allLines,
     labels,
   }: {
     bubbles: readonly Bubble[]
@@ -140,9 +154,21 @@ export function draw(
   { concepts, relations, hovered }: Highlight,
   overlay?: GraphOverlay,
 ) {
+  const { bubbles, lines } = visibleScene(
+    { bubbles: allBubbles, lines: allLines },
+    overlay,
+    concepts,
+  )
   const labelScale = Math.min(k, 1)
   const border = `color-mix(in srgb, ${theme['node-border']} 80%, ${theme['muted-foreground']})`
   const point = ({ x, y }: Bubble) => ({ x: x! * k + tx, y: y! * k + ty })
+  const drawLabel = (label: string, x: number, y: number) => {
+    context.strokeStyle = theme.canvas
+    context.lineWidth = 4 * labelScale
+    context.lineJoin = 'round'
+    context.strokeText(label, x, y)
+    context.fillText(label, x, y)
+  }
   const near = new Set(concepts)
   for (const { source, target } of lines) {
     if (concepts.has(source.id)) near.add(target.id)
@@ -223,11 +249,7 @@ export function draw(
     context.fillStyle = theme.foreground
     context.font = `${selected ? 600 : 400} ${12 * labelScale}px ${theme['font-sans']}`
     const label = bubble.label.length > 32 ? `${bubble.label.slice(0, 31)}…` : bubble.label
-    context.strokeStyle = theme.canvas
-    context.lineWidth = 4 * labelScale
-    context.lineJoin = 'round'
-    context.strokeText(label, x, y + radius + 4 * labelScale)
-    context.fillText(label, x, y + radius + 4 * labelScale)
+    drawLabel(label, x, y + radius + 4 * labelScale)
   }
   context.font = `${11 * labelScale}px ${theme['font-sans']}`
   context.textBaseline = 'middle'
@@ -236,14 +258,9 @@ export function draw(
     if (!label) continue
     const from = point(line.source)
     const to = point(line.target)
-    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
-    const width = context.measureText(label).width + 12 * labelScale
-    context.globalAlpha = 0.94
-    context.fillStyle = theme.canvas
-    context.fillRect(middle.x - width / 2, middle.y - 9 * labelScale, width, 18 * labelScale)
     context.globalAlpha = lit(line.id) ? 1 : 0.9
     context.fillStyle = lit(line.id) ? theme.foreground : theme['muted-foreground']
-    context.fillText(label, middle.x, middle.y)
+    drawLabel(label, (from.x + to.x) / 2, (from.y + to.y) / 2)
   }
   context.globalAlpha = 1
 }

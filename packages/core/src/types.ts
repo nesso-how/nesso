@@ -141,7 +141,7 @@ export type WorkspaceState = {
   readonly mapGroups: readonly WorkspaceMapGroup[]
   readonly collapsedMapGroupIds?: readonly string[]
   readonly graphFilterTerms?: readonly GraphFilterTerm[]
-  readonly collapsedFilterGroupIds?: readonly string[]
+  readonly collapsedFilterGroupIds?: readonly (string | null)[]
   readonly viewports: Readonly<Partial<Record<string, Viewport>>>
 }
 

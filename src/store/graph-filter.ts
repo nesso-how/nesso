@@ -1,7 +1,7 @@
 import type { GraphFilterTerm, GraphSnapshot, WorkspaceMap, WorkspaceState } from '@nesso-how/core'
 import type { GraphOverlay } from '@nesso-how/knowledge-graph/overlay'
 import { fail } from './settings.ts'
-import type { HostOperation, HostState } from './types.ts'
+import type { GraphHighlight, HostOperation, HostState } from './types.ts'
 
 const noTerms: readonly GraphFilterTerm[] = []
 
@@ -58,14 +58,13 @@ const matchingConceptIds = (
   )
 }
 
-export const cycleTerm = (
+export const toggleTerm = (
   terms: readonly GraphFilterTerm[],
-  kind: GraphFilterTerm['kind'],
-  id: string | null,
+  { kind, id, exclude }: GraphFilterTerm,
 ): GraphFilterTerm[] => {
   const term = findTerm(terms, kind, id)
   const rest = terms.filter((item) => item !== term)
-  return term?.exclude ? rest : [...rest, { kind, id, exclude: !!term }]
+  return term?.exclude === exclude ? rest : [...rest, { kind, id, exclude }]
 }
 
 export const termState = (
@@ -101,7 +100,7 @@ export const applyGraphFilterOperation = (
     return withFilterField(workspace, 'graphFilterTerms', [...operation.terms])
   }
   const { id, open } = operation
-  if (!exists.group(id)) fail('map-group.id', 'Unknown group')
+  if (id !== null && !exists.group(id)) fail('map-group.id', 'Unknown group')
   if (typeof open !== 'boolean') fail('map-group.open', 'Expected a boolean')
   const collapsed = workspace.collapsedFilterGroupIds ?? []
   if (!collapsed.includes(id) === open) return workspace
@@ -120,7 +119,7 @@ export const pruneGraphFilter = (workspace: WorkspaceState): WorkspaceState => {
   const terms = (graphFilterTerms ?? []).filter(
     ({ kind, id }) => id === null || (kind === 'map' ? maps : groups).has(id),
   )
-  const collapsed = (collapsedFilterGroupIds ?? []).filter((id) => groups.has(id))
+  const collapsed = (collapsedFilterGroupIds ?? []).filter((id) => id === null || groups.has(id))
   return terms.length === (graphFilterTerms?.length ?? 0) &&
     collapsed.length === (collapsedFilterGroupIds?.length ?? 0)
     ? workspace
@@ -131,51 +130,97 @@ export const pruneGraphFilter = (workspace: WorkspaceState): WorkspaceState => {
       )
 }
 
+export const applyGraphHighlight = (
+  current: GraphHighlight | null,
+  term: GraphHighlight | null,
+  exists: Record<GraphFilterTerm['kind'], (id: string) => boolean>,
+): GraphHighlight | null => {
+  if (!term) return null
+  if (term.kind !== 'map' && term.kind !== 'group')
+    fail('graph-filter.highlight', 'Unknown term kind')
+  if (term.id !== null && !exists[term.kind](term.id))
+    fail('graph-filter.highlight', term.kind === 'map' ? 'Unknown map' : 'Unknown group')
+  return current?.kind === term.kind && current.id === term.id
+    ? current
+    : { kind: term.kind, id: term.id }
+}
+
+export const pruneGraphHighlight = (
+  { maps, mapGroups }: WorkspaceState,
+  highlight: GraphHighlight | null,
+): GraphHighlight | null =>
+  highlight?.id == null ||
+  (highlight.kind === 'map' ? maps : mapGroups).some(({ id }) => id === highlight.id)
+    ? highlight
+    : null
+
+export const pruneHoveredConcept = (
+  { concepts }: GraphSnapshot,
+  id: string | null,
+): string | null => (id !== null && concepts.some((concept) => concept.id === id) ? id : null)
+
 const outlinedMapIds = (
   terms: readonly GraphFilterTerm[],
-  highlightedMapId: string | null,
-): string[] => {
-  const ids = terms.flatMap(({ kind, id, exclude }) =>
-    kind === 'map' && id !== null && !exclude ? [id] : [],
-  )
-  return highlightedMapId === null || ids.includes(highlightedMapId)
-    ? ids
-    : [...ids, highlightedMapId]
-}
+  maps: readonly WorkspaceMap[],
+): string[] =>
+  terms.flatMap(({ kind, id, exclude }) => {
+    if (kind !== 'map' || id === null || exclude) return []
+    const groupId = maps.find((map) => map.id === id)?.groupId ?? null
+    return findTerm(terms, 'group', groupId)?.exclude ? [] : [id]
+  })
 
 const overlays = new WeakMap<
   readonly GraphFilterTerm[],
   {
     concepts: GraphSnapshot['concepts']
     maps: readonly WorkspaceMap[]
-    highlightedMapId: string | null
+    highlight: GraphHighlight | null
     value: GraphOverlay
   }
 >()
 
-export const graphOverlay = ({ graph, workspace, highlightedMapId }: HostState): GraphOverlay => {
+export const graphOverlay = ({ graph, workspace, graphHighlight }: HostState): GraphOverlay => {
   const { maps } = workspace
   const terms = filterTerms(workspace)
   const cached = overlays.get(terms)
   const sameGraph = cached?.concepts === graph.concepts && cached.maps === maps
-  if (sameGraph && cached.highlightedMapId === highlightedMapId) return cached.value
-  const members = (id: string | null) =>
-    new Set(maps.find((map) => map.id === id)?.members.map(({ id }) => id))
-  const mapped = new Set(maps.flatMap((map) => map.members.map(({ id }) => id)))
+  if (sameGraph && cached.highlight === graphHighlight) return cached.value
+  const membersOf = (chosen: readonly WorkspaceMap[]) =>
+    new Set(chosen.flatMap((map) => map.members.map(({ id }) => id)))
+  const members = (id: string) => membersOf(maps.filter((map) => map.id === id))
+  const mapped = membersOf(maps)
+  const unmapped = new Set(graph.concepts.flatMap(({ id }) => (mapped.has(id) ? [] : [id])))
+  const hiddenConceptIds = () => {
+    const shown = matchingConceptIds(
+      graph.concepts,
+      maps,
+      mapped,
+      terms.filter(({ exclude }) => exclude),
+    )
+    return new Set(graph.concepts.flatMap(({ id }) => (shown && !shown.has(id) ? [id] : [])))
+  }
   const filtered = sameGraph
     ? cached.value.filtered
     : matchingConceptIds(graph.concepts, maps, mapped, terms)
-  const outlined = outlinedMapIds(terms, highlightedMapId)
+  const hidden = sameGraph ? cached.value.hidden : hiddenConceptIds()
+  const outlined = outlinedMapIds(terms, maps)
   const value: GraphOverlay = {
     filtered,
-    focus: highlightedMapId === null ? filtered : members(highlightedMapId),
+    hidden,
+    focus: !graphHighlight
+      ? filtered
+      : graphHighlight.kind === 'group'
+        ? membersOf(maps.filter((map) => (map.groupId ?? null) === graphHighlight.id))
+        : graphHighlight.id === null
+          ? unmapped
+          : members(graphHighlight.id),
     outlines: outlineColors(outlined).map((color, index) => ({
       id: outlined[index],
       color,
       members: members(outlined[index]),
     })),
-    unmapped: new Set(graph.concepts.flatMap(({ id }) => (mapped.has(id) ? [] : [id]))),
+    unmapped,
   }
-  overlays.set(terms, { concepts: graph.concepts, maps, highlightedMapId, value })
+  overlays.set(terms, { concepts: graph.concepts, maps, highlight: graphHighlight, value })
   return value
 }

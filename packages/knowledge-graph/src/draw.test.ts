@@ -17,11 +17,11 @@ function render(k: number, relations = new Set<string>(), overlay?: GraphOverlay
     font: string
     x: number
     y: number
-    outline: number
     color: string
     alpha: number
   }[] = []
   const boxes: { x: number; y: number; width: number; height: number; color: string }[] = []
+  const outlines: { label: string; x: number; y: number; width: number; color: string }[] = []
   const strokes: { color: string; dashed: boolean; width: number; path: number[] }[] = []
   let dashed = false
   let path: number[] = []
@@ -50,19 +50,24 @@ function render(k: number, relations = new Set<string>(), overlay?: GraphOverlay
         path: path.map((value) => Math.round(value * 1000) / 1000),
       }),
     setLineDash: (segments: number[]) => (dashed = segments.length > 0),
-    strokeText: () => {},
+    strokeText: (label: string, x: number, y: number) =>
+      outlines.push({
+        label,
+        x,
+        y,
+        width: context.lineWidth,
+        color: context.strokeStyle as string,
+      }),
     fillText: (label: string, x: number, y: number) => {
       labels.push({
         label,
         font: context.font,
         x,
         y,
-        outline: context.lineWidth,
         color: context.fillStyle as string,
         alpha: context.globalAlpha,
       })
     },
-    measureText: (label: string) => ({ width: label.length * parseFloat(context.font) * 0.6 }),
   } as unknown as CanvasRenderingContext2D
   draw(
     context,
@@ -76,16 +81,16 @@ function render(k: number, relations = new Set<string>(), overlay?: GraphOverlay
     { concepts: new Set(['a']), relations, hovered: 'b' },
     overlay,
   )
-  return { labels, boxes, strokes }
+  return { labels, boxes, outlines, strokes }
 }
 
-test('all labels and backgrounds shrink with zoom and stop growing at natural size', () => {
+test('node and relation labels have glyph outlines that scale with the text', () => {
   for (const [k, scale] of [
     [0.5, 0.5],
     [1, 1],
     [4, 1],
   ]) {
-    const { labels, boxes } = render(k)
+    const { labels, boxes, outlines } = render(k)
     assert.deepEqual(
       labels.map(({ font }) => font),
       [
@@ -96,16 +101,13 @@ test('all labels and backgrounds shrink with zoom and stop growing at natural si
       ],
     )
     assert.equal(labels[0].y, 60 * k + 4 * scale)
-    assert.equal(labels[0].outline, 4 * scale)
-    assert.deepEqual(boxes.slice(1), [
-      {
-        x: 150 * k - 39 * scale,
-        y: 50 * k - 9 * scale,
-        width: 78 * scale,
-        height: 18 * scale,
-        color: 'canvas',
-      },
-    ])
+    assert.equal(labels[3].x, 150 * k)
+    assert.equal(labels[3].y, 50 * k)
+    assert.deepEqual(
+      outlines,
+      labels.map(({ label, x, y }) => ({ label, x, y, width: 4 * scale, color: 'canvas' })),
+    )
+    assert.deepEqual(boxes, [{ x: 0, y: 0, width: 800, height: 600, color: 'canvas' }])
   }
 })
 
@@ -139,6 +141,7 @@ test('the overlay dims concepts outside its focus, splits shared rings and lanes
   const { labels, strokes } = render(1, undefined, {
     filtered: null,
     focus: new Set(['a', 'c']),
+    hidden: new Set(),
     outlines: [
       { id: 'urn:one', color: 'one', members: new Set(['a', 'b']) },
       { id: 'urn:two', color: 'two', members: new Set(['a', 'b', 'c']) },
@@ -149,7 +152,7 @@ test('the overlay dims concepts outside its focus, splits shared rings and lanes
     labels.slice(0, 3).map(({ label, alpha }) => [label, alpha]),
     [
       ['a', 1],
-      ['b', 0.15],
+      ['b', 0.2],
       ['c', 0.4],
     ],
   )
@@ -170,10 +173,32 @@ test('the overlay dims concepts outside its focus, splits shared rings and lanes
   assert.equal(strokes.filter(({ dashed }) => dashed).length, 1)
 })
 
+test('hidden concepts and their relations are skipped unless selected', () => {
+  const { labels, strokes } = render(1, undefined, {
+    filtered: null,
+    focus: null,
+    hidden: new Set(['a', 'b']),
+    outlines: [],
+    unmapped: new Set(),
+  })
+  assert.deepEqual(
+    labels.map(({ label }) => label),
+    ['a', 'c'],
+  )
+  assert.deepEqual(
+    strokes.map(({ path }) => path),
+    [
+      [0, 2],
+      [0, 2],
+    ],
+  )
+})
+
 test('zoomed out, lanes keep a minimum width so the relation line never covers one', () => {
   const { strokes } = render(0.3, undefined, {
     filtered: null,
     focus: null,
+    hidden: new Set(),
     outlines: ['one', 'two', 'three'].map((color) => ({
       id: `urn:${color}`,
       color,
