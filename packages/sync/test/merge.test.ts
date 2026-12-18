@@ -311,6 +311,139 @@ test('both offline drafts survive independent of arrival order; equal versions a
   assert.equal(c.read().graph.concepts[0].notes, 'B')
 })
 
+test('an earlier draft that lost stays a copy after a later draft from its device wins', () => {
+  const { a, b } = seed(create(concept, { label: 'A', notes: 'base' }))
+  const start = a.snapshot(1)
+  const one = a.write([notes('draft 1')], 110)
+  const other = b.write([notes('B')], 120)
+  const final = a.write([notes('final')], 130)
+  for (const order of [
+    [one, other, final],
+    [one, final, other],
+    [other, one, final],
+  ]) {
+    const c = replica('c')
+    c.loadSnapshot(wire(start))
+    accepts(c, ...order)
+    assert.equal(c.read().graph.concepts[0].notes, 'final')
+    assert.deepEqual(texts(c), ['B', 'draft 1'])
+  }
+})
+
+test('a note restored after a deletion outranks a concurrent edit whatever the clocks', () => {
+  for (const [time, restored] of [
+    [115, { notes: 'base' }],
+    [200, { notes: 'base' }],
+    [200, {}],
+  ] as const) {
+    const { a, b } = seed(create(concept, { label: 'A', notes: 'base' }))
+    const gone = a.write([remove(concept)], 110)
+    const restore = a.write([create(concept, { label: 'A', ...restored })], 120)
+    const edit = b.write([notes('B edit')], time)
+    const c = replica('c')
+    c.loadSnapshot(wire(a.snapshot(1)))
+    accepts(a, edit)
+    accepts(b, gone, restore)
+    accepts(c, edit)
+    for (const engine of [a, b, c]) {
+      assert.equal(engine.read().graph.concepts[0].notes, 'notes' in restored ? 'base' : undefined)
+      assert.deepEqual(texts(engine), ['B edit'])
+    }
+    const later = a.write([notes('later')], 300)
+    accepts(b, later)
+    accepts(c, later)
+    assert.deepEqual(texts(a), ['B edit'])
+    assert.deepEqual(b.read(), a.read())
+    assert.deepEqual(c.read(), a.read())
+  }
+})
+
+test('a later restore without notes empties the note and keeps the concurrent restore as a copy', () => {
+  const { a, b } = seed(create(concept, { label: 'A', notes: 'base' }))
+  const gone = a.write([remove(concept)], 110)
+  accepts(b, gone)
+  const restoreA = a.write([create(concept, { label: 'A', notes: 'A' })], 120)
+  const restoreB = b.write([create(concept, { label: 'A' })], 130)
+  accepts(a, restoreB)
+  accepts(b, restoreA)
+  for (const engine of [a, b]) {
+    assert.equal(engine.read().graph.concepts[0].notes, undefined)
+    assert.deepEqual(texts(engine), ['A'])
+  }
+  assert.deepEqual(b.read(), a.read())
+})
+
+test('drafts that each saw a different deletion fall back to clocks', () => {
+  const { a, b } = seed(create(concept, { label: 'A', notes: 'base' }))
+  const restore = (engine: MergeEngine, text: string, time: number) => [
+    engine.write([remove(concept)], time),
+    engine.write([create(concept, { label: 'A', notes: 'base' })], time + 1),
+    engine.write([notes(text)], time + 2),
+  ]
+  const fromA = restore(a, 'A draft', 110)
+  const fromB = restore(b, 'B draft', 120)
+  accepts(a, ...fromB)
+  accepts(b, ...fromA)
+  accepts(b, a.write([create(concept, { label: 'A', notes: 'final' })], 200))
+  for (const engine of [a, b]) {
+    assert.equal(engine.read().graph.concepts[0].notes, 'final')
+    assert.deepEqual(texts(engine), ['A draft', 'base'])
+  }
+  assert.deepEqual(b.read(), a.read())
+})
+
+test('compaction keeps a deletion that a pending concurrent edit has not seen', () => {
+  const { a, b } = seed(create(concept, { label: 'A', notes: 'base' }))
+  const gone = a.write([remove(concept)], 110)
+  const checkpointA = a.write([], 111)
+  const edit = b.write([notes('B edit')], 200)
+  accepts(b, gone, checkpointA)
+  const checkpointB = b.write([], 201)
+  b.compactNotes(['a', 'b'], [checkpointA, checkpointB])
+  assert.deepEqual(b.snapshot(3).payload.noteDeletions, [
+    { target: concept, dot: { device: 'a', sequence: 2 } },
+  ])
+  const c = replica('c')
+  c.loadSnapshot(wire(b.snapshot(3)))
+  const restore = a.write([create(concept, { label: 'A', notes: 'base' })], 120)
+  accepts(b, restore)
+  accepts(c, restore)
+  accepts(a, edit, checkpointB)
+  for (const engine of [a, b, c]) {
+    assert.equal(engine.read().graph.concepts[0].notes, 'base')
+    assert.deepEqual(texts(engine), ['B edit'])
+  }
+  const settled = b.write([], 131)
+  accepts(a, settled)
+  a.compactNotes(['a', 'b'], [a.write([], 130), settled])
+  assert.deepEqual(a.snapshot(5).payload.noteDeletions, [])
+})
+
+test('a stale snapshot cannot reopen comparisons that a compacted snapshot settled', () => {
+  const { a, b } = seed(create(concept, { label: 'A', notes: 'base' }))
+  const edit = b.write([notes('B edit')], 200)
+  const stale = b.snapshot(1)
+  const gone = a.write([remove(concept)], 110)
+  a.write([create(concept, { label: 'A', notes: 'base' })], 120)
+  accepts(b, gone)
+  const checkpointB = b.write([], 201)
+  accepts(a, edit, checkpointB)
+  a.compactNotes(['a', 'b'], [a.write([], 130), checkpointB])
+  const compacted = a.snapshot(2)
+  assert.deepEqual(compacted.payload.noteDeletions, [])
+  const later = a.write([notes('later')], 300)
+  for (const snapshots of [
+    [stale, compacted],
+    [compacted, stale],
+  ]) {
+    const reader = replica('c')
+    for (const snapshot of snapshots) reader.loadSnapshot(wire(snapshot))
+    accepts(reader, later)
+    assert.deepEqual(texts(reader), ['B edit'])
+    assert.deepEqual(reader.read(), a.read())
+  }
+})
+
 test('compaction waits for covered checkpoints and preserves discarded copies across snapshot joins', () => {
   const { a, b } = seed(create(concept, { label: 'A' }))
   const edit = a.write([notes('to discard')], 110)
@@ -393,6 +526,23 @@ test('unknown payload versions and malformed input do not publish partial change
   )
   assert.throws(
     () => engine.loadSnapshot({ ...snapshot, payload: { ...snapshot.payload, coverage: {} } }),
+    isError('invalid'),
+  )
+  const deletion = { target: concept, dot: { device: 'a', sequence: 2 } }
+  assert.throws(
+    () =>
+      engine.loadSnapshot({
+        ...snapshot,
+        payload: { ...snapshot.payload, noteDeletions: [deletion] },
+      }),
+    isError('invalid'),
+  )
+  a.write([remove(concept)], 110)
+  a.write([create(concept, { label: 'A' })], 120)
+  const restored = a.snapshot(3)
+  assert.deepEqual(restored.payload.noteDeletions, [deletion])
+  assert.throws(
+    () => engine.loadSnapshot({ ...restored, payload: { ...restored.payload, noteDeletions: [] } }),
     isError('invalid'),
   )
   assert.throws(

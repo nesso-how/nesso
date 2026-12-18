@@ -12,6 +12,7 @@ import {
   sequenceSchema,
   stampSchema,
   SyncError,
+  type Progress,
 } from './clock.ts'
 import {
   epochOf,
@@ -161,6 +162,29 @@ function coveredRows({ rows, ...header }: SnapshotHeader & { rows: Row[] }) {
   })
 }
 
+// Each device's latest deletion of a note target stays listed until it is stable and every
+// pending edit of that target has seen it.
+function requiredDeletions(snapshot: {
+  rows: readonly Row[]
+  noteEdits: readonly NoteEdit[]
+  noteDeletions: readonly NoteIdentity[]
+  stableNotes: Progress
+}) {
+  const listed = new Set(snapshot.noteDeletions.map(noteEditKey))
+  return snapshot.rows.every(({ target, deleted }) => {
+    if (!isNoteTarget(target)) return true
+    const key = targetKey(target)
+    const edits = snapshot.noteEdits.filter((edit) => targetKey(edit.target) === key)
+    return Object.entries(deleted).every(([device, sequence]) => {
+      const dot = { device, sequence }
+      return (
+        listed.has(noteEditKey({ target, dot })) ||
+        (sees(snapshot.stableNotes, dot) && edits.every(({ seen }) => sees(seen, dot)))
+      )
+    })
+  })
+}
+
 const snapshotPayloadSchema = z
   .strictObject({
     version: z.literal(snapshotVersion),
@@ -179,6 +203,9 @@ const snapshotPayloadSchema = z
     discardedCopies: z
       .array(identitySchema)
       .refine((copies) => distinct(copies, noteEditKey), 'Duplicate discarded copies'),
+    noteDeletions: z
+      .array(identitySchema)
+      .refine((deletions) => distinct(deletions, noteEditKey), 'Duplicate note deletions'),
   })
   .refine(coveredRows, { path: ['rows'], message: 'Uncovered entity data' })
   .refine(({ coverage, stableNotes }) => covers(coverage, stableNotes), {
@@ -207,6 +234,11 @@ const snapshotPayloadSchema = z
     ({ coverage, discardedCopies }) => discardedCopies.every(({ dot }) => sees(coverage, dot)),
     { path: ['discardedCopies'], message: 'Uncovered discarded copies' },
   )
+  .refine(({ coverage, noteDeletions }) => noteDeletions.every(({ dot }) => sees(coverage, dot)), {
+    path: ['noteDeletions'],
+    message: 'Uncovered note deletions',
+  })
+  .refine(requiredDeletions, { path: ['noteDeletions'], message: 'Missing note deletions' })
 const snapshotSchema = routingSchema.extend({ payload: snapshotPayloadSchema })
 export type Snapshot = z.infer<typeof snapshotSchema>
 
@@ -233,6 +265,12 @@ export const parseOperation = (value: unknown): Operation =>
   parseVersioned(operationSchema, operationVersion, value)
 export const parseSnapshot = (value: unknown): Snapshot =>
   parseVersioned(snapshotSchema, snapshotVersion, value)
+
+// A create resets the row, so omitted notes restore an empty note.
+export const withNotes = (change: Change): Change =>
+  change.action === 'create' && isNoteTarget(change.target) && !('notes' in change.fields)
+    ? { ...change, fields: { ...change.fields, notes: null } }
+    : change
 
 export function asNoteEdit(change: Change, edit: Edit): NoteEdit | undefined {
   if ((change.action !== 'create' && change.action !== 'patch') || !isNoteTarget(change.target))

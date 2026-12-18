@@ -23,6 +23,7 @@ import {
   parseOperation,
   parseSnapshot,
   snapshotVersion,
+  withNotes,
   type Change,
   type CopyRecord,
   type Operation,
@@ -71,8 +72,9 @@ export class MergeEngine {
       throw new SyncError('wrong-sync', [{ path: 'syncId', message: 'Unexpected sync identity' }])
   }
 
-  private apply({ device, sequence, payload: { clock, changes, seen } }: Operation): void {
+  private apply({ device, sequence, payload: { clock, seen, ...payload } }: Operation): void {
     const edit = { dot: { device, sequence }, stamp: { ...clock, device }, seen }
+    const changes = payload.changes.map(withNotes)
     this.rows.apply(changes, edit)
     this.notes.apply(changes, edit)
     this.received = { ...this.received, [device]: sequence }
@@ -107,7 +109,13 @@ export class MergeEngine {
     const { syncId, payload } = parseSnapshot(value)
     this.checkSync(syncId)
     this.rows.join(payload.rows)
-    this.notes.join(payload.stableNotes, payload.noteEdits, payload.copies, payload.discardedCopies)
+    this.notes.join(
+      payload.stableNotes,
+      payload.noteEdits,
+      payload.copies,
+      payload.discardedCopies,
+      payload.noteDeletions,
+    )
     this.received = joinProgress(this.received, payload.coverage)
     if (compareClock(payload.clock, this.clock) > 0) this.clock = payload.clock
   }
@@ -139,7 +147,7 @@ export class MergeEngine {
   }
 
   snapshot(sequence: number): Snapshot {
-    const { stableNotes, noteEdits, copies, discardedCopies } = this.notes.snapshot()
+    const { stableNotes, noteEdits, copies, discardedCopies, noteDeletions } = this.notes.snapshot()
     const byVersion = (
       a: Parameters<typeof noteEditKey>[0],
       b: Parameters<typeof noteEditKey>[0],
@@ -157,6 +165,7 @@ export class MergeEngine {
         noteEdits: noteEdits.sort(byVersion),
         copies: copies.sort(byVersion),
         discardedCopies: discardedCopies.sort(byVersion),
+        noteDeletions: noteDeletions.sort(byVersion),
       },
     })
   }
