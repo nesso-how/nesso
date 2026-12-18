@@ -10,6 +10,7 @@ export function MapDetailsSheet({ open, onClose }: { open: boolean; onClose: () 
   )
   return (
     <BottomSheet
+      className="compact-detail-sheet"
       open={open}
       onOpenChange={(next) => {
         if (!next) onClose()

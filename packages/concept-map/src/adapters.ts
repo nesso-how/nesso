@@ -98,7 +98,7 @@ const relationAppearance = (selected: boolean) => ({
   selected,
   labelStyle: {
     fontFamily: 'var(--font-sans)',
-    fontSize: 11,
+    fontSize: 'var(--nesso-relation-label-size, 11px)',
     fill: selected ? 'var(--foreground)' : 'var(--muted-foreground)',
     fillOpacity: selected ? 1 : 0.9,
   },

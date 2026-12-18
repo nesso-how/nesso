@@ -365,8 +365,57 @@
   display: inline-flex;
 }
 @media (pointer: coarse) and (max-width: 767px) {
-  .review-panel:has(.is-studying) {
-    background: color-mix(in srgb, var(--canvas), black 3%);
+  .review-panel {
+    background: var(--canvas);
+  }
+  .review-panel h1 {
+    font-size: 28px;
+    line-height: 34px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+  .review-intro,
+  .review-outcome {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .review-list {
+    margin-top: 20px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-group);
+    background: var(--background);
+    scrollbar-gutter: auto;
+  }
+  .review-list li {
+    min-height: 56px;
+    gap: 12px;
+    padding-inline: 14px;
+    border-bottom: 0;
+  }
+  .review-list li + li {
+    border-top: 1px solid var(--border);
+  }
+  .review-list .review-dot {
+    width: 14px;
+    height: 14px;
+  }
+  .review-name {
+    font-size: 16px;
+    font-weight: 500;
+  }
+  .review-time {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--muted);
+    font-size: 12px;
+  }
+  .review-start {
+    margin-top: 20px;
+  }
+  .review-start > button,
+  .review-reveal > button {
+    border-radius: 999px;
   }
   .review-deck {
     position: relative;
@@ -379,7 +428,8 @@
     content: '';
     position: absolute;
     inset: 0;
-    border-radius: var(--radius-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
     background: var(--background);
     opacity: 0.7;
     transform: translateY(14px) scale(0.95);
@@ -398,7 +448,8 @@
     margin: 0;
     overscroll-behavior: contain;
     padding: 24px 22px;
-    border-radius: var(--radius-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
     background: var(--background);
     box-shadow: var(--shadow-raised);
     touch-action: pan-y;
@@ -430,7 +481,13 @@
   .review-controls {
     border-top: 0;
     padding: 16px 20px 12px;
-    background: color-mix(in srgb, var(--canvas), black 3%);
+    background: var(--canvas);
+  }
+  .review-step {
+    font-size: 13px;
+  }
+  .review-progress {
+    height: 4px;
   }
   .review-question h1 {
     font-size: 30px;
@@ -465,6 +522,7 @@
   .review-ratings button {
     min-width: 0;
     min-height: 56px;
+    border-radius: var(--radius-surface);
     gap: 2px;
     padding: 8px 4px;
     white-space: normal;

@@ -60,7 +60,7 @@ import { newIri, relationKey } from '@nesso-how/schema'
 import { ConceptNodeView } from './ConceptNodeView'
 import { GroupNodeView } from './GroupNodeView'
 import { RelationEdgeView } from './RelationEdgeView'
-import { arrange, inViewport, type LayoutBounds } from './layout'
+import { arrange, focusBounds, inViewport, type LayoutBounds } from './layout'
 import { ConnectionPreview } from './ConnectionPreview'
 import { GraphContextMenu } from './GraphContextMenu'
 import {
@@ -91,7 +91,9 @@ const nodeTypes: NodeTypes = {
   relationGroup: GroupNodeView,
 }
 const edgeTypes = { relation: RelationEdgeView }
-const fitViewOptions = { padding: 0.3, maxZoom: 1.2 }
+const maxFitZoom = 1.2
+// A tight fit keeps a thin margin so labels stay as large as the map allows.
+const fitPadding = (tight: boolean) => (tight ? ('24px' as const) : 0.3)
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
 const multiSelectionKeys = ['Meta', 'Control', 'Shift']
 type ContextMenuTarget = Selection[number]['kind'] | 'pane' | 'selection'
@@ -124,6 +126,7 @@ export function Canvas({
   bottomInset = 0,
   floatingControls = false,
   showZoomLevel = true,
+  tightFit = false,
   conceptLabelMaxLength,
   restoreViewport = true,
   focusRef: canvas,
@@ -183,8 +186,14 @@ export function Canvas({
   const nodesInitialized = useNodesInitialized()
   const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300
   const animatedFraming = useMemo(
-    () => ({ ...fitViewOptions, duration, ease: easeOut, interpolate: 'linear' as const }),
-    [duration],
+    () => ({
+      padding: fitPadding(tightFit),
+      maxZoom: maxFitZoom,
+      duration,
+      ease: easeOut,
+      interpolate: 'linear' as const,
+    }),
+    [tightFit, duration],
   )
   const dismissing = useRef(false)
   const [editing, setEditing] = useState<{
@@ -807,11 +816,19 @@ export function Canvas({
         overview.current = false
         const initial = framing.current
         framing.current = null
+        const neighbors = graph.relations.flatMap(({ source, target }) =>
+          source === focusTarget ? [target] : target === focusTarget ? [source] : [],
+        )
+        const neighborhood = getNodesBounds([focusTarget, ...neighbors])
         void (initial ?? Promise.resolve()).then(() => {
           const { zoom } = getViewport()
+          const shown = focusBounds(bounds, neighborhood, zoom, {
+            width,
+            height: height - bottomInset,
+          })
           void setCenter(
-            bounds.x + bounds.width / 2,
-            bounds.y + bounds.height / 2 + bottomInset / 2 / zoom,
+            shown.x + shown.width / 2,
+            shown.y + shown.height / 2 + bottomInset / 2 / zoom,
             initial ? { zoom } : { zoom, duration, ease: easeOut, interpolate: 'linear' },
           )
         })
@@ -873,8 +890,8 @@ export function Canvas({
         bounds.width,
         bounds.height,
         flow.getState().minZoom,
-        fitViewOptions.maxZoom,
-        fitViewOptions.padding,
+        maxFitZoom,
+        fitPadding(tightFit),
       ),
     )
     resizingViewport.current = false
@@ -896,6 +913,7 @@ export function Canvas({
     height,
     nodesInitialized,
     setViewport,
+    tightFit,
     viewportInitialized,
     width,
   ])
