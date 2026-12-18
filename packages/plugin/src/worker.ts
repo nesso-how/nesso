@@ -1,7 +1,7 @@
 import { createPluginClient, PluginError, type ExtensionContributions } from './runtime.ts'
 import { failureMessage, pluginErrorCode } from './errors.ts'
 import { localizedText } from './i18n.ts'
-import { contributionIdsOf, validateExtension } from './module.ts'
+import { contributionIdsOf, importEntry, validateExtension } from './module.ts'
 
 const structuredIssues = (error: unknown) =>
   error instanceof Error &&
@@ -20,7 +20,7 @@ const bootstrap = async (event: MessageEvent) => {
   try {
     const module: {
       create: () => ExtensionContributions | Promise<ExtensionContributions>
-    } = await import(event.data.entry)
+    } = await importEntry(event.data.entry)
     const contributions = await module.create()
     validateExtension(contributions)
     const invoke = async ({ data }: MessageEvent) => {
