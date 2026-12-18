@@ -65,8 +65,15 @@ test('copy includes internal relations or selected relation endpoints, but not u
 })
 
 test('select all in the Graph skips hidden concepts and their relations unless selected', () => {
-  const plain = graph.concepts.map(({ id, label }) => ({ id, label }))
-  const { store } = createNessoStore({ ...graph, concepts: plain })
+  const { store } = createNessoStore({
+    concepts: graph.concepts.map(({ id, label }) => ({ id, label })),
+    relationTypes: [...graph.relationTypes],
+    relations: graph.relations.map(({ source, predicate, target }) => ({
+      source,
+      predicate,
+      target,
+    })),
+  })
   store.applyOperations([
     { kind: 'map.create', id: 'urn:map', name: 'Map', conceptIds: ['urn:a'] },
     { kind: 'map.activate', id: null },
