@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.0.0-beta.49 — 2026-12-18
+
+### Breaking Changes
+
+- **plugins:** Declare extension contributions in manifests (#557)
+  Plugin API 10.0 requires extension commands and panels
+  to be declared in `nesso.commands` and `nesso.panels`. Factories return
+  matching IDs and handlers or components. Installed 9.x plugins and their
+  private data are retained, but the plugins cannot load until updated.
+
+### Documentation
+
+- **readme:** Reframe safe plugins as a diagnostic (#560)
+
+### Features
+
+- **sync:** Add deterministic merge engine (#544)
+- **store:** Keep device view state out of the workspace (#549)
+- **plugins:** Install npm plugins on the web (#550)
+- **store:** Request persistent storage on the web (#552)
+- **graph:** Hide maps from the graph filter (#559)
+
+### Fixes
+
+- **sync:** Let restored notes outrank concurrent edits (#553)
+
+### Performance
+
+- **plugins:** Load panels without blocking startup (#558)
+
 ## 1.0.0-beta.48 — 2026-12-17
 
 ### Fixes

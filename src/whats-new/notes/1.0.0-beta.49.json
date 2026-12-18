@@ -1,0 +1,17 @@
+{
+  "en": [
+    "Use the eye icon in the Graph Inspector to hide maps or map groups without changing the layout.",
+    "Nesso opens without waiting for plugin panels to load.",
+    "Plugins that use API 9.x need an update to work with this version of Nesso. Their data stays intact."
+  ],
+  "it": [
+    "Usa l’icona dell’occhio nell’Inspector del Grafo per nascondere mappe o gruppi senza cambiare la disposizione dei concetti.",
+    "Nesso si apre senza aspettare che si carichino i pannelli dei plugin.",
+    "I plugin che usano l’API 9.x vanno aggiornati per funzionare con questa versione di Nesso. I loro dati restano intatti."
+  ],
+  "zh-CN": [
+    "点击图谱检查器中的眼睛图标即可隐藏导图或导图组，概念布局保持不变。",
+    "Nesso 启动时无需等待插件面板加载。",
+    "使用 API 9.x 的插件需要更新才能在此版本的 Nesso 中运行。插件数据会保留。"
+  ]
+}
