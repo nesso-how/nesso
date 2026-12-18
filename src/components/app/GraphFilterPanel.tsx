@@ -1,9 +1,10 @@
 import type { GraphFilterTerm, WorkspaceMap } from '@nesso-how/core'
 import { IconButton } from '@nesso-how/ui'
 import { cn } from 'cn'
-import { Check, ChevronDown, CircleSlash } from 'lucide-react'
+import { Check, ChevronDown, Eye, EyeOff } from 'lucide-react'
+import { useEffect } from 'react'
 import { useNessoStore } from '@/store'
-import { cycleTerm, filterTerms, graphOverlay, termState } from '@/store/graph-filter'
+import { filterTerms, graphOverlay, termState, toggleTerm } from '@/store/graph-filter'
 import type { HostStore } from '@/store/types'
 import { useTranslation } from '@/i18n'
 import { mapSections } from './map-sections'
@@ -11,12 +12,43 @@ import { mapSections } from './map-sections'
 const setTerms = (store: HostStore, terms: readonly GraphFilterTerm[]) =>
   store.applyOperations([{ kind: 'graph-filter.set', terms }])
 
+function HideButton({
+  store,
+  name,
+  hidden,
+  onClick,
+}: {
+  store: HostStore
+  name: string
+  hidden: boolean
+  onClick: () => void
+}) {
+  const t = useTranslation(store)
+  const label = t(hidden ? 'graphFilterShow' : 'graphFilterHide', { name })
+  return (
+    <IconButton
+      className={cn(
+        'size-5 [&_svg]:size-3.5',
+        !hidden &&
+          'opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 pointer-coarse:opacity-100',
+      )}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      {hidden ? <EyeOff /> : <Eye />}
+    </IconButton>
+  )
+}
+
 function FilterRow({
   store,
   term: { kind, id },
   name,
   count,
   color,
+  hiddenByGroup = false,
+  pointed = false,
   className,
 }: {
   store: HostStore
@@ -24,46 +56,72 @@ function FilterRow({
   name: string
   count?: number
   color?: string
+  hiddenByGroup?: boolean
+  /** The concept under the pointer in the graph belongs here. */
+  pointed?: boolean
   className?: string
 }) {
   const t = useTranslation(store)
   const terms = useNessoStore((state) => filterTerms(state.workspace), store)
   const state = termState(terms, kind, id)
-  const highlight = (mapId: string | null) =>
-    kind === 'map' && id !== null
-      ? () => store.applyOperations([{ kind: 'graph-filter.highlight', mapId }])
-      : undefined
+  const hidden = state === 'exclude'
+  const highlight = (on: boolean) =>
+    ({ kind: 'graph-filter.highlight', term: on ? { kind, id } : null }) as const
+  // A row can vanish under the pointer, for example once its last term is cleared.
+  useEffect(
+    () => () => {
+      const current = store.getState().graphHighlight
+      if (current?.kind === kind && current.id === id)
+        store.applyOperations([{ kind: 'graph-filter.highlight', term: null }])
+    },
+    [store, kind, id],
+  )
+  const preview = (on: boolean) => () =>
+    (!on || !(hidden || hiddenByGroup)) && store.applyOperations([highlight(on)])
+  const toggle = (exclude: boolean) =>
+    store.applyOperations([
+      { kind: 'graph-filter.set', terms: toggleTerm(terms, { kind, id, exclude }) },
+      highlight(!hiddenByGroup && (!exclude || hidden)),
+    ])
   return (
-    <button
-      type="button"
-      title={t('graphFilterToggle', { name })}
-      aria-label={[
-        name,
-        state && t(state === 'include' ? 'graphFilterIncluded' : 'graphFilterExcluded'),
-        count !== undefined && t('conceptCount', { count }),
-      ]
-        .filter(Boolean)
-        .join(', ')}
+    <div
       className={cn(
-        'flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded-sm px-1 text-left text-xs hover:bg-accent hover:text-foreground data-[state=exclude]:text-muted-foreground',
+        'group flex min-h-6 min-w-0 flex-1 items-center rounded-sm text-xs hover:bg-accent hover:text-foreground has-[:focus-visible]:bg-accent',
         className,
+        pointed && 'bg-accent text-foreground',
       )}
       data-state={state}
-      onClick={() => setTerms(store, cycleTerm(terms, kind, id))}
-      onPointerEnter={highlight(id)}
-      onPointerLeave={highlight(null)}
-      onFocus={highlight(id)}
-      onBlur={highlight(null)}
+      onPointerEnter={preview(true)}
+      onPointerLeave={preview(false)}
+      onFocus={preview(true)}
+      onBlur={preview(false)}
     >
-      <span className="min-w-0 flex-1 break-words in-data-[state=exclude]:line-through">
-        {name}
-      </span>
-      {color && <span className="size-2 shrink-0 rounded-full" style={{ background: color }} />}
-      <span className="flex size-3.5 shrink-0 items-center [&_svg]:size-3.5">
-        {state === 'include' && <Check className="text-foreground" />}
-        {state === 'exclude' && <CircleSlash className="text-muted-foreground" />}
-      </span>
-    </button>
+      <button
+        type="button"
+        title={t('graphFilterToggle', { name })}
+        aria-label={[
+          name,
+          state && t(hidden ? 'graphFilterHidden' : 'graphFilterIncluded'),
+          count !== undefined && t('conceptCount', { count }),
+        ]
+          .filter(Boolean)
+          .join(', ')}
+        className="flex min-h-6 min-w-0 flex-1 items-center gap-1.5 px-1 text-left outline-none"
+        onClick={() => toggle(false)}
+      >
+        <span
+          className={cn(
+            'min-w-0 flex-1 break-words',
+            (hidden || hiddenByGroup) && 'text-muted-foreground opacity-60',
+          )}
+        >
+          {name}
+        </span>
+        {color && <span className="size-2 shrink-0 rounded-full" style={{ background: color }} />}
+        {state === 'include' && <Check className="size-3.5 shrink-0 text-foreground" />}
+      </button>
+      <HideButton store={store} name={name} hidden={hidden} onClick={() => toggle(true)} />
+    </div>
   )
 }
 
@@ -74,21 +132,28 @@ function FilterGroup({
   group: { id, name, maps },
   controls,
   colors,
+  pointed,
 }: {
   store: HostStore
   group: Group
   controls: string
   colors: ReadonlyMap<string, string>
+  pointed: ReadonlySet<string>
 }) {
   const t = useTranslation(store)
   const open = useNessoStore(
-    (state) => id === null || !state.workspace.collapsedFilterGroupIds?.includes(id),
+    (state) => !state.workspace.collapsedFilterGroupIds?.includes(id),
     store,
   )
+  const hidden = useNessoStore(
+    (state) => termState(filterTerms(state.workspace), 'group', id) === 'exclude',
+    store,
+  )
+  const expandable = id !== null || maps.length > 0
   return (
     <li>
       <div className="flex items-center gap-1">
-        {id !== null && (
+        {expandable && (
           <IconButton
             className="size-4"
             aria-expanded={open}
@@ -105,11 +170,12 @@ function FilterGroup({
           store={store}
           term={{ kind: 'group', id }}
           name={name}
-          className={cn('text-muted-foreground', id === null && 'pl-5')}
+          pointed={!open && maps.some((map) => pointed.has(map.id))}
+          className={cn('text-muted-foreground', !expandable && 'pl-5')}
         />
       </div>
-      {(id !== null || maps.length > 0) && (
-        <ul id={controls} hidden={!open} className="space-y-0.5 pl-4">
+      {expandable && (
+        <ul id={controls} hidden={!open} className="space-y-0.5 pl-5">
           {!maps.length && (
             <li className="pl-1 text-xs text-muted-foreground">{t('noMapsInGroup')}</li>
           )}
@@ -121,6 +187,8 @@ function FilterGroup({
                 name={item.name}
                 count={item.members.length}
                 color={colors.get(item.id)}
+                hiddenByGroup={hidden}
+                pointed={pointed.has(item.id)}
               />
             </li>
           ))}
@@ -135,6 +203,14 @@ export function GraphFilterPanel({ store }: { store: HostStore }) {
   const workspace = useNessoStore((state) => state.workspace, store)
   const terms = filterTerms(workspace)
   const overlay = useNessoStore(graphOverlay, store)
+  const hoveredId = useNessoStore((state) => state.hoveredConceptId, store)
+  const pointed = new Set(
+    hoveredId === null
+      ? []
+      : workspace.maps.flatMap((map) =>
+          map.members.some((member) => member.id === hoveredId) ? [map.id] : [],
+        ),
+  )
   const unmapped = overlay.unmapped.size
   const { outlines } = overlay
   const colors = new Map(outlines.map(({ id, color }) => [id, color]))
@@ -170,6 +246,7 @@ export function GraphFilterPanel({ store }: { store: HostStore }) {
             group={group}
             controls={`graph-filter-group-${index}`}
             colors={colors}
+            pointed={pointed}
           />
         ))}
         {(unmapped > 0 || termState(terms, 'map', null)) && (
@@ -179,7 +256,8 @@ export function GraphFilterPanel({ store }: { store: HostStore }) {
               term={{ kind: 'map', id: null }}
               name={t('unmappedConcepts')}
               count={unmapped}
-              className="pl-5"
+              pointed={hoveredId !== null && overlay.unmapped.has(hoveredId)}
+              className="pl-5 text-muted-foreground"
             />
           </li>
         )}

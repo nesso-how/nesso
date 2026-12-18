@@ -26,7 +26,7 @@ export const workspaceArbitrary = (graph: Graph): fc.Arbitrary<WorkspaceState> =
           activeMapId: fc.constantFrom(null, ...mapIds),
           pinnedMapIds: fc.shuffledSubarray(mapIds),
           collapsedMapGroupIds: fc.subarray(groupIds),
-          collapsedFilterGroupIds: fc.subarray(groupIds),
+          collapsedFilterGroupIds: fc.subarray([null, ...groupIds]),
           graphFilterTerms: fc.shuffledSubarray([
             ...[null, ...mapIds].map((id) => ({ kind: 'map' as const, id })),
             ...[null, ...groupIds].map((id) => ({ kind: 'group' as const, id })),
@@ -159,8 +159,21 @@ export const operationArbitrary = fc.oneof(
       { maxLength: 3 },
     ),
   }),
-  fc.record({ kind: fc.constant('graph-filter.setGroupOpen'), id: group, open: fc.boolean() }),
-  fc.record({ kind: fc.constant('graph-filter.highlight'), mapId: fc.option(map) }),
+  fc.record({
+    kind: fc.constant('graph-filter.setGroupOpen'),
+    id: fc.option(group),
+    open: fc.boolean(),
+  }),
+  fc.record({ kind: fc.constant('graph.hover'), id: fc.option(concept) }),
+  fc.record({
+    kind: fc.constant('graph-filter.highlight'),
+    term: fc.option(
+      fc.oneof(
+        fc.record({ kind: fc.constant('map'), id: fc.option(map) }),
+        fc.record({ kind: fc.constant('group'), id: fc.option(group) }),
+      ),
+    ),
+  }),
 )
 
 const resolve = (state: HostState, value: unknown): unknown => {

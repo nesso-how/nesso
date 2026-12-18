@@ -16,7 +16,7 @@ import {
 } from './delta.ts'
 import { materialize, pruneCollapsedMapGroups, reconcileSelection } from './operations.ts'
 import { checkGraphChanges, checkWorkspaceChanges } from './validation.ts'
-import { pruneGraphFilter } from './graph-filter.ts'
+import { pruneGraphFilter, pruneGraphHighlight, pruneHoveredConcept } from './graph-filter.ts'
 
 export const historyLimit = 100
 
@@ -191,16 +191,16 @@ const restore = (
         )
   if (workspace !== state.workspace)
     checkWorkspaceChanges(graph, workspace, state.workspace, changes)
-  const highlightedMapId = maps.some(({ id }) => id === state.highlightedMapId)
-    ? state.highlightedMapId
-    : null
+  const graphHighlight = pruneGraphHighlight(workspace, state.graphHighlight)
+  const hoveredConceptId = pruneHoveredConcept(graph, state.hoveredConceptId)
   const mapGraph = materialize(graph, workspace, state, changes)
   return {
     ...state,
     graph,
     workspace,
     selected: reconcileSelection(mapGraph, state.selected),
-    highlightedMapId,
+    graphHighlight,
+    hoveredConceptId,
     mapGraph,
   }
 }

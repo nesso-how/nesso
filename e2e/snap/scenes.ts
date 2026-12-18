@@ -42,6 +42,7 @@ export function labels(lang: Locale) {
     asyncMap: `Async ${t('conceptCount', { count: 4 })}`,
     graph: `${t('completeGraph')} ${t('conceptCount', { count: graph.concepts.length })}`,
     coffee: graph.concepts.find(({ id }) => id === 'urn:nesso:example:coffee')!.label,
+    sleep: graph.concepts.find(({ id }) => id === 'urn:nesso:example:sleep')!.label,
     searchPlaceholder: t('searchPlaceholder'),
     mapActions: t('actionsFor', { name: coffee.name }),
     details: t('details'),
@@ -164,6 +165,27 @@ export const scenes: Record<string, Scene> = {
   graph: {
     fixture: () => [seen, { kind: 'map.activate', id: null }],
     steps: (labels, compact) => (compact ? [click('button', labels.graph)] : []),
+  },
+  'graph-relation-labels': {
+    compact: false,
+    fixture: () => [
+      seen,
+      { kind: 'map.activate', id: null },
+      {
+        kind: 'graph-filter.set',
+        terms: [
+          { kind: 'map', id: 'coffee', exclude: false },
+          { kind: 'map', id: 'rest', exclude: false },
+        ],
+      },
+      { kind: 'preferences.shortcut', action: 'search', value: 'Alt+K' },
+    ],
+    steps: (labels) => [
+      { kind: 'press', key: 'Alt+K' },
+      wait('combobox', labels.searchPlaceholder),
+      { kind: 'type', text: labels.sleep },
+      click('option', labels.sleep),
+    ],
   },
   'graph-review-link': {
     platforms: ['static-web'],

@@ -390,7 +390,7 @@ export const sameType = (
   a: GraphSnapshot['relationTypes'][number],
   b: GraphSnapshot['relationTypes'][number],
 ): boolean => a.id === b.id && a.label === b.label
-export const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
+export const sameIds = <T>(a: readonly T[], b: readonly T[]): boolean =>
   a === b || (a.length === b.length && a.every((id, index) => id === b[index]))
 export const sameMembers = (a: readonly Member[], b: readonly Member[]): boolean =>
   a === b || (a.length === b.length && a.every((member, index) => sameMember(member, b[index])))
