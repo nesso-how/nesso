@@ -1,4 +1,4 @@
-import type { WorkspaceMap } from '@nesso-how/core'
+import type { GraphSnapshot, WorkspaceMap, WorkspaceState } from '@nesso-how/core'
 import type { HostState } from './types.ts'
 import { relationKey } from '@nesso-how/schema'
 import {
@@ -101,6 +101,55 @@ const restoreViews = (
   return applyChanges(maps, patches, (map) => map.id, forward)
 }
 
+const keep = <T>(items: readonly T[], valid: (item: T) => boolean): readonly T[] =>
+  items.every(valid) ? items : items.filter(valid)
+
+type SharedViews = Pick<WorkspaceState, 'maps' | 'pinnedMapIds' | 'mapGroups'>
+
+// Another device may have removed what a restored entry refers to, so drop those references.
+const pruneDangling = (graph: GraphSnapshot, views: SharedViews) => {
+  const concepts = new Set(graph.concepts.map(({ id }) => id))
+  const types = new Set(graph.relationTypes.map(({ id }) => id))
+  const relations = keep(
+    graph.relations,
+    ({ source, target, predicate }) =>
+      concepts.has(source) && concepts.has(target) && types.has(predicate),
+  )
+  const keys = new Set(relations.map(relationKey))
+  const groups = new Set(views.mapGroups.map(({ id }) => id))
+  const maps = views.maps.map((map) => {
+    const members = keep(map.members, ({ id }) => concepts.has(id))
+    const ids = new Set(members.map(({ id }) => id))
+    const original = map.relationBends ?? []
+    const bends = keep(
+      original,
+      (bend) => keys.has(relationKey(bend)) && ids.has(bend.source) && ids.has(bend.target),
+    )
+    const group = map.groupId === undefined || groups.has(map.groupId)
+    if (members === map.members && bends === original && group) return map
+    const { relationBends: _bends, groupId, ...rest } = map
+    return {
+      ...rest,
+      members,
+      ...(bends.length ? { relationBends: bends } : {}),
+      ...(group && groupId !== undefined ? { groupId } : {}),
+    }
+  })
+  const mapIds = new Set(maps.map(({ id }) => id))
+  const pinnedMapIds = keep(views.pinnedMapIds, (id) => mapIds.has(id))
+  const pruned =
+    relations !== graph.relations ||
+    pinnedMapIds !== views.pinnedMapIds ||
+    maps.some((map, index) => map !== views.maps[index])
+  return pruned
+    ? {
+        pruned,
+        graph: relations === graph.relations ? graph : { ...graph, relations },
+        views: { ...views, maps, pinnedMapIds },
+      }
+    : { pruned, graph, views }
+}
+
 type HistoryEntry = {
   delta: DocumentDelta
   group?: string
@@ -140,7 +189,7 @@ const restore = (
     (type) => type.id,
     forward,
   )
-  const graph =
+  const restored =
     concepts === state.graph.concepts &&
     relations === state.graph.relations &&
     relationTypes === state.graph.relationTypes
@@ -153,20 +202,27 @@ const restore = (
     relations: toward(delta.relations),
     relationTypes: toward(delta.relationTypes),
   }
-  if (graph !== state.graph) checkGraphChanges(graph, changes)
-  const maps = restoreViews(state.workspace.maps, delta.maps, forward)
-  const pinnedMapIds = applyChanges(
-    state.workspace.pinnedMapIds,
-    delta.pinnedMapIds,
-    (id) => id,
-    forward,
-  )
-  const mapGroups = applyChanges(
-    state.workspace.mapGroups,
-    delta.mapGroups,
-    (group) => group.id,
-    forward,
-  )
+  const views = {
+    maps: restoreViews(state.workspace.maps, delta.maps, forward),
+    pinnedMapIds: applyChanges(
+      state.workspace.pinnedMapIds,
+      delta.pinnedMapIds,
+      (id) => id,
+      forward,
+    ),
+    mapGroups: applyChanges(
+      state.workspace.mapGroups,
+      delta.mapGroups,
+      (group) => group.id,
+      forward,
+    ),
+  }
+  const pruned = pruneDangling(restored, views)
+  const { graph } = pruned
+  const { maps, pinnedMapIds, mapGroups } = pruned.views
+  // Pruned references are not part of the recorded changes, so validate everything.
+  const exact = pruned.pruned ? undefined : changes
+  if (graph !== state.graph) checkGraphChanges(graph, exact)
   const activeMapId = maps.some((map) => map.id === state.workspace.activeMapId)
     ? state.workspace.activeMapId
     : null
@@ -189,11 +245,10 @@ const restore = (
             ...(collapsed && { collapsedMapGroupIds: collapsed }),
           }),
         )
-  if (workspace !== state.workspace)
-    checkWorkspaceChanges(graph, workspace, state.workspace, changes)
+  if (workspace !== state.workspace) checkWorkspaceChanges(graph, workspace, state.workspace, exact)
   const graphHighlight = pruneGraphHighlight(workspace, state.graphHighlight)
   const hoveredConceptId = pruneHoveredConcept(graph, state.hoveredConceptId)
-  const mapGraph = materialize(graph, workspace, state, changes)
+  const mapGraph = materialize(graph, workspace, state, exact)
   return {
     ...state,
     graph,
@@ -211,6 +266,10 @@ export const createHistory = (getState: () => HostState, publish: (next: HostSta
   const flags = () => ({ canUndo: past.length > 0, canRedo: future.length > 0 })
   return {
     flags,
+    clear: (): void => {
+      past.length = 0
+      future.length = 0
+    },
     record: (delta: DocumentDelta, group?: string, reset = false): void => {
       if (reset) {
         past.length = 0

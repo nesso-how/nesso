@@ -35,7 +35,7 @@ export type PluginStorageWrite =
 const recordId = (record: PluginStorageKey) =>
   JSON.stringify([record.scope?.kind ?? null, record.scope?.id ?? null, record.key])
 
-const pluginIdSchema = z
+export const pluginIdSchema = z
   .string()
   .max(214)
   .refine((id) => validateName(id).validForNewPackages, 'Expected a valid npm package name')

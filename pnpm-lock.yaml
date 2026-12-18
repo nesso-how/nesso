@@ -199,6 +199,9 @@ importers:
       '@nesso-how/schema':
         specifier: workspace:*
         version: link:packages/schema
+      '@nesso-how/sync':
+        specifier: workspace:*
+        version: link:packages/sync
       '@nesso-how/ui':
         specifier: workspace:*
         version: link:packages/ui

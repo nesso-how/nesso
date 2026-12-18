@@ -56,6 +56,7 @@
     "@nesso-how/knowledge-graph": "workspace:*",
     "@nesso-how/plugin": "workspace:*",
     "@nesso-how/schema": "workspace:*",
+    "@nesso-how/sync": "workspace:*",
     "@nesso-how/ui": "workspace:*",
     "builder-util-runtime": "9.7.0",
     "cn": "^0.4.0",

@@ -15,7 +15,16 @@ test('partial replacement failures roll back every record and preserve originall
   const records = Object.fromEntries(
     persistenceSections.map((section) => [section, { version: 1, section }]),
   ) as Record<PersistenceSection, unknown>
-  await assert.rejects(replacement.replace(records), /backupRestoreFailed/)
+  // Both hooks run while the journal can still roll back the replacement.
+  const hooks: boolean[] = []
+  const hook = async () => {
+    hooks.push((await readdir(directory)).includes('.nesso-restore.json'))
+  }
+  await assert.rejects(
+    replacement.replace(records, { journaled: hook, rolledBack: hook }),
+    /backupRestoreFailed/,
+  )
+  assert.deepEqual(hooks, [true, true])
   assert.equal(
     await readFile(path.join(directory, 'document.json'), 'utf8'),
     'original unreadable bytes',
@@ -48,7 +57,16 @@ test('startup rolls back an interrupted replacement, including version 1 journal
   for (const section of persistenceSections)
     await writeFile(path.join(directory, `${section}.json`), 'partly replaced')
   const replacement = createRecordReplacement(() => directory)
-  await replacement.recover()
+  let rolledBack = 0
+  const recover = () =>
+    replacement.recover(async () => {
+      // Runs while the journal can still retry the rollback.
+      assert.ok((await readdir(directory)).includes('.nesso-restore.json'))
+      rolledBack++
+    })
+  await recover()
+  await recover()
+  assert.equal(rolledBack, 1)
   for (const section of ['document', 'plugin-storage'] as const)
     assert.equal(await readFile(path.join(directory, `${section}.json`), 'utf8'), records[section])
   await assert.rejects(readFile(path.join(directory, 'preferences.json')), { code: 'ENOENT' })

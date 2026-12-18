@@ -21,6 +21,7 @@ import { connectDesktopPersistence } from './persistence/persistence.ts'
 import { appUrl, createTrustedRequest, type TrustedRequest } from './ipc.ts'
 import { createDataLocation } from './persistence/data-location/index.ts'
 import { connectDataLocation } from './persistence/data-location/ipc.ts'
+import { clearSyncReplacement, connectSync } from './sync/ipc.ts'
 import { serveAppAsset } from './shell/asset-protocol.ts'
 import { connectFiles } from './files/files.ts'
 import { connectPlugins } from './plugins/plugins.ts'
@@ -143,7 +144,9 @@ app
     connectPlugins(trusted)
     connectPluginTermination(ipcMain, trusted, () => webContents.getAllWebContents())
     const location = await createDataLocation(app.getPath('userData'))
-    await createRecordReplacement(() => location.directory()).recover()
+    await createRecordReplacement(() => location.directory()).recover(() =>
+      clearSyncReplacement(location.directory()),
+    )
     for (const error of await removeChatData(app.getPath('userData'), () => location.directory()))
       logError(error)
     connectReleaseLaunch(
@@ -160,12 +163,20 @@ app
       app.getVersion(),
       location,
     )
+    let syncFolder = (): string | undefined => undefined
     const dataLocation = connectDataLocation(
       trusted,
       location,
       () => installingUpdate() || mcp.busy(),
       automatic,
+      () => syncFolder(),
     )
+    syncFolder = connectSync(
+      trusted,
+      () => location.directory(),
+      () => dataLocation.locked() || location.state().moving,
+      dataLocation.generation,
+    ).folder
     const connectPersistence = connectDesktopPersistence(
       trusted,
       location,
