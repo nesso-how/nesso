@@ -7,8 +7,10 @@ import {
   deleteOperations,
   deletionNeedsConfirmation,
   pasteOperations,
+  selectAllInView,
   selectionCoversGraph,
 } from './commands.ts'
+import { createNessoStore } from '../store/create.ts'
 
 const graph: MapGraphSnapshot = {
   concepts: [
@@ -60,6 +62,35 @@ test('copy includes internal relations or selected relation endpoints, but not u
   assert.deepEqual(parseGraph(JSON.parse(copyGraph(graph, [selection[0]])!)).graph.relations, [])
   const plain = { ...graph, concepts: graph.concepts.map(({ id, label }) => ({ id, label })) }
   assert.deepEqual(parseGraph(JSON.parse(copyGraph(plain, selection)!)).maps, [])
+})
+
+test('select all in the Graph skips hidden concepts and their relations unless selected', () => {
+  const { store } = createNessoStore({
+    concepts: graph.concepts.map(({ id, label }) => ({ id, label })),
+    relationTypes: [...graph.relationTypes],
+    relations: graph.relations.map(({ source, predicate, target }) => ({
+      source,
+      predicate,
+      target,
+    })),
+  })
+  store.applyOperations([
+    { kind: 'map.create', id: 'urn:map', name: 'Map', conceptIds: ['urn:a'] },
+    { kind: 'map.activate', id: null },
+    { kind: 'graph-filter.set', terms: [{ kind: 'map', id: 'urn:map', exclude: true }] },
+  ])
+  const selectAll = () => {
+    selectAllInView(store)
+    return store.getState().selected.map(({ id }) => id)
+  }
+  assert.deepEqual(selectAll(), ['urn:b', 'urn:c', relationKey(graph.relations[1])])
+  store.setSelection([{ kind: 'concept', id: 'urn:a' }])
+  assert.deepEqual(selectAll(), [
+    'urn:a',
+    'urn:b',
+    'urn:c',
+    ...graph.relations.map((relation) => relationKey(relation)),
+  ])
 })
 
 test('paste positions the group at the requested point and rejects non-JSON clipboard data', () => {

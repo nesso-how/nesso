@@ -33,8 +33,9 @@ const documentV8 = documentV2.extend({ version: z.literal(8) })
 const documentV9 = documentV2.extend({ version: z.literal(9) })
 const documentV10 = documentV2.extend({ version: z.literal(10) })
 const documentV11 = documentV2.extend({ version: z.literal(11) })
-export const documentVersion = 12
-const documentV12 = documentV2.extend({ version: z.literal(documentVersion), view: z.unknown() })
+const documentV12 = documentV2.extend({ version: z.literal(12), view: z.unknown() })
+export const documentVersion = 13
+const documentV13 = documentV12.extend({ version: z.literal(documentVersion) })
 const workspaceV2 = z.looseObject({
   savedViews: z.array(z.looseObject({ conceptIds: z.array(z.string()) })),
 })
@@ -329,7 +330,7 @@ function retiredNotesPluginMapNotes(
 export function migrateDocument(
   value: unknown,
   readPluginStorage: () => unknown,
-): z.infer<typeof documentV12> {
+): z.infer<typeof documentV13> {
   const { version } = parseSettings(versionSchema, value)
   const next = (migrated: unknown) => migrateDocument(migrated, readPluginStorage)
   switch (version) {
@@ -467,8 +468,10 @@ export function migrateDocument(
       )
       return next({ ...saved, version: 12, workspace: { maps, pinnedMapIds, mapGroups }, view })
     }
+    case 12:
+      return next({ ...parseSettings(documentV12, value), version: 13 })
     case documentVersion:
-      return parseSettings(documentV12, value)
+      return parseSettings(documentV13, value)
     default:
       return fail('version', 'Unsupported storage version')
   }

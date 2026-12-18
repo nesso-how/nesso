@@ -20,7 +20,13 @@ import {
 import { fail, parsePreferences } from './settings.ts'
 import { checkGraphChanges, checkWorkspaceChanges, type GraphChanges } from './validation.ts'
 import type { HostOperation, HostState } from './types.ts'
-import { applyGraphFilterOperation, pruneGraphFilter } from './graph-filter.ts'
+import {
+  applyGraphFilterOperation,
+  applyGraphHighlight,
+  pruneGraphFilter,
+  pruneGraphHighlight,
+  pruneHoveredConcept,
+} from './graph-filter.ts'
 import {
   indexOf,
   ListEdit,
@@ -364,7 +370,8 @@ export const applyStateOperations = (
   let pluginStorage = state.pluginStorage
   let selected = state.selected
   let explicitSelection = state.selected
-  let highlightedMapId = state.highlightedMapId
+  let graphHighlight = state.graphHighlight
+  let hoveredConceptId = state.hoveredConceptId
   let reset = false
 
   const creationSource = () => {
@@ -788,7 +795,8 @@ export const applyStateOperations = (
         workspace = document.workspace
         selected = []
         explicitSelection = selected
-        highlightedMapId = null
+        graphHighlight = null
+        hoveredConceptId = null
         reset = true
         break
       }
@@ -905,8 +913,15 @@ export const applyStateOperations = (
         })
         break
       case 'graph-filter.highlight':
-        if (operation.mapId !== null && !maps.get(operation.mapId)) fail('map.id', 'Unknown map')
-        highlightedMapId = operation.mapId
+        graphHighlight = applyGraphHighlight(graphHighlight, operation.term, {
+          map: (id) => !!maps.get(id),
+          group: (id) => !!mapGroups.get(id),
+        })
+        break
+      case 'graph.hover':
+        if (operation.id !== null && !concepts.get(operation.id))
+          fail('graph.hover', 'Unknown concept')
+        hoveredConceptId = operation.id
         break
       case 'map.membership':
         if (!concepts.get(operation.conceptId)) fail('map.conceptId', 'Unknown concept')
@@ -1017,8 +1032,8 @@ export const applyStateOperations = (
     parsePreferences(preferences)
     if (samePreferences(preferences, state.preferences)) preferences = state.preferences
   }
-  if (highlightedMapId !== null && !workspace.maps.some(({ id }) => id === highlightedMapId))
-    highlightedMapId = null
+  graphHighlight = pruneGraphHighlight(workspace, graphHighlight)
+  if (candidate !== state.graph) hoveredConceptId = pruneHoveredConcept(candidate, hoveredConceptId)
   const mapGraph = materialize(candidate, workspace, state, changes)
   selected = reconcileSelection(mapGraph, selected)
   if (sameItems(selected, state.selected, (a, b) => a.kind === b.kind && a.id === b.id))
@@ -1035,7 +1050,8 @@ export const applyStateOperations = (
     selected === state.selected &&
     documentId === state.documentId &&
     pluginStorage === state.pluginStorage &&
-    highlightedMapId === state.highlightedMapId
+    graphHighlight === state.graphHighlight &&
+    hoveredConceptId === state.hoveredConceptId
   const next = unchanged
     ? state
     : {
@@ -1046,7 +1062,8 @@ export const applyStateOperations = (
         documentId,
         pluginStorage,
         selected,
-        highlightedMapId,
+        graphHighlight,
+        hoveredConceptId,
         mapGraph,
       }
   const relationRewrites = [...relationOrigins].flatMap(([after, before]) => {

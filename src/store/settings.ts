@@ -79,7 +79,7 @@ export const workspaceFieldsSchema = z.strictObject({
     )
     .optional(),
   collapsedFilterGroupIds: z
-    .array(mapSchema.shape.id)
+    .array(mapSchema.shape.id.nullable())
     .min(1)
     .refine((ids) => new Set(ids).size === ids.length, 'Duplicate group id')
     .optional(),
@@ -93,9 +93,10 @@ const checkKnown = (
   known: ReadonlySet<string>,
   message: string,
   path: string,
-  ids: readonly string[] = [],
+  ids: readonly (string | null)[] = [],
 ) => {
-  for (const [index, id] of ids.entries()) if (!known.has(id)) report([path, index], message)
+  for (const [index, id] of ids.entries())
+    if (id !== null && !known.has(id)) report([path, index], message)
 }
 
 const checkFilterTerms = (

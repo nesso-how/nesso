@@ -6,6 +6,7 @@ import { parseGraph, serializeGraph, type Graph } from '@nesso-how/schema'
 import { createNessoStore } from './create.ts'
 import { connectPersistence, loadPersistence } from './persistence.ts'
 import { documentVersion } from './migrations.ts'
+import { graphOverlay } from './graph-filter.ts'
 import {
   createDesktopStorage,
   createIndexedDbStorage,
@@ -488,7 +489,7 @@ test('version 11 documents move device-specific state from the workspace into th
   storage.records.set('document', { ...saved, workspace })
   const loaded = await loadPersistence(storage)
   const upgraded = {
-    version: 12,
+    version: documentVersion,
     documentId: saved.documentId,
     graph: saved.graph,
     workspace: { maps: saved.workspace.maps, pinnedMapIds: [], mapGroups },
@@ -516,12 +517,30 @@ test('version 11 documents move device-specific state from the workspace into th
   const empty = await loadPersistence(storage)
   assert.equal(empty.graph, null)
   assert.deepEqual(empty.upgrades?.document, {
-    version: 12,
+    version: documentVersion,
     documentId: saved.documentId,
     graph: null,
     workspace: null,
     view: null,
   })
+})
+
+test('version 12 documents keep exclusions, now hiding, and save the collapsed ungrouped filter section', async () => {
+  const storage = savedStorage()
+  const record = storage.records.get('document') as { view: object }
+  const graphFilterTerms = [{ kind: 'map', id: 'urn:map', exclude: true }]
+  const saved = { ...record, view: { ...record.view, graphFilterTerms } }
+  storage.records.set('document', { ...saved, version: 12 })
+  const loaded = await loadPersistence(storage)
+  assert.deepEqual(loaded.upgrades?.document, saved)
+  const host = registeredHost(loaded.graph!, loaded)
+  assert.deepEqual([...graphOverlay(host.store.getState()).hidden], ['urn:one', 'urn:two'])
+  const persistence = connectPersistence(host, storage, loaded)
+  host.store.applyOperations([{ kind: 'graph-filter.setGroupOpen', id: null, open: false }])
+  assert.equal(await persistence.flush(), true)
+  assert.equal((storage.backups[0].get('document') as { version: number }).version, 12)
+  assert.deepEqual((await loadPersistence(storage)).workspace?.collapsedFilterGroupIds, [null])
+  await persistence.dispose()
 })
 
 test('version 10 documents upgrade unchanged and the graph filter is saved with the workspace', async () => {

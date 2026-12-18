@@ -11,7 +11,7 @@ import {
 import { Maximize, Redo2, Undo2 } from 'lucide-react'
 import type { NessoStore, Selection } from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
-import { bounds, draw, readTheme, relationLabels } from './draw.ts'
+import { bounds, draw, readTheme, relationLabels, visibleScene } from './draw.ts'
 import type { GraphOverlay } from './overlay.ts'
 import {
   cool,
@@ -78,6 +78,7 @@ export function KnowledgeGraph({
   focusRef,
   overlay,
   onOpen,
+  onHover,
 }: {
   ref?: Ref<KnowledgeGraphHandle>
   store: Pick<NessoStore, 'getState' | 'subscribe' | 'applyOperations' | 'undo' | 'redo'>
@@ -89,6 +90,8 @@ export function KnowledgeGraph({
   focusRef?: RefObject<HTMLDivElement | null>
   overlay?: () => GraphOverlay
   onOpen?: (id: string, point: Point) => void
+  /** Reports the concept under the pointer, or null when there is none. */
+  onHover?: (id: string | null) => void
 }) {
   const t = translate(
     useSyncExternalStore(
@@ -106,11 +109,13 @@ export function KnowledgeGraph({
   const open = useRef(onOpen)
   const inset = useRef(bottomInset)
   const emphasis = useRef(overlay)
+  const hover = useRef(onHover)
   useLayoutEffect(() => {
     open.current = onOpen
     inset.current = bottomInset
     emphasis.current = overlay
-  }, [onOpen, bottomInset, overlay])
+    hover.current = onHover
+  }, [onOpen, bottomInset, overlay, onHover])
   useImperativeHandle(ref, () => ({ focusConcept: (id) => focus.current(id) }), [])
 
   useEffect(() => {
@@ -124,6 +129,17 @@ export function KnowledgeGraph({
     } = store.getState()
     let current = scene({ ...graph, maps }, layout.positions)
     let hovered: string | null = null
+    let hoveredConcept: string | null = null
+    const pointAt = (concept: string | null, next: string | null) => {
+      if (concept !== hoveredConcept) {
+        hoveredConcept = concept
+        hover.current?.(concept)
+      }
+      if (next === hovered) return
+      hovered = next
+      element.style.cursor = hovered ? 'pointer' : ''
+      invalidate()
+    }
     let pending: string[] = []
     let frame = 0
     let motion = 0
@@ -132,12 +148,25 @@ export function KnowledgeGraph({
     let rect = element.getBoundingClientRect()
     let windowSize = `${innerWidth}x${innerHeight}`
     const toCanvas = ({ x, y, k }: Transform) => ({ x: x - rect.left, y: y - rect.top, k })
+    const visible = () => {
+      const { selected } = store.getState()
+      const concepts = new Set(selected.flatMap(({ kind, id }) => (kind === 'concept' ? [id] : [])))
+      return visibleScene(current, emphasis.current?.(), concepts)
+    }
+    // The overview keeps the filter and visibility it was framed with, so filtering alone never moves it.
     let overviewFilter: GraphOverlay['filtered'] = null
+    let overviewHidden: ReadonlySet<string> = new Set()
+    const frameOverview = () => {
+      overviewFilter = emphasis.current?.().filtered ?? null
+      const shown = new Set(visible().bubbles.map(({ id }) => id))
+      overviewHidden = new Set(current.bubbles.flatMap(({ id }) => (shown.has(id) ? [] : [id])))
+    }
     const fit = () => {
       const { width, height, left, top } = rect
       const filter = overviewFilter
-      const filtered = filter && current.bubbles.filter(({ id }) => filter.has(id))
-      const bubbles = filtered?.length ? filtered : current.bubbles
+      const shown = current.bubbles.filter(({ id }) => !overviewHidden.has(id))
+      const filtered = filter && shown.filter(({ id }) => filter.has(id))
+      const bubbles = filtered?.length ? filtered : shown
       if (!bubbles.length || !width || !height) return
       const box = bounds(bubbles)
       const margin = Math.min(padding, width / 4, height / 4)
@@ -251,7 +280,7 @@ export function KnowledgeGraph({
     }
     recenter.current = () => {
       aim = undefined
-      overviewFilter = emphasis.current?.().filtered ?? null
+      frameOverview()
       const next = fit()
       if (next) move(next, true)
     }
@@ -300,7 +329,7 @@ export function KnowledgeGraph({
       const previousWindow = windowSize
       windowSize = `${innerWidth}x${innerHeight}`
       if (autoFit && (bounds.width !== rect.width || bounds.height !== rect.height)) {
-        overviewFilter = emphasis.current?.().filtered ?? null
+        frameOverview()
         stopMotion()
       } else if (!autoFit && saved && previousWindow !== windowSize) {
         // A window resize keeps the view centered; a panel resize keeps the content still.
@@ -328,14 +357,14 @@ export function KnowledgeGraph({
     const hit = (event: PointerEvent | MouseEvent) => {
       if (settling) return
       const { x, y } = world(event)
-      return current.bubbles.findLast(
+      return visible().bubbles.findLast(
         (bubble) => Math.hypot(bubble.x! - x, bubble.y! - y) <= bubble.radius + 4 / transform.k,
       )
     }
     const hitLine = (event: PointerEvent) => {
       if (settling) return
       const { x, y } = world(event)
-      return current.lines.findLast(({ source, target }) => {
+      return visible().lines.findLast(({ source, target }) => {
         const dx = target.x! - source.x!
         const dy = target.y! - source.y!
         const along = Math.max(
@@ -435,11 +464,8 @@ export function KnowledgeGraph({
         }
       }
       if (!gesture) {
-        const next = hit(event)?.id ?? hitLine(event)?.id ?? null
-        if (next === hovered) return
-        hovered = next
-        element.style.cursor = hovered ? 'pointer' : ''
-        invalidate()
+        const concept = hit(event)?.id ?? null
+        pointAt(concept, concept ?? hitLine(event)?.id ?? null)
         return
       }
       if (event.pointerId !== gesture.pointerId) return
@@ -461,8 +487,8 @@ export function KnowledgeGraph({
         })
         const [left, right] = [gesture.start.x, point.x].sort((a, b) => a - b)
         const [top, bottom] = [gesture.start.y, point.y].sort((a, b) => a - b)
-        pending = current.bubbles
-          .filter((bubble) => {
+        pending = visible()
+          .bubbles.filter((bubble) => {
             const x = bubble.x! * transform.k + transform.x
             const y = bubble.y! * transform.k + transform.y
             return x >= left && x <= right && y >= top && y <= bottom
@@ -545,11 +571,7 @@ export function KnowledgeGraph({
       if (event.key.toLowerCase() !== 'f' || event.metaKey || event.ctrlKey || event.altKey) return
       recenter.current()
     }
-    const onLeave = () => {
-      if (hovered === null) return
-      hovered = null
-      invalidate()
-    }
+    const onLeave = () => pointAt(null, null)
     const container = element.parentElement!
     element.addEventListener('pointerdown', onPointerDown)
     element.addEventListener('pointermove', onPointerMove)
@@ -569,6 +591,7 @@ export function KnowledgeGraph({
       cancelAnimationFrame(frame)
       stopMotion()
       cancelAnimationFrame(settling)
+      if (hoveredConcept !== null) hover.current?.(null)
       focus.current = () => {}
       recenter.current = () => {}
       element.removeEventListener('pointerdown', onPointerDown)
