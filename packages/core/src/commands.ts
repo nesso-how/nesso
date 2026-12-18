@@ -10,7 +10,6 @@ type WriteMethods = Omit<
   | 'applyOperations'
   | 'setViewport'
   | 'setActiveRenderer'
-  | 'resetGraph'
 >
 
 export function createWriteCommands<Commit, Created>(

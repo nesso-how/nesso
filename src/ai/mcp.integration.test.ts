@@ -833,26 +833,6 @@ test('MCP rechecks pin-only changes while approval is pending', async () => {
   f.dispose()
 })
 
-test('MCP approval does not carry over to a replacement document with the same edit delta', async () => {
-  const f = fixture()
-  const { store, previewOperations } = f.host
-  const operations = [{ kind: 'map-group.create', id: 'urn:group', name: 'Study' }] as const
-  const original = store.getState()
-  const pending = f.emit({ type: 'tool', id: 'edit', name: 'edit', input: { operations } })
-  store.resetGraph()
-  const replacement = store.getState()
-  assert.notEqual(replacement.documentId, original.documentId)
-  assert.deepEqual(
-    previewOperations(replacement, operations).delta,
-    previewOperations(original, operations).delta,
-  )
-  f.decide(true)
-  await pending
-  assert.deepEqual(f.replies.get('edit'), { value: { status: 'stale' } })
-  assert.equal(store.getState(), replacement)
-  f.dispose()
-})
-
 test('MCP edit results keep changes that exactly fill the size budget and count the rest', async () => {
   const bulk = async (extra: number) => {
     const f = fixture()

@@ -130,7 +130,6 @@ test('each renderer pins its storage generation so a restored document cannot be
   generation++
   await old.write('document', 'stale state')
   await old.backup(['preferences'])
-  await old.snapshot()
   const fresh = start()
   await fresh.read('document')
   assert.equal(calls.filter(({ channel }) => channel === 'storage:session').length, 2)
@@ -144,5 +143,4 @@ test('each renderer pins its storage generation so a restored document cannot be
     ['preferences'],
     1,
   ])
-  assert.deepEqual(calls.find(({ channel }) => channel === 'storage:snapshot')?.args, [1])
 })

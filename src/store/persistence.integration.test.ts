@@ -119,7 +119,6 @@ const setPluginData = (host: ReturnType<typeof createNessoStore>, value: string,
       kind: 'plugin-storage.set',
       pluginId: 'nesso-plugin-example',
       local: false,
-      documentId: host.store.getState().documentId,
       revision,
       record: { key: 'settings', value },
     },
@@ -875,9 +874,10 @@ test('durable state round-trips without rewriting restored records or persisting
   await reopenedPersistence.dispose()
   assert.deepEqual(storage.writes, [])
   const preferences = host.store.getState().preferences
-  host.store.resetGraph()
+  host.store.applyOperations([{ kind: 'document.reset', id: 'urn:fresh' }])
   await persistence.flush()
   const reset = await loadPersistence(storage)
+  assert.equal(reset.documentId, reopened.documentId)
   assert.equal(reset.graph?.concepts.length, 1)
   assert.deepEqual(reset.workspace, {
     activeMapId: reset.workspace?.maps[0].id,
@@ -1248,7 +1248,6 @@ test('storage failures preserve records and allow retrying the latest edits', as
       await storage.backup()
       return { value: null }
     },
-    snapshot: async () => ({ value: null }),
   })
   const host = registeredHost(fixture())
   const persistence = connectPersistence(host, limited, await loadPersistence(limited))

@@ -71,7 +71,6 @@ export function connectExtensionChannel(
   const notifications: { id: string; tone: 'info' | 'warning' }[] = []
   const instanceId = crypto.randomUUID()
   const target = grant.invocation.mapId
-  const documentId = store.getState().documentId
   let previous = store.getState()
   let revision = 0
   let registered = false
@@ -157,14 +156,10 @@ export function connectExtensionChannel(
   }
   const unsubscribe = store.subscribe(() => {
     const state = store.getState()
-    if (
-      state.documentEpoch !== previous.documentEpoch ||
-      state.documentId !== documentId ||
-      (target !== null && !state.workspace.maps.some(({ id }) => id === target))
-    ) {
+    if (target !== null && !state.workspace.maps.some(({ id }) => id === target)) {
       failed(
         new PluginError('stale-context', [
-          { path: 'extension', message: 'The extension document or target map changed' },
+          { path: 'extension', message: 'The extension target map no longer exists' },
         ]),
       )
       return
@@ -289,10 +284,10 @@ export function connectExtensionChannel(
       const before = snapshot().revision
       if (message.method === 'storage.set') {
         const { revision, ...record } = message.params
-        commit([{ kind: 'plugin-storage.set', pluginId, local, documentId, revision, record }])
+        commit([{ kind: 'plugin-storage.set', pluginId, local, revision, record }])
       } else {
         const { revision, ...key } = message.params
-        commit([{ kind: 'plugin-storage.delete', pluginId, local, documentId, revision, key }])
+        commit([{ kind: 'plugin-storage.delete', pluginId, local, revision, key }])
       }
       const revision = snapshot().revision
       return { revision, changed: revision !== before }

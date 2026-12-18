@@ -338,7 +338,7 @@ Await all storage calls before `run` returns. A successful call means the change
 
 #### Data lifecycle
 
-- A document has a persistent identity stored outside the graph JSON-LD, and resetting the document creates a new identity and empty plugin storage. If a saved identity does not match, Nesso reports and protects it and never attaches that data silently to another document.
+- A document has a persistent identity stored outside the graph JSON-LD. If a saved identity does not match, Nesso reports and protects it and never attaches that data silently to another document.
 - Renaming a map or changing its membership leaves scoped records unchanged. Removing a map keeps concept data.
 - Deleting a concept or map keeps its records, across restarts and backup restoration too. Document Undo/Redo can bring the entity back during the current app session, and its records then reconnect through the same ID, although private storage changes themselves stay out of graph history. A different entity created with the same name does not pick up the old records.
 - Use scopes for concept or map data, logs included, because Nesso does not interpret IDs embedded in keys or payloads. It never deletes orphaned records automatically, so your plugin must clean them up itself.

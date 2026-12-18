@@ -21,7 +21,6 @@ export type PluginStorageWrite =
       readonly kind: 'plugin-storage.set'
       readonly pluginId: string
       readonly local: boolean
-      readonly documentId: string
       readonly revision: number
       readonly record: PluginStorageRecord
     }
@@ -29,7 +28,6 @@ export type PluginStorageWrite =
       readonly kind: 'plugin-storage.delete'
       readonly pluginId: string
       readonly local: boolean
-      readonly documentId: string
       readonly revision: number
       readonly key: PluginStorageKey
     }

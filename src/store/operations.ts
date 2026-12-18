@@ -366,7 +366,6 @@ export const applyStateOperations = (
     )
   let workspace = state.workspace
   let preferences = state.preferences
-  let documentId = state.documentId
   let pluginStorage = state.pluginStorage
   let selected = state.selected
   let explicitSelection = state.selected
@@ -623,8 +622,6 @@ export const applyStateOperations = (
     switch (operation.kind) {
       case 'plugin-storage.set':
       case 'plugin-storage.delete':
-        if (operation.documentId !== documentId)
-          fail('storage.documentId', 'Plugin storage belongs to another document')
         pluginStorage = applyPluginStorage(
           pluginStorage,
           operation,
@@ -775,7 +772,6 @@ export const applyStateOperations = (
         break
       case 'document.reset': {
         const document = newDocument(operation.id, newIri())
-        documentId = newIri()
         pluginStorage = []
         relationOrigins.clear()
         concepts = new ListEdit(document.graph.concepts, (item) => item.id, sameConcept)
@@ -1048,7 +1044,6 @@ export const applyStateOperations = (
     workspace === state.workspace &&
     preferences === state.preferences &&
     selected === state.selected &&
-    documentId === state.documentId &&
     pluginStorage === state.pluginStorage &&
     graphHighlight === state.graphHighlight &&
     hoveredConceptId === state.hoveredConceptId
@@ -1059,7 +1054,6 @@ export const applyStateOperations = (
         graph: candidate,
         workspace,
         preferences,
-        documentId,
         pluginStorage,
         selected,
         graphHighlight,

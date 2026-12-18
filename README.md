@@ -44,7 +44,7 @@ Nesso is still in beta, so we'd love to hear what worked for you and what got in
 
 On your device. The desktop app keeps your graph and workspace in a data folder that you can find or move under **Settings → General → Local data**, while the web demo stores its data in your browser. Nesso has no accounts and doesn't host your graph.
 
-To share concepts and relations, export them as JSON-LD. A backup goes further and also brings back your workspace, map notes, and review progress. On desktop, Nesso backs up automatically every 15 minutes and before a reset or restore, keeping the latest ten copies. You can choose where backups go, or restore one, under **Local data → Backup**.
+To share concepts and relations, export them as JSON-LD. A backup goes further and also brings back your workspace, map notes, and review progress. On desktop, Nesso backs up automatically every 15 minutes and before a restore, keeping the latest ten copies. You can choose where backups go, or restore one, under **Local data → Backup**.
 
 ### Can I sync Nesso across devices?
 

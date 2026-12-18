@@ -1,5 +1,4 @@
 import { createWriteCommands, type NessoStore } from '@nesso-how/core'
-import { newIri } from '@nesso-how/schema'
 import { conceptPlacementOffset } from './operations.ts'
 
 export const createCommands = (
@@ -11,5 +10,4 @@ export const createCommands = (
   setViewport: (rendererId, value, mapId) =>
     applyOperations([{ kind: 'viewport.set', rendererId, value, mapId }]),
   setActiveRenderer: (id) => applyOperations([{ kind: 'preferences.renderer', id }]),
-  resetGraph: () => applyOperations([{ kind: 'document.reset', id: newIri() }]),
 })
