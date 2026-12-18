@@ -548,6 +548,7 @@
   "newMapNamed": "Nuova mappa “{{name}}”",
   "createMapHint": "Scrivi un nome per creare una mappa.",
   "connectionsInMap": "Connessioni in questa mappa",
+  "mapsContainingConcept": "Mappe con questo concetto",
   "noConnectionsInMap": "Nessuna connessione in questa mappa.",
   "backTo": "Torna a {{name}}",
   "expandSheet": "Espandi",

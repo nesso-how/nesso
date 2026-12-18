@@ -83,7 +83,7 @@ export function MapBar({
 export function PanelBar({ title }: { title: string }) {
   const t = useTranslation()
   return (
-    <PanelHeader size="lg" actions={null} className="compact-panel-bar gap-1 bg-background px-1">
+    <PanelHeader size="lg" actions={null} className="compact-panel-bar gap-1 bg-canvas px-1">
       <IconButton
         className="min-h-11 min-w-11 text-foreground [&_svg]:size-6"
         aria-label={t('close')}

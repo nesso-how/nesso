@@ -1,6 +1,6 @@
 import type { WorkspaceMap } from '@nesso-how/core'
 import { relationKey } from '@nesso-how/schema'
-import { Button, IconButton, PanelHeader, conceptColor } from '@nesso-how/ui'
+import { Button, IconButton, conceptColor } from '@nesso-how/ui'
 import { ChevronRight, Moon, Search, Share, Sun } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from '@/i18n'
@@ -42,29 +42,30 @@ function MapPreview({ map }: { map: WorkspaceMap }) {
     height,
   }
   return (
-    <svg
-      aria-hidden="true"
-      className="explore-preview"
-      viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}
-      preserveAspectRatio="xMidYMid meet"
-    >
-      {relations.map((relation) => {
-        const a = positions.get(relation.source)
-        const b = positions.get(relation.target)
-        return a && b && <line key={relationKey(relation)} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
-      })}
-      {map.members.map(({ id, position, color }) => (
-        <rect
-          key={id}
-          x={position.x - 50}
-          y={position.y - 22}
-          width={100}
-          height={44}
-          rx={8}
-          style={{ fill: color ? conceptColor(color).background : 'var(--background)' }}
-        />
-      ))}
-    </svg>
+    <span className="explore-card-art" aria-hidden="true">
+      <svg
+        className="explore-preview"
+        viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}
+        preserveAspectRatio="xMidYMid meet"
+      >
+        {relations.map((relation) => {
+          const a = positions.get(relation.source)
+          const b = positions.get(relation.target)
+          return a && b && <line key={relationKey(relation)} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+        })}
+        {map.members.map(({ id, position, color }) => (
+          <rect
+            key={id}
+            x={position.x - 50}
+            y={position.y - 22}
+            width={100}
+            height={44}
+            rx={8}
+            style={{ fill: color ? conceptColor(color).background : 'var(--background)' }}
+          />
+        ))}
+      </svg>
+    </span>
   )
 }
 
@@ -81,7 +82,7 @@ function Section({
     <section className="flex flex-col gap-2.5">
       <h2 className="explore-heading">
         {label}
-        {count !== undefined && <span>{count}</span>}
+        {count !== undefined && <span className="explore-count">{count}</span>}
       </h2>
       <div className="explore-group">{children}</div>
     </section>
@@ -100,14 +101,10 @@ function Row({
   onClick: () => void
 }) {
   return (
-    <button
-      type="button"
-      className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left active:bg-muted"
-      onClick={onClick}
-    >
+    <button type="button" className="explore-row" onClick={onClick}>
       <span className="explore-icon">{lead}</span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-base leading-[22px] break-words">{title}</span>
+        <span className="text-base leading-snug font-medium wrap-break-word">{title}</span>
         <span className="truncate text-sm leading-5 text-muted-foreground">{detail}</span>
       </span>
       <ChevronRight aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />
@@ -160,27 +157,50 @@ export function Explore({
 
   return (
     <div className="explore">
-      <PanelHeader size="lg" actions={null} className="pr-1">
-        <h1 className="min-w-0 flex-1 truncate text-[17px] leading-6 font-[550]">{t('explore')}</h1>
-        <IconButton
-          className="min-h-11 min-w-11 text-foreground [&_svg]:size-[22px]"
-          aria-label={t(dark ? 'useLightAppearance' : 'useDarkAppearance')}
-          title={t(dark ? 'useLightAppearance' : 'useDarkAppearance')}
-          onClick={() =>
-            host.store.applyOperations([
-              { kind: 'preferences.appearance', value: dark ? 'light' : 'dark' },
-            ])
-          }
-        >
-          {dark ? <Sun /> : <Moon />}
-        </IconButton>
-      </PanelHeader>
       <div className="explore-scroll nesso-scroll">
-        <button type="button" className="explore-search" onClick={onSearch}>
-          <Search aria-hidden="true" className="size-5 shrink-0" />
-          <span className="truncate">{t('searchPlaceholder')}</span>
-        </button>
-        <div className="explore-group -mt-5">
+        <div className="flex flex-col gap-3">
+          <header className="explore-header">
+            <h1>{t('explore')}</h1>
+            <IconButton
+              className="explore-appearance"
+              aria-label={t(dark ? 'useLightAppearance' : 'useDarkAppearance')}
+              title={t(dark ? 'useLightAppearance' : 'useDarkAppearance')}
+              onClick={() =>
+                host.store.applyOperations([
+                  { kind: 'preferences.appearance', value: dark ? 'light' : 'dark' },
+                ])
+              }
+            >
+              {dark ? <Sun /> : <Moon />}
+            </IconButton>
+          </header>
+          <button type="button" className="explore-search" onClick={onSearch}>
+            <Search aria-hidden="true" className="size-5 shrink-0" />
+            <span className="truncate">{t('searchPlaceholder')}</span>
+          </button>
+        </div>
+        {last && (
+          <section className="flex flex-col gap-2.5">
+            <h2 className="explore-heading">{t('lastMap')}</h2>
+            <button type="button" className="explore-card" onClick={() => openMap(last.id)}>
+              <MapPreview map={last} />
+              <span className="flex items-center gap-3 px-3 py-2.5">
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="text-xl leading-tight font-semibold wrap-break-word">
+                    {last.name}
+                  </span>
+                  <span className="text-sm leading-5 text-muted-foreground">
+                    {t('conceptCount', { count: last.members.length })}
+                  </span>
+                </span>
+                <span className="explore-card-arrow">
+                  <ChevronRight aria-hidden="true" className="size-5" />
+                </span>
+              </span>
+            </button>
+          </section>
+        )}
+        <div className="explore-group explore-graph">
           <Row
             lead={<CanvasIcon map={false} />}
             title={t('completeGraph')}
@@ -188,28 +208,6 @@ export function Explore({
             onClick={() => openMap(null)}
           />
         </div>
-        {last && (
-          <section className="flex flex-col gap-2.5">
-            <h2 className="explore-heading">{t('lastMap')}</h2>
-            <button type="button" className="explore-card" onClick={() => openMap(last.id)}>
-              <div className="explore-card-art">
-                <MapPreview map={last} />
-              </div>
-              <div className="flex items-center gap-3 px-4 py-3.5">
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-[17px] leading-6 font-[550] break-words">{last.name}</span>
-                  <span className="text-sm leading-5 text-muted-foreground">
-                    {t('conceptCount', { count: last.members.length })}
-                  </span>
-                </span>
-                <ChevronRight
-                  aria-hidden="true"
-                  className="size-5 shrink-0 text-muted-foreground"
-                />
-              </div>
-            </button>
-          </section>
-        )}
         {pinned.length > 0 && (
           <Section label={t('pinnedMaps')} count={pinned.length}>
             {pinned.map(mapRow)}
@@ -225,7 +223,7 @@ export function Explore({
         <footer className="explore-footer">
           <Button
             variant="outline"
-            className="min-h-11 w-full text-[15px] [&_svg]:size-4"
+            className="explore-share"
             onClick={() => void share(t('shareText'), t('linkCopied'), t('shareFailed'))}
           >
             <Share />

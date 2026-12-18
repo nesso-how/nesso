@@ -11,7 +11,7 @@ import {
 import { Maximize, Redo2, Undo2 } from 'lucide-react'
 import type { NessoStore, Selection } from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
-import { bounds, draw, readTheme, relationLabels, visibleScene } from './draw.ts'
+import { bounds, draw, labelFont, readTheme, relationLabels, visibleScene } from './draw.ts'
 import type { GraphOverlay } from './overlay.ts'
 import {
   cool,
@@ -29,7 +29,8 @@ export type { KnowledgeGraphLayout } from './layout.ts'
 export type KnowledgeGraphHandle = { readonly focusConcept: (id: string) => void }
 type Point = { readonly x: number; readonly y: number }
 
-const padding = 48
+const desktopFit = { padding: 48, maxZoom: 1.2 }
+const compactFit = { padding: 24, maxZoom: 2 }
 const duration = 300
 const budget = 12
 
@@ -74,6 +75,7 @@ export function KnowledgeGraph({
   readOnly = false,
   floatingControls = false,
   showZoomLevel = true,
+  tightFit = false,
   bottomInset = 0,
   focusRef,
   overlay,
@@ -86,6 +88,8 @@ export function KnowledgeGraph({
   readOnly?: boolean
   floatingControls?: boolean
   showZoomLevel?: boolean
+  /** Fits with a thin margin, measured labels and a higher zoom limit. */
+  tightFit?: boolean
   bottomInset?: number
   focusRef?: RefObject<HTMLDivElement | null>
   overlay?: () => GraphOverlay
@@ -161,6 +165,16 @@ export function KnowledgeGraph({
       const shown = new Set(visible().bubbles.map(({ id }) => id))
       overviewHidden = new Set(current.bubbles.flatMap(({ id }) => (shown.has(id) ? [] : [id])))
     }
+    const labelWidths = new Map<string, number>()
+    const measureLabel = (label: string) => {
+      const cached = labelWidths.get(label)
+      if (cached !== undefined) return cached
+      const font = getComputedStyle(element).getPropertyValue('--font-sans')
+      context.font = labelFont({ 'font-sans': font }, 600)
+      const width = context.measureText(label).width
+      labelWidths.set(label, width)
+      return width
+    }
     const fit = () => {
       const { width, height, left, top } = rect
       const filter = overviewFilter
@@ -168,9 +182,14 @@ export function KnowledgeGraph({
       const filtered = filter && shown.filter(({ id }) => filter.has(id))
       const bubbles = filtered?.length ? filtered : shown
       if (!bubbles.length || !width || !height) return
-      const box = bounds(bubbles)
-      const margin = Math.min(padding, width / 4, height / 4)
-      const k = Math.min(1.2, (width - margin * 2) / box.width, (height - margin * 2) / box.height)
+      const options = tightFit ? compactFit : desktopFit
+      const box = bounds(bubbles, tightFit ? measureLabel : undefined)
+      const margin = Math.min(options.padding, width / 4, height / 4)
+      const k = Math.min(
+        options.maxZoom,
+        (width - margin * 2) / box.width,
+        (height - margin * 2) / box.height,
+      )
       return {
         k,
         x: left + width / 2 - (box.x + box.width / 2) * k,
@@ -306,6 +325,7 @@ export function KnowledgeGraph({
       ) {
         graph = state.mapGraph
         maps = state.workspace.maps
+        labelWidths.clear()
         const lines = new Set(current.lines.map(({ id }) => id))
         const next = scene({ ...graph, maps }, layout.positions, current.byId)
         const changed =
@@ -347,8 +367,13 @@ export function KnowledgeGraph({
       render()
     })
     resize.observe(element)
-    const restyle = new MutationObserver(invalidate)
+    const invalidateMeasurements = () => {
+      labelWidths.clear()
+      invalidate()
+    }
+    const restyle = new MutationObserver(invalidateMeasurements)
     restyle.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
+    document.fonts.addEventListener('loadingdone', invalidateMeasurements)
     const pointer = ({ clientX, clientY }: MouseEvent) => ({ x: clientX, y: clientY })
     const world = (event: PointerEvent | MouseEvent) => {
       const point = pointer(event)
@@ -588,6 +613,7 @@ export function KnowledgeGraph({
       unsubscribe()
       resize.disconnect()
       restyle.disconnect()
+      document.fonts.removeEventListener('loadingdone', invalidateMeasurements)
       cancelAnimationFrame(frame)
       stopMotion()
       cancelAnimationFrame(settling)
@@ -604,7 +630,7 @@ export function KnowledgeGraph({
       element.removeEventListener('wheel', onWheel)
       container.removeEventListener('keydown', onKeyDown)
     }
-  }, [store, layout, focusRef, readOnly])
+  }, [store, layout, focusRef, readOnly, tightFit])
 
   return (
     <div

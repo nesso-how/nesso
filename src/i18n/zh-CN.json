@@ -492,6 +492,7 @@
   "newMapNamed": "新建导图“{{name}}”",
   "createMapHint": "输入名称以创建导图。",
   "connectionsInMap": "此导图中的连接",
+  "mapsContainingConcept": "包含此概念的导图",
   "noConnectionsInMap": "此导图中没有连接。",
   "backTo": "返回 {{name}}",
   "expandSheet": "展开",

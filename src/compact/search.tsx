@@ -24,9 +24,11 @@ function Result({ result, excerpt, highlight }: SearchResultProps) {
           <CanvasIcon map={result.id !== null} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-base leading-[22px] break-words">{highlight(result.label)}</span>
+          <span className="text-base leading-snug font-medium wrap-break-word">
+            {highlight(result.label)}
+          </span>
           {excerpt && (
-            <span className="truncate text-sm leading-5 text-muted-foreground">{excerpt}</span>
+            <span className="line-clamp-2 text-sm leading-5 text-muted-foreground">{excerpt}</span>
           )}
           <span className="truncate text-sm leading-5 text-muted-foreground">
             {t('conceptCount', { count: result.count })}
@@ -48,13 +50,15 @@ function Result({ result, excerpt, highlight }: SearchResultProps) {
       : null)
   return (
     <ComboboxItem value={result} className="search-row">
-      <ConceptSwatch color={result.color ?? color} />
+      <span className="explore-icon">
+        <ConceptSwatch color={result.color ?? color} className="compact-connection-swatch" />
+      </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-base leading-[22px] break-words">
+        <span className="text-base leading-snug font-medium wrap-break-word">
           {highlight(result.label || t('concept'))}
         </span>
         {detail && (
-          <span className="truncate text-sm leading-5 text-muted-foreground">{detail}</span>
+          <span className="line-clamp-2 text-sm leading-5 text-muted-foreground">{detail}</span>
         )}
       </span>
     </ComboboxItem>

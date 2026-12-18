@@ -28,6 +28,8 @@
 @layer base {
   :root {
     --radius-surface: 16px;
+    --radius-group: 20px;
+    --radius-card: 24px;
     --shadow-raised:
       0 1px 2px color-mix(in srgb, var(--shadow) 50%, transparent),
       0 4px 12px color-mix(in srgb, var(--shadow) 75%, transparent);

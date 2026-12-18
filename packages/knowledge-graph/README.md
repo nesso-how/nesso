@@ -18,6 +18,6 @@ Selection goes through the injected store, so the host's inspector, deletion rul
 
 ## API
 
-- `KnowledgeGraph({ store, layout, readOnly?, focusRef?, onOpen?, ref? })`: renders the graph. `ref` exposes `focusConcept(id)`, which centers a concept. See [src/index.tsx](src/index.tsx).
+- `KnowledgeGraph({ store, layout, readOnly?, tightFit?, focusRef?, onOpen?, ref? })`: renders the graph. `tightFit` fits it with a thinner margin, measured label widths, and a higher zoom limit, for small screens. `ref` exposes `focusConcept(id)`, which centers a concept. See [src/index.tsx](src/index.tsx).
 - `settle(graph, layout)` and `mapPositions(layout, ids)` from `@nesso-how/knowledge-graph/layout`: `settle` completes the cached layout synchronously without rendering, using `graph.maps` for grouping when provided. `mapPositions` scales cached positions to seed a new map. See [src/layout.ts](src/layout.ts).
 - `renderKnowledgeGraphImage({ state, layout, theme, scale?, signal })` from `@nesso-how/knowledge-graph/image`: returns a canvas of the settled graph, using `state.workspace.maps` for grouping and the same pixel budget as map images. See [src/image.ts](src/image.ts).
