@@ -70,13 +70,13 @@ Giving plugins full access to the app would make some features easier to build, 
 
 ## Troubleshooting
 
-If a suspected plugin problem prevents startup, quit Nesso completely and relaunch it with `--safe-plugins`:
+Installed plugins run code only when you use one of their commands or panels, so a faulty plugin can't stop Nesso from starting. To check whether a problem comes from your plugins, quit Nesso completely and relaunch it with `--safe-plugins`:
 
 - **macOS:** `open -a Nesso --args --safe-plugins`
 - **Windows (PowerShell):** `& "C:\path\to\Nesso.exe" --safe-plugins`
 - **Linux:** `nesso --safe-plugins`, or `./Nesso-<arch>.AppImage --safe-plugins` for an AppImage.
 
-Nesso then starts without loading installed plugins, though your plugins and documents stay as they are. To go back to normal, quit and relaunch without the flag.
+Nesso then starts without loading installed plugins, though your plugins and documents stay as they are. To go back to normal, quit and relaunch without the flag. If a plugin turns out to be the cause, disable or remove it in **Settings → Plugins**.
 
 To report a bug, open a [bug report](https://github.com/nesso-how/nesso/issues/new/choose) and attach the logs, which you'll find on desktop under **Help → Open Logs Folder**. Suspected vulnerabilities go through the [private reporting channel](SECURITY.md) instead.
 
