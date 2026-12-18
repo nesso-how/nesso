@@ -4,7 +4,6 @@ import { Quiz } from './Quiz.js'
 export const create = (): ExtensionContributions => {
   const uppercase: Command = {
     id: 'uppercase-labels',
-    label: { en: 'Uppercase labels' },
     run: async ({ document }) => {
       const state = document.getState()
 
@@ -22,9 +21,7 @@ export const create = (): ExtensionContributions => {
 
   const quiz: Panel = {
     id: 'concept-quiz',
-    label: { en: 'Concept Quiz' },
     component: Quiz,
-    icon: 'play',
   }
 
   return { commands: [uppercase], panels: [quiz] }

@@ -34,9 +34,7 @@ export function labels(lang: Locale) {
   const coffee = workspace.maps.find(({ id }) => id === 'coffee')!
   const rest = workspace.maps.find(({ id }) => id === 'rest')!
   const filterRow = (map: typeof coffee) => `${map.name}, ${t('conceptCount', { count: 5 })}`
-  const name = ({ i18n }: { i18n: { metadata: { name: Partial<Record<Locale, string>> } } }) =>
-    i18n.metadata.name[lang] ?? i18n.metadata.name.en!
-  const review = name(reviewPackage)
+  const review = reviewPackage.nesso.panels[0].label
   return {
     coffeeMap: `${coffee.name} ${t('conceptCount', { count: coffee.members.length })}`,
     coffeeFilter: filterRow(coffee),
@@ -49,9 +47,8 @@ export function labels(lang: Locale) {
     details: t('details'),
     quiz: 'Concept Quiz',
     quizShowConcept: 'Show concept',
-    reviewTab: review,
-    unavailableReview: `${review} ${reviewPackage.name}@${reviewPackage.version} ${t('pluginOriginBuiltIn')} ${t('pluginUnavailable')}`,
-    pluginUnavailableDescription: t('pluginUnavailableDescription'),
+    reviewTab: review[lang] ?? review.en,
+    pluginPanelFailed: t('pluginPanelFailed'),
     start: reviewMessages[lang].start,
     settings: t('settings'),
     plugins: t('plugins'),
@@ -302,10 +299,8 @@ export const scenes: Record<string, Scene> = {
     ...desktopSettings,
     blockedAsset: '/preinstalled/review/index.js',
     steps: (labels) => [
-      click('button', labels.settings),
-      click('button', labels.plugins),
-      click('button', labels.unavailableReview),
-      wait('StaticText', labels.pluginUnavailableDescription),
+      click('tab', labels.reviewTab),
+      wait('StaticText', labels.pluginPanelFailed),
     ],
   },
   review: {

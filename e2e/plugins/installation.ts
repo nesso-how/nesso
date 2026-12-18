@@ -162,7 +162,6 @@ type InstallState = {
   versions: Map<string, string>
   fault: boolean
   checkFault: boolean
-  brokenActions: boolean
   metadataRequests: number
   searches: { query: string; offset: number }[]
   releaseSearch?: () => void
@@ -170,15 +169,13 @@ type InstallState = {
   saved: Map<string, unknown>
 }
 
-async function buildFixture(state: InstallState, name: string, version: string) {
+async function buildFixture(name: string, version: string) {
   const kind = kinds.find((kind) => name === `test-${kind}`)
   assert.ok(kind)
   const entry = kind === 'extension' ? 'index.js' : 'definition.json'
   const content =
     kind === 'extension'
-      ? state.brokenActions
-        ? 'export function create(){throw Object.assign(new Error("Hidden"),{issues:[{path:"create",message:"Broken plugin discovery"}]})}'
-        : 'export function create(){return {commands:[{id:"test-action",label:{en:"Test action"},async run({document}){const concept=document.getState().mapGraph.concepts[0];await document.setConceptLabel(concept.id,concept.label+"!");while(true){}}}]}}'
+      ? 'export function create(){return {commands:[{id:"test-action",async run({document}){const concept=document.getState().mapGraph.concepts[0];await document.setConceptLabel(concept.id,concept.label+"!");while(true){}}}]}}'
       : JSON.stringify(
           kind === 'theme'
             ? { ...theme, id: 'test-theme' }
@@ -204,6 +201,9 @@ async function buildFixture(state: InstallState, name: string, version: string) 
         entry,
         writes: kind === 'extension' ? ['concept.label'] : [],
         capabilities: kind === 'extension' && version >= '1.2.0' ? ['notifications'] : [],
+        ...(kind === 'extension'
+          ? { commands: [{ id: 'test-action', label: { en: 'Test action' } }] }
+          : {}),
       },
       i18n: {
         metadata: {
@@ -222,7 +222,6 @@ function setupInstallation(window: BrowserWindow, saved: Map<string, unknown>): 
     versions: new Map(kinds.map((kind) => [`test-${kind}`, '1.0.0'])),
     fault: false,
     checkFault: false,
-    brokenActions: false,
     metadataRequests: 0,
     searches: [],
     openedLinks: [],
@@ -237,7 +236,7 @@ function setupInstallation(window: BrowserWindow, saved: Map<string, unknown>): 
       throw new ElectronError([{ path: 'npm', message: 'Acquisition validation failed' }])
     const { name, version } = parsePackageIdentity(input)
     return {
-      ...(await buildFixture(state, name, version)),
+      ...(await buildFixture(name, version)),
       npmIntegrity: `sha512-${Buffer.alloc(64).toString('base64')}`,
     }
   })
@@ -249,7 +248,7 @@ function setupInstallation(window: BrowserWindow, saved: Map<string, unknown>): 
     if (query === 'error') return { issues: [{ path: 'npm', message: 'Search failed' }] }
     const packages = await Promise.all(
       [...state.versions].map(async ([name, version]) => {
-        const { nesso, i18n, author, repository } = await buildFixture(state, name, version)
+        const { nesso, i18n, author, repository } = await buildFixture(name, version)
         return { name, version, nesso, i18n, author, repository }
       }),
     )
@@ -269,7 +268,7 @@ function setupInstallation(window: BrowserWindow, saved: Map<string, unknown>): 
     state.metadataRequests++
     if (state.checkFault) return { issues: [{ path: 'npm', message: 'Update check failed' }] }
     const version = state.versions.get(name)!
-    const { nesso, i18n, author, repository } = await buildFixture(state, name, version)
+    const { nesso, i18n, author, repository } = await buildFixture(name, version)
     return { value: { name, version, nesso, i18n, author, repository } }
   })
   return state
@@ -1104,30 +1103,10 @@ async function verifyFailures(driver: Driver, state: InstallState, window: Brows
     await driver.toastDescription('Plugin removed'),
     'Test vocab was removed from this device. Your document is unchanged.',
   )
-  console.log(
-    'installation/desktop: failed plugin discovery preserves the host and allows retry without reload',
-  )
+  console.log('installation/desktop: a single update applies without reload')
   state.fault = false
-  state.brokenActions = true
   const started = await driver.evaluate<number>('performance.timeOrigin')
   await driver.open('test-extension')
-  await driver.click('Check for updates', '.plugin-detail-footer')
-  await driver.headerReady('Update')
-  await driver.click('Update', '.plugin-detail-footer')
-  await driver.headerReady('Check for updates')
-  await driver.toast('Could not update plugin')
-  const description = await driver.toastDescription('Could not update plugin')
-  assert.match(description, /create: Broken plugin discovery/)
-  assert.doesNotMatch(description, /Hidden/)
-  assert.equal(
-    (await driver.records()).find(({ name }) => name === 'test-extension')?.version,
-    '1.2.0',
-  )
-  assert.equal(
-    await driver.evaluate<boolean>(`!!document.querySelector('#canvas .react-flow')`),
-    true,
-  )
-  state.brokenActions = false
   await driver.click('Check for updates', '.plugin-detail-footer')
   await driver.headerReady('Update')
   await driver.click('Update', '.plugin-detail-footer')
@@ -1159,8 +1138,7 @@ async function verifyLocalProposal(driver: Driver) {
   await driver.evaluate(
     `window.__approvals = []; window.nessoPlugins.subscribe(event => { if(event.type === 'approval') window.__approvals.push(event.approval) }); true`,
   )
-  const code =
-    'export function create(){return {commands:[{id:"local-action",label:{en:"Local action"},run(){}}]}}'
+  const code = 'export function create(){return {commands:[{id:"local-action",run(){}}]}}'
   const propose = (name: string) => {
     const manifest = {
       name,
@@ -1171,6 +1149,7 @@ async function verifyLocalProposal(driver: Driver) {
         entry: 'index.js',
         writes: [],
         capabilities: [],
+        commands: [{ id: 'local-action', label: { en: 'Local action' } }],
       },
       i18n: {
         metadata: {

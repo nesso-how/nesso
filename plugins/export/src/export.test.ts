@@ -67,7 +67,7 @@ test('export uses only the supplied target graph and notifies after accepted sav
   const [command] = create().commands ?? []
   assert.ok(command)
   assert.equal(save.mock.callCount(), 0)
-  assert.equal(command.label.en, 'Export json')
+  assert.equal(command.id, 'export')
   const exporting = command.run(api)
   await Promise.resolve()
   assert.equal(save.mock.callCount(), 1)

@@ -109,7 +109,7 @@ export function parsePluginI18n(value: unknown): PluginI18n {
   return parseOrThrow(pluginI18n, value, 'i18n.')
 }
 
-export const pluginApiVersion = '9.0'
+export const pluginApiVersion = '10.0'
 const apiVersionPattern = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/
 const apiVersionParts = (value: string) => {
   const match = apiVersionPattern.exec(value)
@@ -148,6 +148,45 @@ const jsonEntry = z
   .max(240)
   .regex(/^(?:[\w-]+\/)*[\w-]+\.json$/)
 const operationDeclarations = z.array(z.enum(pluginWriteKinds))
+const contributionId = z
+  .string()
+  .max(64)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+const contributionDescriptor = z.strictObject({
+  id: contributionId,
+  label: localizedText(128),
+  icon: z
+    .string()
+    .min(1)
+    .max(32)
+    .regex(/^[a-z]+(?:-[a-z]+)*$/)
+    .optional(),
+})
+export const iconNames = [
+  'arrow-right',
+  'book-open',
+  'clipboard-paste',
+  'copy',
+  'download',
+  'file-down',
+  'file-up',
+  'folder',
+  'glasses',
+  'globe',
+  'layers',
+  'pencil',
+  'play',
+  'plus',
+  'refresh',
+  'repeat',
+  'scissors',
+  'search',
+  'share',
+  'sparkles',
+  'upload',
+  'zap',
+] as const
+export type IconName = (typeof iconNames)[number]
 const manifest = z
   .discriminatedUnion('kind', [
     z.strictObject({
@@ -156,6 +195,8 @@ const manifest = z
       entry: jsEntry,
       writes: operationDeclarations,
       capabilities: z.array(z.enum(['files', 'images', 'notifications', 'panels', 'storage'])),
+      commands: z.array(contributionDescriptor).max(64).default([]),
+      panels: z.array(contributionDescriptor).max(64).default([]),
     }),
     ...(['theme', 'vocab'] as const).map((kind) =>
       z.strictObject({
@@ -172,6 +213,23 @@ const manifest = z
       new Set(value.writes).size === value.writes.length &&
       new Set(value.capabilities).size === value.capabilities.length,
     'Declarations must be unique',
+  )
+  .refine(
+    (value) => value.kind !== 'extension' || value.commands.length + value.panels.length > 0,
+    { path: ['commands'], message: 'An extension must contribute at least one command or panel' },
+  )
+  .refine(
+    (value) => {
+      if (value.kind !== 'extension') return true
+      const ids = [...value.commands, ...value.panels].map(({ id }) => id)
+      return new Set(ids).size === ids.length
+    },
+    { path: ['commands'], message: 'Contribution IDs must be unique' },
+  )
+  .refine(
+    (value) =>
+      value.kind !== 'extension' || !value.panels.length || value.capabilities.includes('panels'),
+    { path: ['panels'], message: 'Panels require the panels capability' },
   )
 
 export type PluginManifest = DeepReadonly<z.infer<typeof manifest>>
@@ -235,75 +293,29 @@ const wireError = z.strictObject({
 const message = z.union([
   request,
   z.strictObject({ type: z.literal('panel-ready') }),
-  z.strictObject({ type: z.literal('panel-mounting') }),
+  z.strictObject({ type: z.literal('panel-mounting'), value: z.unknown() }),
   z.strictObject({ type: z.literal('pong'), id: z.number().int().positive() }),
   z.strictObject({ type: z.literal('contribution'), value: z.unknown() }),
   z.strictObject({ type: z.literal('close'), reason: z.string().max(2048) }),
   z.strictObject({ type: z.literal('complete'), ok: z.literal(true) }),
   z.strictObject({ type: z.literal('complete'), ok: z.literal(false), error: wireError }),
 ])
-const contributionDescriptor = z.strictObject({
-  id: z
-    .string()
-    .max(64)
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
-  label: localizedText(128),
-  icon: z
-    .string()
-    .min(1)
-    .max(32)
-    .regex(/^[a-z]+(?:-[a-z]+)*$/)
-    .optional(),
+const contributionIds = z.strictObject({
+  commands: z.array(contributionId).max(64),
+  panels: z.array(contributionId).max(64),
 })
-export const iconNames = [
-  'arrow-right',
-  'book-open',
-  'clipboard-paste',
-  'copy',
-  'download',
-  'file-down',
-  'file-up',
-  'folder',
-  'glasses',
-  'globe',
-  'layers',
-  'pencil',
-  'play',
-  'plus',
-  'refresh',
-  'repeat',
-  'scissors',
-  'search',
-  'share',
-  'sparkles',
-  'upload',
-  'zap',
-] as const
-export type IconName = (typeof iconNames)[number]
-const extensionDescriptors = z
-  .strictObject({
-    commands: z.array(contributionDescriptor).max(64),
-    panels: z.array(contributionDescriptor).max(64),
-  })
-  .refine(
-    ({ commands, panels }) => commands.length + panels.length > 0,
-    'An extension must contribute at least one command or panel',
-  )
-  .refine(({ commands, panels }) => {
-    const ids = [...commands, ...panels].map(({ id }) => id)
-    return new Set(ids).size === ids.length
-  }, 'Contribution IDs must be unique')
 export type ContributionDescriptor = DeepReadonly<z.infer<typeof contributionDescriptor>>
-export type ExtensionDescriptors = DeepReadonly<z.infer<typeof extensionDescriptors>>
-type ContributionFields = {
-  readonly id: string
-  readonly label: LocalizedText
-  readonly icon?: IconName | (string & {})
+export type ExtensionDescriptors = {
+  readonly commands: readonly ContributionDescriptor[]
+  readonly panels: readonly ContributionDescriptor[]
 }
-export type Command = ContributionFields & {
+export type ContributionIds = DeepReadonly<z.infer<typeof contributionIds>>
+export type Command = {
+  readonly id: string
   readonly run: (context: ExtensionContext) => void | Promise<void>
 }
-export type Panel = ContributionFields & {
+export type Panel = {
+  readonly id: string
   readonly component: ComponentType<ExtensionContext>
 }
 export type ExtensionContributions = {
@@ -312,14 +324,14 @@ export type ExtensionContributions = {
 }
 
 export function parseContribution(kind: 'theme' | 'vocab', value: unknown): Definition
-export function parseContribution(kind: 'extension', value: unknown): ExtensionDescriptors
+export function parseContribution(kind: 'extension', value: unknown): ContributionIds
 export function parseContribution(
   kind: 'theme' | 'vocab' | 'extension',
   value: unknown,
-): Definition | ExtensionDescriptors {
+): Definition | ContributionIds {
   checkMessageSize(value, 1024 * 1024)
   if (kind === 'theme' || kind === 'vocab') return parseDefinition(kind, value)
-  return parseOrThrow(extensionDescriptors, value)
+  return parseOrThrow(contributionIds, value)
 }
 
 export type ExtensionState = {

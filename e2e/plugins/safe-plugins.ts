@@ -24,6 +24,7 @@ export async function verifySafePlugins({ window, url }: CheckContext) {
         entry: 'index.js',
         writes: [],
         capabilities: [],
+        commands: [{ id: 'run', label: { en: 'Run' } }],
       },
       i18n: {
         metadata: {

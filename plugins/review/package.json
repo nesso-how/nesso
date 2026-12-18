@@ -41,13 +41,24 @@
     }
   },
   "nesso": {
-    "apiVersion": "9.0",
+    "apiVersion": "10.0",
     "kind": "extension",
     "entry": "dist/index.js",
     "writes": [],
     "capabilities": [
       "panels",
       "storage"
+    ],
+    "panels": [
+      {
+        "id": "review",
+        "label": {
+          "en": "Review",
+          "it": "Ripasso",
+          "zh-CN": "复习"
+        },
+        "icon": "repeat"
+      }
     ]
   }
 }

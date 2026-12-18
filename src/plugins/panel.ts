@@ -1,9 +1,5 @@
 import { defaultLocale } from '@nesso-how/i18n'
-import {
-  PluginError,
-  resolvePluginText,
-  type ExtensionDescriptors,
-} from '@nesso-how/plugin/runtime'
+import { PluginError, resolvePluginText } from '@nesso-how/plugin/runtime'
 import type { Notifications } from '@nesso-how/core'
 import type { FileBridge } from '../../shared/files.ts'
 import type { HostStore } from '../store/types.ts'
@@ -12,11 +8,7 @@ import { createPluginFrame } from './frame.ts'
 
 const retainedPlugins = ['@nesso-how/review']
 
-type Invocation = {
-  readonly contributionId: string
-  readonly mapId: string | null
-  readonly descriptors: ExtensionDescriptors
-}
+type Invocation = { readonly contributionId: string; readonly mapId: string | null }
 type Panel = {
   readonly id: string
   readonly frameId: string
@@ -128,9 +120,7 @@ export function createPluginPanel(
       close()
       if (signal.aborted) return Promise.resolve()
       const state = store.getState()
-      const contribution = invocation.descriptors.panels.find(
-        ({ id }) => id === invocation.contributionId,
-      )
+      const contribution = source.manifest.panels.find(({ id }) => id === invocation.contributionId)
       if (!source.manifest.capabilities.includes('panels') || !contribution)
         throw new PluginError('denied', [{ path: 'panel', message: 'Panel not authorized' }])
       if (

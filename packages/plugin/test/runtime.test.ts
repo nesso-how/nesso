@@ -19,6 +19,7 @@ const manifest = {
   entry: 'dist/index.js',
   writes: ['selection.set'],
   capabilities: [],
+  commands: [{ id: 'run', label: { en: 'Run' } }],
 }
 
 test('plugin API compatibility accepts the same major up to the supported minor', () => {
@@ -70,8 +71,8 @@ test('manifests and contribution descriptors reject unknown authority, duplicate
     { ...manifest, apiVersion: 8 },
     { ...manifest, apiVersion: 9 },
     { ...manifest, apiVersion: '9' },
-    { ...manifest, apiVersion: '8.0' },
-    { ...manifest, apiVersion: '10.0' },
+    { ...manifest, apiVersion: '9.0' },
+    { ...manifest, apiVersion: '11.0' },
     { ...manifest, apiVersion: '9.999' },
     { ...manifest, apiVersion: '09.0' },
     { ...manifest, apiVersion: '9.0.0' },
@@ -109,26 +110,49 @@ test('manifests and contribution descriptors reject unknown authority, duplicate
     assert.throws(() => parsePluginManifest(value), PluginError)
   const descriptor = { id: 'example', label: { en: 'Example' } }
   const panel = { id: 'panel', label: { en: 'Panel' }, icon: 'download' }
+  const panels = { ...manifest, capabilities: ['panels'] }
+  assert.deepEqual(parsePluginManifest({ ...manifest, commands: [descriptor] }), {
+    ...manifest,
+    commands: [descriptor],
+    panels: [],
+  })
   for (const value of [
-    { commands: [descriptor], panels: [] },
     { commands: [], panels: [panel] },
     { commands: [descriptor], panels: [panel] },
-  ])
-    assert.deepEqual(parseContribution('extension', value), value)
+  ]) {
+    assert.deepEqual(parsePluginManifest({ ...panels, ...value }), { ...panels, ...value })
+  }
   for (const value of [
-    [descriptor],
+    { ...manifest, commands: undefined },
+    { ...manifest, commands: [] },
+    { ...manifest, commands: [descriptor, descriptor] },
+    { ...panels, commands: [descriptor], panels: [descriptor] },
+    { ...manifest, commands: [descriptor], panels: [panel] },
+    { ...manifest, commands: [{ ...descriptor, id: 'Example' }] },
+    { ...manifest, commands: [{ ...descriptor, icon: 'Download' }] },
+    { ...manifest, commands: [{ ...descriptor, label: { en: 'x'.repeat(129) } }] },
+    { ...manifest, commands: [{ ...descriptor, run: true }] },
+    { ...panels, panels: [{ ...panel, ui: true }] },
+  ])
+    assert.throws(() => parsePluginManifest(value), PluginError)
+  const ids = { commands: ['example'], panels: ['panel'] }
+  assert.deepEqual(parseContribution('extension', ids), ids)
+  for (const value of [
+    ['example'],
     { commands: [] },
-    { commands: [], panels: [] },
-    { commands: [descriptor, descriptor], panels: [] },
-    { commands: [descriptor], panels: [descriptor] },
-    { commands: [{ ...descriptor, icon: 'Download' }], panels: [] },
-    { commands: [{ ...descriptor, run: true }], panels: [] },
-    { commands: [], panels: [{ ...panel, ui: true }] },
-    { commands: [descriptor], panels: [], badges: [] },
+    { commands: [descriptor], panels: [] },
+    { commands: ['Example'], panels: [] },
+    { ...ids, badges: [] },
   ])
     assert.throws(() => parseContribution('extension', value), PluginError)
   for (const kind of ['theme', 'vocab']) {
-    const definition = { ...manifest, kind, entry: 'definition.json', writes: [] }
+    const definition = {
+      apiVersion: manifest.apiVersion,
+      kind,
+      entry: 'definition.json',
+      writes: [],
+      capabilities: [],
+    }
     assert.equal(parsePluginManifest(definition).kind, kind)
     for (const change of [
       { entry: 'dist/index.js' },
@@ -139,6 +163,8 @@ test('manifests and contribution descriptors reject unknown authority, duplicate
       { capabilities: ['notifications'] },
       { capabilities: ['storage'] },
       { capabilities: ['panels'] },
+      { commands: [descriptor] },
+      { panels: [] },
       { styles: [] },
       { styles: ['dist/index.css'] },
     ])

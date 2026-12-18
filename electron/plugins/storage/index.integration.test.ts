@@ -33,6 +33,7 @@ test('installed extensions restore verified bytes offline, reject conflicts and 
       entry: 'dist/index.js',
       writes: [],
       capabilities: [],
+      commands: [{ id: 'run', label: { en: 'Run' } }],
     },
     i18n: {
       metadata: {
@@ -117,6 +118,7 @@ test('manual updates atomically replace one exact package, preserve disabled sta
       entry: 'index.js',
       writes: [],
       capabilities: [],
+      commands: [{ id: 'run', label: { en: 'Run' } }],
     },
     i18n: {
       metadata: {
@@ -305,6 +307,7 @@ test('unreadable records are isolated without losing valid packages or permittin
           entry: 'index.js',
           writes: [],
           capabilities: [],
+          commands: [{ id: 'run', label: { en: 'Run' } }],
         },
         i18n: {
           metadata: {
@@ -388,6 +391,7 @@ test('a verified package replaces its own unreadable record and preserves neighb
           entry: 'index.js',
           writes: [],
           capabilities: [],
+          commands: [{ id: 'run', label: { en: 'Run' } }],
         },
         i18n: {
           metadata: {
@@ -443,6 +447,7 @@ test('records for another plugin API are retained without loading, blocking chan
           entry: 'index.js',
           writes: [],
           capabilities: [],
+          commands: [{ id: 'run', label: { en: 'Run' } }],
         },
         i18n: {
           metadata: {
@@ -565,7 +570,7 @@ test('legacy records are read unchanged and upgrade only after their exact origi
     ['nesso-legacy-local', pluginApiVersion, {}],
     ['nesso-legacy-npm', pluginApiVersion, { npmIntegrity }],
     ['nesso-legacy-api3', 3, {}],
-    ['nesso-future-api', '10.0', {}],
+    ['nesso-future-api', '11.0', {}],
   ] as const) {
     const prepared = await preparePluginPackage({
       manifest: {
@@ -577,6 +582,7 @@ test('legacy records are read unchanged and upgrade only after their exact origi
           entry: 'index.js',
           writes: [],
           capabilities: [],
+          commands: [{ id: 'run', label: { en: 'Run' } }],
         },
         i18n: {
           metadata: {
@@ -607,7 +613,7 @@ test('legacy records are read unchanged and upgrade only after their exact origi
     new Map(listing.incompatible.map(({ name, apiVersion }) => [name, apiVersion])),
     new Map([
       [outdated.prepared.name, '3'],
-      [future.prepared.name, '10.0'],
+      [future.prepared.name, '11.0'],
     ]),
   )
   assert.deepEqual(listing.issues, [])

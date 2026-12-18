@@ -12,6 +12,6 @@ The host lists the commands in the map menus and resolves their labels and notif
 
 ## API
 
-- `create()`: factory contributing the `export` and `export-png` commands, whose `run(context)` receives their execution APIs. `package.json` declares no writes and the `files`, `images`, and `notifications` capabilities.
+- `create()`: factory contributing the `export` and `export-png` commands, whose `run(context)` receives their execution APIs. `package.json` declares both commands with their labels and icon, no writes, and the `files`, `images`, and `notifications` capabilities.
 
 See [src/index.ts](src/index.ts) for definitions.

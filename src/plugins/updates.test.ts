@@ -31,6 +31,8 @@ const latest = (entry: PluginEntry, version = '1.1.0'): NpmPlugin => ({
           entry: 'index.js',
           writes: [],
           capabilities: [],
+          commands: [{ id: 'run', label: { en: 'Run' } }],
+          panels: [],
         }
       : {
           apiVersion: pluginApiVersion,

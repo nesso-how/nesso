@@ -50,7 +50,6 @@ import type { Command, ExtensionContributions, PluginOperation } from '@nesso-ho
 export const create = (): ExtensionContributions => {
   const command: Command = {
     id: 'uppercase-labels',
-    label: { en: 'Uppercase labels' },
     run: async ({ document }) => {
       const state = document.getState()
 
@@ -70,7 +69,7 @@ export const create = (): ExtensionContributions => {
 }
 ```
 
-`create()` defines the command, and Nesso calls `run` when the user invokes it from a map's actions menu. This command uppercases every concept label in the map in one undoable batch, and a shared concept changes in every map that contains it.
+`create()` implements the command that the manifest declares, and Nesso calls `run` when the user invokes it from a map's actions menu. This command uppercases every concept label in the map in one undoable batch, and a shared concept changes in every map that contains it.
 
 ### Package metadata and permissions
 
@@ -82,11 +81,12 @@ Keep the example's build configuration and set these fields in `package.json`:
   "version": "1.0.0",
   "keywords": ["nesso-plugin"],
   "nesso": {
-    "apiVersion": "9.0",
+    "apiVersion": "10.0",
     "kind": "extension",
     "entry": "dist/index.js",
     "writes": ["concept.label"],
-    "capabilities": []
+    "capabilities": [],
+    "commands": [{ "id": "uppercase-labels", "label": { "en": "Uppercase labels" } }]
   },
   "i18n": {
     "metadata": {
@@ -98,11 +98,11 @@ Keep the example's build configuration and set these fields in `package.json`:
 }
 ```
 
-List the operations your extension uses in `writes`. The available capabilities are `files`, `images`, `notifications`, and `storage`, which grant access to the API of the same name, and `panels`, which allows interactive panels. Declare only what you use. Every field shown under `nesso` and `i18n.metadata` is required, and the `nesso-plugin` keyword lets users find published packages in Settings → Plugins.
+Declare each command and panel under `commands` or `panels`, with the same ID that `create()` uses, so Nesso can show them without running the plugin. Both lists default to empty, and at least one must contain a declaration. List the operations your extension uses in `writes`. The available capabilities are `files`, `images`, `notifications`, and `storage`, which grant access to the API of the same name, and `panels`, which allows interactive panels. Declare only what you use. The other fields shown under `nesso` and the fields under `i18n.metadata` are required. The `nesso-plugin` keyword lets users find published packages in Settings → Plugins.
 
 `nesso.apiVersion` identifies the plugin API as a `"major.minor"` string. It is separate from the SDK version and from your package's version. Nesso loads a plugin when the major matches its own and the plugin's minor is not newer, so declare the minor that introduced the newest API you use. See the [compatibility guide](../../docs/compatibility.md#plugin-api) for what each kind of change means.
 
-`i18n.metadata.name` is the plugin's name in Settings, while each command and panel sets its own `label`, which can differ from the plugin name. Labels and metadata use `{ en: string, it?: string, 'zh-CN'?: string }`, and English is required because it is the fallback.
+`i18n.metadata.name` is the plugin's name in Settings, while each command and panel declares its own `label` in the manifest, which can differ from the plugin name. Labels and metadata use `{ en: string, it?: string, 'zh-CN'?: string }`, and English is required because it is the fallback.
 
 ### Build and test
 
@@ -178,13 +178,15 @@ For source that matches a specific Nesso release, use its `vX.Y.Z` Git tag inste
 
 Nesso passes `{ document, storage, files, images, notifications, signal }` to commands and panels as `ExtensionContext`. `document` exposes the shared graph, map membership, and transient selection, while `storage` holds the plugin's private data for that document.
 
-`create()` takes no arguments and returns `{ commands?, panels? }`, with at least one entry. Each command and panel has a lowercase kebab-case ID that is unique across both lists, a localized label, and an optional icon (see `IconName`; unknown names show a default icon). A command has a `run(context)` handler and appears in a map's actions menu. A panel has a React `component` and appears as a canvas tab. One package can contribute both, and they share its storage.
+The manifest declares every command and panel under `nesso.commands` and `nesso.panels`, with at least one entry. Each declaration has a lowercase kebab-case `id` that is unique across both lists, a localized `label`, and an optional `icon` (see `IconName`; unknown names show a default icon). Nesso uses these declarations to show commands in a map's actions menu and panels as canvas tabs without running plugin code. It loads extensions on demand and may preload built-in panels.
+
+`create()` takes no arguments and returns `{ commands?, panels? }` with exactly the declared IDs, or the invocation fails. A command has an `id` and a `run(context)` handler, and a panel has an `id` and a React `component`. One package can contribute both, and they share its storage.
 
 Keep graph reads and effects inside `run`. **Await every write, file dialog, and notification** before you return, because the command ends when `run` finishes, and use `signal` to detect cancellation.
 
 ### Panels
 
-Declare the `panels` capability and list the component under `panels`. Nesso mounts the component in an isolated central panel and unmounts it when the session ends.
+Declare the `panels` capability, declare the panel under `nesso.panels` in the manifest, and return its component under `panels`. Nesso mounts the component in an isolated central panel and unmounts it when the session ends.
 
 ```tsx
 import { useSyncExternalStore } from 'react'
@@ -202,13 +204,15 @@ function Browse({ document }: ExtensionContext) {
 }
 
 export const create = (): ExtensionContributions => ({
-  panels: [{ id: 'browse', label: { en: 'Browse concepts' }, component: Browse }],
+  panels: [{ id: 'browse', component: Browse }],
 })
 ```
 
+The matching manifest declaration is `"panels": [{ "id": "browse", "label": { "en": "Browse concepts" } }]`.
+
 #### Context
 
-Components receive `ExtensionContext` directly as props and get the same APIs and permissions as commands, with `targetMapId` and the supplied `mapGraph` referring to the invoked map. Subscribe with `useSyncExternalStore` when you render snapshot data. Because discovery runs `create()` in a Worker, keep DOM access and effects inside components or `run`, and out of module scope and `create()`. The panel can access its own DOM but cannot reach the host DOM, the native bridge, the network, or persistent storage directly, so use the injected APIs for files and storage.
+Components receive `ExtensionContext` directly as props and get the same APIs and permissions as commands, with `targetMapId` and the supplied `mapGraph` referring to the invoked map. Subscribe with `useSyncExternalStore` when you render snapshot data. Because commands run `create()` in a Worker, keep DOM access and effects inside components or `run`, and out of module scope and `create()`. The panel can access its own DOM but cannot reach the host DOM, the native bridge, the network, or persistent storage directly, so use the injected APIs for files and storage.
 
 #### Styling
 

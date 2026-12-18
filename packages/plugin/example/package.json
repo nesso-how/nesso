@@ -54,7 +54,7 @@
     }
   },
   "nesso": {
-    "apiVersion": "9.0",
+    "apiVersion": "10.0",
     "kind": "extension",
     "entry": "dist/index.js",
     "writes": [
@@ -63,6 +63,23 @@
     "capabilities": [
       "panels",
       "storage"
+    ],
+    "commands": [
+      {
+        "id": "uppercase-labels",
+        "label": {
+          "en": "Uppercase labels"
+        }
+      }
+    ],
+    "panels": [
+      {
+        "id": "concept-quiz",
+        "label": {
+          "en": "Concept Quiz"
+        },
+        "icon": "play"
+      }
     ]
   }
 }

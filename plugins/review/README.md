@@ -8,7 +8,7 @@ See [Review in the map actions reference](../../docs/guide.md#review) for recall
 
 ## API
 
-- `create()`: factory contributing the `review` panel. Metadata and `storage`/`panels` access declarations live in `package.json`, while the localized panel label and messages live in `src/index.ts` and `src/i18n.ts`.
+- `create()`: factory contributing the `review` panel. Metadata, the panel declaration with its localized label, and `storage`/`panels` access declarations live in `package.json`, while the panel messages live in `src/i18n.ts`.
 - `createReview(storage)`: plugin-local scheduler using pinned `ts-fsrs@6.0.0` (FSRS-7 with default weights), 90% retention, learning steps of 1 minute and 10 minutes, a 10-minute relearning step, a maximum interval of 36,500 days, and no fuzzing. Longer FSRS-7 intervals override the steps.
 - A concept’s first rating creates a `progress` record associated with that concept, and later ratings update its card atomically while keeping only the 20 most recent review log entries. Version 1 records, which kept every entry, are read as version 2 and keep their latest 20 entries when rewritten on the concept's next rating. The host owns persistence and keeps records after a concept is deleted, while the plugin owns its payload schema and is responsible for cleaning up its records.
 

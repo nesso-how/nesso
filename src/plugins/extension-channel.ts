@@ -26,12 +26,8 @@ type Grant = {
   readonly writes: readonly PluginOperation['kind'][]
   readonly capabilities: readonly string[]
   readonly mode?: 'panel'
-  readonly invocation?: {
-    readonly contributionId: string
-    readonly mapId: string | null
-    readonly descriptors: ExtensionDescriptors
-  }
-}
+  readonly invocation: { readonly contributionId: string; readonly mapId: string | null }
+} & ExtensionDescriptors
 
 const mapScopedKinds = new Set<PluginOperation['kind']>([
   'concept.delete',
@@ -56,7 +52,6 @@ export function connectExtensionChannel(
     }
     notify: (value: { tone: 'info' | 'warning'; title: string; description?: string }) => string
     dismiss: (id: string) => void
-    discovered: (descriptors: ExtensionDescriptors) => void
     activated: () => void
     unresponsive?: () => void
     complete: () => void
@@ -75,7 +70,7 @@ export function connectExtensionChannel(
   const pending = new Set<ReturnType<typeof setTimeout>>()
   const notifications: { id: string; tone: 'info' | 'warning' }[] = []
   const instanceId = crypto.randomUUID()
-  const target = grant.invocation?.mapId ?? null
+  const target = grant.invocation.mapId
   const documentId = store.getState().documentId
   let previous = store.getState()
   let revision = 0
@@ -96,6 +91,16 @@ export function connectExtensionChannel(
   let notificationBudget = { start: Date.now(), count: 0 }
   function fail(code: string, message: string): never {
     throw new PluginError(code, [{ path: 'extension', message }])
+  }
+  const declared = (kind: 'commands' | 'panels') => grant[kind].map(({ id }) => id).sort()
+  const checkContributions = (value: unknown) => {
+    const ids = parseContribution('extension', value)
+    if (
+      (['commands', 'panels'] as const).some(
+        (kind) => JSON.stringify([...ids[kind]].sort()) !== JSON.stringify(declared(kind)),
+      )
+    )
+      fail('invalid-input', 'Contributions do not match the manifest')
   }
   const snapshot = (): ExtensionState => {
     const state = store.getState()
@@ -152,10 +157,6 @@ export function connectExtensionChannel(
   }
   const unsubscribe = store.subscribe(() => {
     const state = store.getState()
-    if (!grant.invocation) {
-      previous = state
-      return
-    }
     if (
       state.documentEpoch !== previous.documentEpoch ||
       state.documentId !== documentId ||
@@ -366,17 +367,15 @@ export function connectExtensionChannel(
     if (message.type === 'panel-mounting') {
       if (grant.mode !== 'panel' || !running || phase !== 'load')
         fail('invalid-input', 'Unexpected panel mount')
+      checkContributions(message.value)
       phase = 'mount'
       return
     }
     if (message.type === 'panel-ready') {
       if (
         grant.mode !== 'panel' ||
-        !grant.invocation ||
         !capabilities.has('panels') ||
-        !grant.invocation.descriptors.panels.some(
-          ({ id }) => id === grant.invocation!.contributionId,
-        )
+        !grant.panels.some(({ id }) => id === grant.invocation.contributionId)
       )
         fail('denied', 'Panel not authorized')
       if (!running) {
@@ -409,23 +408,12 @@ export function connectExtensionChannel(
       return
     }
     if (message.type === 'contribution') {
-      if (grant.mode === 'panel') fail('denied', 'Panel discovery is disabled')
+      if (grant.mode === 'panel') fail('denied', 'Panels require a panel channel')
       if (registered) fail('invalid-input', 'Repeated extension contribution')
-      const descriptors = parseContribution('extension', message.value)
-      if (descriptors.panels.length && !capabilities.has('panels'))
-        fail('denied', 'Panels capability not declared')
+      checkContributions(message.value)
       registered = true
       clearTimeout(initialization)
-      if (!grant.invocation) {
-        close(true)
-        effects.discovered(descriptors)
-        return
-      }
-      if (JSON.stringify(descriptors) !== JSON.stringify(grant.invocation.descriptors))
-        fail('denied', 'Contributions changed after discovery')
-      if (descriptors.panels.some(({ id }) => id === grant.invocation!.contributionId))
-        fail('denied', 'Panels require a panel channel')
-      if (!descriptors.commands.some(({ id }) => id === grant.invocation!.contributionId))
+      if (!grant.commands.some(({ id }) => id === grant.invocation.contributionId))
         fail('denied', 'Unknown command')
       running = true
       phase = 'runtime'
@@ -441,7 +429,7 @@ export function connectExtensionChannel(
       return
     }
     if (message.type === 'complete') {
-      if (grant.mode === 'panel' || !running || !grant.invocation || pending.size)
+      if (grant.mode === 'panel' || !running || pending.size)
         fail('invalid-input', 'Unexpected command completion')
       if (!message.ok) {
         failed(

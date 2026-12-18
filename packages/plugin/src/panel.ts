@@ -1,5 +1,5 @@
 import { createPluginClient, PluginError, type ExtensionContributions } from './runtime.ts'
-import { validateExtension } from './module.ts'
+import { contributionIdsOf, validateExtension } from './module.ts'
 import { failureMessage } from './errors.ts'
 
 const runtime: string = JSON.parse(
@@ -68,7 +68,7 @@ const bootstrap = (event: MessageEvent) => {
       const panel = contributions.panels?.find(({ id }) => id === data.contributionId)
       if (!panel)
         throw new PluginError('invalid-input', [{ path: 'panel', message: 'Missing panel' }])
-      port.postMessage({ type: 'panel-mounting' })
+      port.postMessage({ type: 'panel-mounting', value: contributionIdsOf(contributions) })
       let rendered = true
       root = ReactDOMClient.createRoot(document.getElementById('root')!, {
         onUncaughtError: (error) => {

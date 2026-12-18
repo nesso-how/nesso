@@ -1,6 +1,6 @@
 import { parse } from 'es-module-lexer/minimal/js'
 import { PluginError } from './errors.ts'
-import type { Command, ExtensionContributions, Panel } from './runtime.ts'
+import { parseContribution, type ExtensionContributions } from './runtime.ts'
 
 const moduleUrl = (code: string) => `data:text/javascript,${encodeURIComponent(code)}`
 
@@ -69,11 +69,8 @@ export function validateExtension(value: unknown): asserts value is ExtensionCon
     ])
 }
 
-export const describeExtension = ({ commands = [], panels = [] }: ExtensionContributions) => {
-  const describe = ({ id, label, icon }: Command | Panel) => ({
-    id,
-    label,
-    ...(icon !== undefined ? { icon } : {}),
+export const contributionIdsOf = ({ commands = [], panels = [] }: ExtensionContributions) =>
+  parseContribution('extension', {
+    commands: commands.map(({ id }) => id),
+    panels: panels.map(({ id }) => id),
   })
-  return { commands: commands.map(describe), panels: panels.map(describe) }
-}

@@ -1,9 +1,4 @@
-import {
-  PluginError,
-  resolvePluginText,
-  themeTokens,
-  type ExtensionDescriptors,
-} from '@nesso-how/plugin/runtime'
+import { PluginError, resolvePluginText, themeTokens } from '@nesso-how/plugin/runtime'
 import { defaultLocale } from '@nesso-how/i18n'
 import type { HostStore } from '../store/types.ts'
 import type { Notifications } from '@nesso-how/core'
@@ -42,12 +37,8 @@ export function loadExtension(
   store: HostStore,
   source: ExtensionPackage,
   notifications: Notifications,
-  bridge?: FileBridge,
-  invocation?: {
-    contributionId: string
-    mapId: string | null
-    descriptors: ExtensionDescriptors
-  },
+  bridge: FileBridge | undefined,
+  invocation: { contributionId: string; mapId: string | null },
   signal?: AbortSignal,
   panel?: {
     frame: ReturnType<typeof createPluginFrame>
@@ -55,7 +46,7 @@ export function loadExtension(
     unresponsive?: () => void
   },
 ) {
-  return new Promise<ExtensionDescriptors>((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     if (signal?.aborted) {
       reject(new PluginError('cancelled', [{ path: 'extension', message: 'Extension cancelled' }]))
       return
@@ -97,8 +88,7 @@ export function loadExtension(
     const frameRuntime = container.load(
       (port, failed) => {
         if (
-          invocation?.mapId !== null &&
-          invocation?.mapId !== undefined &&
+          invocation.mapId !== null &&
           !store.getState().workspace.maps.some(({ id }) => id === invocation.mapId)
         )
           throw new PluginError('stale-context', [
@@ -134,15 +124,11 @@ export function loadExtension(
                 title: `${resolvePluginText(source.i18n.metadata.name, store.getState().preferences.locale ?? defaultLocale)}: ${value.title}`,
               }),
             dismiss: notifications.dismiss,
-            discovered: (descriptors) => {
-              cleanup()
-              resolve(descriptors)
-            },
             activated: () => panel?.ready(),
             unresponsive: panel?.unresponsive,
             complete: () => {
               cleanup()
-              resolve(invocation!.descriptors)
+              resolve()
             },
             failed,
           },

@@ -13,6 +13,8 @@ import {
   type PluginManifest,
 } from './runtime.ts'
 
+const manifestLimit = 64 * 1024
+
 export const packageLimits = {
   entry: 16 * 1024 * 1024,
   record: 32 * 1024 * 1024,
@@ -108,7 +110,7 @@ export function parsePackageIdentity(value: unknown) {
 }
 
 export async function preparePluginPackage(input: PluginPackageInput): Promise<PreparedPlugin> {
-  checkMessageSize(input.manifest, 64 * 1024)
+  checkMessageSize(input.manifest, manifestLimit)
   const {
     name,
     version,
@@ -119,6 +121,8 @@ export async function preparePluginPackage(input: PluginPackageInput): Promise<P
   } = parsePackageIdentity(input.manifest)
   const nesso = parsePluginManifest(declaration)
   const i18n = parsePluginI18n(translations)
+  const manifest = { name, version, author, repository, nesso, i18n }
+  checkMessageSize(manifest, manifestLimit)
   if (!Array.isArray(input.files) || input.files.length !== 1)
     throw new PluginError('invalid-input', [
       { path: 'files', message: 'Expected one plugin entry only' },
@@ -155,14 +159,9 @@ export async function preparePluginPackage(input: PluginPackageInput): Promise<P
     }
     parseDefinition(nesso.kind, raw)
   }
-  const index = { name, version, author, repository, nesso, i18n, files }
+  const index = { ...manifest, files }
   const prepared = {
-    name,
-    version,
-    author,
-    repository,
-    nesso,
-    i18n,
+    ...manifest,
     code,
     contentId: await sha256Hex(new TextEncoder().encode(canonical(index))),
   }

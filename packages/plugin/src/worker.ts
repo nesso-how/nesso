@@ -1,12 +1,7 @@
-import {
-  createPluginClient,
-  parseContribution,
-  PluginError,
-  type ExtensionContributions,
-} from './runtime.ts'
+import { createPluginClient, PluginError, type ExtensionContributions } from './runtime.ts'
 import { failureMessage, pluginErrorCode } from './errors.ts'
 import { localizedText } from './i18n.ts'
-import { describeExtension, validateExtension } from './module.ts'
+import { contributionIdsOf, validateExtension } from './module.ts'
 
 const structuredIssues = (error: unknown) =>
   error instanceof Error &&
@@ -67,7 +62,7 @@ const bootstrap = async (event: MessageEvent) => {
     port.start()
     port.postMessage({
       type: 'contribution',
-      value: parseContribution('extension', describeExtension(contributions)),
+      value: contributionIdsOf(contributions),
     })
   } catch (error) {
     const issues = structuredIssues(error)
