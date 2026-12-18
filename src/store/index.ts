@@ -2,7 +2,11 @@ import { useSyncExternalStore } from 'react'
 import { initializeNessoStore } from './initialize.ts'
 import { connectPersistence, loadPersistence } from './persistence.ts'
 import type { HostState, HostStore } from './types.ts'
-import { createDesktopStorage, createIndexedDbStorage } from './storage.ts'
+import {
+  createDesktopStorage,
+  createIndexedDbStorage,
+  requestPersistentStorage,
+} from './storage.ts'
 
 const storage = window.nessoPersistence
   ? createDesktopStorage(window.nessoPersistence)
@@ -10,6 +14,7 @@ const storage = window.nessoPersistence
 const loaded = await loadPersistence(storage)
 
 export const host = initializeNessoStore(loaded, navigator.languages)
+if (!window.nessoPersistence) requestPersistentStorage(host.store, navigator.storage)
 
 host.registerRenderer({ id: 'concept-map' })
 host.registerRenderer({ id: 'knowledge-graph' })
