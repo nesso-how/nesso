@@ -40,8 +40,8 @@ Notes are the exception. When the same note changes on two computers before they
 
 **Manage sync** lists the notes with copies. **Review copy** shows the current note next to a copy, each with the device and time of its edit; with several copies, choose which one to compare. Reviewing changes nothing on its own:
 
-- **Copy text** copies the copy's Markdown.
-- **Use this version** replaces the whole note with the copy on every computer. The text it replaces isn't kept as a copy.
+- **Copy to clipboard** copies the copy's Markdown.
+- **Replace with copy** replaces the whole note with the copy on every computer. The text it replaces isn't kept as a copy.
 - **Discard copy** removes the copy on every computer and leaves the note as it is.
 
 **Back to conflicts** returns to the list.

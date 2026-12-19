@@ -29,6 +29,7 @@ export function connectFixtureSync(
   const now = Date.now()
   const here = new MergeEngine(syncId, 'laptop')
   const there = new MergeEngine(syncId, 'studio')
+  const office = new MergeEngine(syncId, 'office')
   const { graph, workspace, pluginStorage } = state
   const { maps, pinnedMapIds, mapGroups } = workspace
   const shared = { graph, workspace: { maps, pinnedMapIds, mapGroups }, pluginStorage }
@@ -36,18 +37,21 @@ export function connectFixtureSync(
     here.field(target, 'order')?.value as string | undefined
   const initial = here.write(toChanges(empty, shared, orderOf, here.nextDot), now - 3 * hour)
   there.receive(initial)
+  office.receive(initial)
   const notes = (engine: MergeEngine, text: string, time: number) =>
     engine.write(
       [{ action: 'patch', target: { kind: 'concept', id: concept }, fields: { notes: text } }],
       time,
     )
   const remote = notes(there, copy, now - 2 * hour)
+  const other = notes(office, `${copy} Grind fresh.`, now - 1.5 * hour)
   const local = notes(
     here,
     graph.concepts.find(({ id }) => id === concept)?.notes ?? '',
     now - hour,
   )
   here.receive(remote)
+  here.receive(other)
   let saved: SyncRecord | null = {
     version: syncRecordVersion,
     folder,
@@ -57,7 +61,7 @@ export function connectFixtureSync(
     snapshot: here.snapshot(1),
     snapshotSequence: 0,
     pending: [],
-    checkpoints: [local, remote],
+    checkpoints: [local, remote, other],
     acknowledged: here.coverage,
     cursors: {},
     removed: [],
@@ -97,6 +101,8 @@ export function connectFixtureSync(
     devices: [
       device(here, 'MacBook Air', now - hour, [initial, local]),
       device(there, 'Studio iMac', now - 2 * hour, [remote]),
+      // Host names can be long and unbroken.
+      device(office, 'MacBook-Pro-di-Studio-Grafico-Centrale.local', now - 1.5 * hour, [other]),
     ],
     problems: [],
   }
