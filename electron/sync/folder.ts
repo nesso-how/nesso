@@ -28,6 +28,26 @@ const deviceId = /^[a-z0-9][a-z0-9-]{0,62}$/
 const logName = /^log-([1-9]\d{0,15})-([1-9]\d{0,15})\.json$/
 const snapshotName = /^snapshot-([1-9]\d{0,15})\.json$/
 const fileLimit = 64 * 1024 * 1024
+// How long a removed device keeps its directory.
+const departedRetention = 30 * 24 * 60 * 60 * 1000
+const owned = (name: string) => logName.test(name) || snapshotName.test(name)
+
+// Devices that left this identity long ago, once every registered device has applied their
+// operations and a registered snapshot holds them for devices that join later. A directory with
+// other files is kept, since removing it would leave a record without its operations.
+const departedDevices = (found: readonly { record: DeviceRecord; names: string[] }[]) => {
+  const registered = registeredDevices(found.map(({ record }) => record))
+  return found.flatMap(({ record, names }) => {
+    const last = record.coverage[record.device] ?? 0
+    return !registered.includes(record) &&
+      Date.now() - record.activity > departedRetention &&
+      names.every((name) => name === deviceName || owned(name)) &&
+      registered.every((other) => (other.coverage[record.device] ?? 0) >= last) &&
+      registered.some((other) => (other.snapshot?.coverage[record.device] ?? 0) >= last)
+      ? [record.device]
+      : []
+  })
+}
 
 class Unsupported extends Error {}
 class Unavailable extends Error {}
@@ -248,6 +268,25 @@ export function createSyncFolder(root: string) {
     }
   }
 
+  // Deletes the files that no device needs anymore after this device published.
+  const prune = async (record: DeviceRecord, directory: string) => {
+    const names = await list(directory)
+    const latest = record.snapshot?.sequence ?? 0
+    for (const { name, sequence } of snapshots(names))
+      if (sequence < latest) await unlink(path.join(directory, name)).catch(() => {})
+    // Keep each operation until this device's snapshot covers it and every registered device
+    // has applied it, so a new device can start from the snapshot and the remaining logs.
+    // An unreadable device record may belong to a device that still needs these operations.
+    const { found, problems } = await records(record.syncId)
+    const own = problems.length ? 0 : (record.snapshot?.coverage[record.device] ?? 0)
+    const retained = registeredDevices(found.map((entry) => entry.record))
+      .filter((other) => other.device !== record.device)
+      .reduce((limit, other) => Math.min(limit, other.coverage[record.device] ?? 0), own)
+    for (const segment of segments(names))
+      if (segment.last <= retained) await unlink(path.join(directory, segment.name)).catch(() => {})
+    if (!problems.length) for (const device of departedDevices(found)) await remove(device)
+  }
+
   const publish = async ({
     device: record,
     operations,
@@ -289,20 +328,7 @@ export function createSyncFolder(root: string) {
       await writeAtomic(path.join(directory, `snapshot-${snapshot.sequence}.json`), snapshot.value)
     await writeAtomic(path.join(directory, deviceName), deviceRecordSchema.parse(record))
     await syncDirectory(directory)
-    const names = await list(directory)
-    const latest = record.snapshot?.sequence ?? 0
-    for (const { name, sequence } of snapshots(names))
-      if (sequence < latest) await unlink(path.join(directory, name)).catch(() => {})
-    // Keep each operation until this device's snapshot covers it and every registered device
-    // has applied it, so a new device can start from the snapshot and the remaining logs.
-    // An unreadable device record may belong to a device that still needs these operations.
-    const { found, problems } = await records(record.syncId)
-    const own = problems.length ? 0 : (record.snapshot?.coverage[record.device] ?? 0)
-    const retained = registeredDevices(found.map((entry) => entry.record))
-      .filter((other) => other.device !== record.device)
-      .reduce((limit, other) => Math.min(limit, other.coverage[record.device] ?? 0), own)
-    for (const segment of segments(names))
-      if (segment.last <= retained) await unlink(path.join(directory, segment.name)).catch(() => {})
+    await prune(record, directory)
     // Never overwrite an identity that another device created after this one was chosen.
     if (identity && !(await expectIdentity(identity))) {
       await writeAtomic(path.join(root, rootName), identity.value)
@@ -315,7 +341,6 @@ export function createSyncFolder(root: string) {
     const directory = deviceDirectory(device)
     await directories(devices, directory)
     const names = await list(directory)
-    const owned = (name: string) => logName.test(name) || snapshotName.test(name)
     for (const name of names.filter(owned)) await unlink(path.join(directory, name)).catch(() => {})
     // A directory without a device record counts as unreadable and stops retention, so keep
     // the record, which names the earlier identity, while other files remain.
