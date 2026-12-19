@@ -3,7 +3,9 @@ import { Button, Dialog, DialogActions, DialogPopup, DirectoryField } from '@nes
 import { useTranslation } from '@/i18n'
 import { notifications } from '@/notifications'
 import type { DataLocationBridge, DataLocationState } from '../../../shared/data-location'
+import type { SyncClient } from '@/sync/client'
 import { BackupSettings } from './BackupSettings'
+import { SyncSettings } from './SyncSettings'
 
 const issueKeys = [
   'storageConfig',
@@ -22,7 +24,13 @@ const issueKeys = [
   'storageOpenFailure',
 ] as const
 
-export function LocalDataSettings({ bridge }: { bridge: DataLocationBridge }) {
+export function LocalDataSettings({
+  bridge,
+  sync,
+}: {
+  bridge: DataLocationBridge
+  sync?: SyncClient
+}) {
   const t = useTranslation()
   const [state, setState] = useState<DataLocationState>()
   const [destination, setDestination] = useState<string>()
@@ -98,70 +106,80 @@ export function LocalDataSettings({ bridge }: { bridge: DataLocationBridge }) {
   const disabled = working || state?.moving || state?.recoveryRequired
   const restoring = !!destination && destination === state?.defaultDirectory
   return (
-    <section className="settings-section" aria-labelledby="settings-storage">
-      <h3 id="settings-storage" className="settings-section-title">
-        {t('localData')}
-      </h3>
-      <p className="mt-1 text-xs leading-[18px] text-muted-foreground">{t('storageDescription')}</p>
-      <DirectoryField
-        label={t('storageDirectory')}
-        value={state?.directory}
-        labels={{
-          open: t('storageOpen'),
-          change: t('storageChange'),
-          restore: t('storageRestore'),
-        }}
-        disabled={!!disabled || !state}
-        changeDisabled={state?.cleanupPending}
-        onOpen={() => {
-          void bridge
-            .open()
-            .then((result) => {
-              if ('issues' in result) problem(result.issues)
-            })
-            .catch(() => fail(t('storageOpenFailure')))
-        }}
-        onChange={() => {
-          void choose(false)
-        }}
-        onRestore={
-          state && state.directory !== state.defaultDirectory
-            ? () => {
-                void choose(true)
-              }
-            : undefined
-        }
-      />
-      {state?.cleanupPending && (
-        <div className="mt-3 text-xs leading-[18px] text-muted-foreground">
-          <p>{t('storageCleanup')}</p>
-          <Button
-            variant="outline"
-            size="sm"
-            className="mt-2"
-            disabled={disabled}
-            onClick={() => {
-              setWorking(true)
-              void bridge
-                .retryCleanup()
-                .then((result) => {
-                  if ('issues' in result) problem(result.issues)
-                  else {
-                    setState(result.value)
-                    inform(t('storageCleanupDone'))
-                  }
-                })
-                .catch(() => fail(t('storageCleanup')))
-                .finally(() => setWorking(false))
-            }}
-          >
-            {t('storageRetryCleanup')}
-          </Button>
-        </div>
-      )}
+    <>
+      <section
+        className="settings-section settings-section-first"
+        aria-labelledby="settings-storage"
+      >
+        <h3 id="settings-storage" className="settings-section-title">
+          {t('storageDirectory')}
+        </h3>
+        <p className="mt-1 text-xs leading-[18px] text-muted-foreground">
+          {t('storageDescription')}
+        </p>
+        <DirectoryField
+          label={t('storageDirectory')}
+          labelHidden
+          value={state?.directory}
+          labels={{
+            open: t('storageOpen'),
+            change: t('storageChange'),
+            restore: t('storageRestore'),
+          }}
+          disabled={!!disabled || !state}
+          changeDisabled={state?.cleanupPending}
+          onOpen={() => {
+            void bridge
+              .open()
+              .then((result) => {
+                if ('issues' in result) problem(result.issues)
+              })
+              .catch(() => fail(t('storageOpenFailure')))
+          }}
+          onChange={() => {
+            void choose(false)
+          }}
+          onRestore={
+            state && state.directory !== state.defaultDirectory
+              ? () => {
+                  void choose(true)
+                }
+              : undefined
+          }
+        />
+        {state?.cleanupPending && (
+          <div className="mt-3 text-xs leading-[18px] text-muted-foreground">
+            <p>{t('storageCleanup')}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              disabled={disabled}
+              onClick={() => {
+                setWorking(true)
+                void bridge
+                  .retryCleanup()
+                  .then((result) => {
+                    if ('issues' in result) problem(result.issues)
+                    else {
+                      setState(result.value)
+                      inform(t('storageCleanupDone'))
+                    }
+                  })
+                  .catch(() => fail(t('storageCleanup')))
+                  .finally(() => setWorking(false))
+              }}
+            >
+              {t('storageRetryCleanup')}
+            </Button>
+          </div>
+        )}
+      </section>
+      {sync && <SyncSettings sync={sync} disabled={!!disabled || !state} />}
       {window.nessoBackups && (
         <BackupSettings
           bridge={window.nessoBackups}
+          sync={sync}
           disabled={!!disabled || !state || state.cleanupPending}
         />
       )}
@@ -212,7 +230,7 @@ export function LocalDataSettings({ bridge }: { bridge: DataLocationBridge }) {
           </DialogActions>
         </DialogPopup>
       </Dialog.Root>
-    </section>
+    </>
   )
 }
 

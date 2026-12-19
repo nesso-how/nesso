@@ -78,6 +78,7 @@ expose('nessoSync', {
   load: async () => ipcRenderer.invoke('sync:load', await session()),
   save: async (record) => ipcRenderer.invoke('sync:save', await session(), record),
   choose: async () => ipcRenderer.invoke('sync:choose', await session()),
+  open: async () => ipcRenderer.invoke('sync:open', await session()),
   scan: async (folder, cursors) =>
     ipcRenderer.invoke('sync:scan', await session(), folder, cursors),
   readSnapshot: async (folder, device, sequence) =>

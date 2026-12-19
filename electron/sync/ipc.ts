@@ -1,6 +1,6 @@
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { watch, type FSWatcher } from 'node:fs'
-import { readFile, realpath, rename, unlink } from 'node:fs/promises'
+import { realpath, rename } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
 import path from 'node:path'
@@ -13,46 +13,13 @@ import { containsPath, syncDirectory, writeFileData } from '../file-system.ts'
 import type { TrustedRequest } from '../ipc.ts'
 import { createFileStorage } from '../persistence/file-storage.ts'
 import { createSyncFolder } from './folder.ts'
+import { readRecord, writeRecord } from './record.ts'
 
-const syncRecordName = 'sync.json'
 const scanInterval = 30_000
 const notifyDelay = 1_000
 
 const fail = (message: string): never => {
   throw new ElectronError([{ path: 'sync', message }])
-}
-
-async function writeRecord(directory: string, value: unknown) {
-  const file = path.join(directory, syncRecordName)
-  await writeFileData(`${file}.tmp`, JSON.stringify(value), false)
-  await rename(`${file}.tmp`, file)
-  await syncDirectory(directory)
-}
-
-async function readRecord(directory: string): Promise<unknown> {
-  try {
-    return JSON.parse(await readFile(path.join(directory, syncRecordName), 'utf8'))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
-    throw new ElectronError([{ path: 'sync', message: 'syncRecordUnreadable' }])
-  }
-}
-
-// Marks the local sync record so a restored document replaces the shared one on next start.
-// An unreadable record pauses sync anyway, and must not block restoring a backup.
-export async function markSyncReplacement(directory: string) {
-  const record = syncRecordSchema.safeParse(await readRecord(directory).catch(() => null))
-  if (!record.success || record.data.replace) return
-  await writeRecord(directory, { ...record.data, replace: true })
-}
-
-// Clears the mark of a restore that was rolled back, so the original document does not
-// replace the shared one. An unreadable record must not block startup recovery.
-export async function clearSyncReplacement(directory: string) {
-  const record = syncRecordSchema.safeParse(await readRecord(directory).catch(() => null))
-  if (!record.success || !record.data.replace) return
-  const { replace: _replace, ...rest } = record.data
-  await writeRecord(directory, rest)
 }
 
 export function connectSync(
@@ -62,6 +29,8 @@ export function connectSync(
   generation: () => number,
 ) {
   let folder: string | undefined
+  // The saved record's folder, also while sync is stopped there.
+  let recordFolder: string | undefined
   let syncId: string | undefined
   let device: string | undefined
   let candidate: string | undefined
@@ -97,6 +66,7 @@ export function connectSync(
       }
     }
     folder = next
+    recordFolder = record?.folder
     syncId = record?.syncId
     device = record?.device
   }
@@ -157,22 +127,22 @@ export function connectSync(
     'sync:save',
     handle(async (_event, input) => {
       if (input === null) {
-        await unlink(path.join(directory(), syncRecordName)).catch(
-          (error: NodeJS.ErrnoException) => {
-            if (error.code !== 'ENOENT') throw error
-          },
-        )
+        await writeRecord(directory(), null)
         follow(null)
         return null
       }
       const record = syncRecordSchema.parse(input)
-      if (record.folder !== folder && record.folder !== candidate) fail('syncFolderInvalid')
-      const previous = folder === record.folder && syncId !== record.syncId ? device : undefined
+      // A paused device still saves its record for the folder it leaves.
+      if (record.folder !== recordFolder && record.folder !== candidate) fail('syncFolderInvalid')
+      const previous =
+        recordFolder === record.folder && syncId !== record.syncId ? device : undefined
       await writeRecord(directory(), record)
-      candidate = undefined
+      if (record.folder === candidate) candidate = undefined
       follow(record)
       if (previous && previous !== record.device) {
-        retired = { folder: record.folder, device: previous }
+        // Keep an earlier entry still waiting: an identity whose root never got out usually
+        // left no files.
+        if (retired?.folder !== record.folder) retired = { folder: record.folder, device: previous }
         // An identity that another device created already replaced the earlier one.
         if (!record.publishRoot) await retire(record.folder)
       }
@@ -192,6 +162,14 @@ export function connectSync(
       const state = await createSyncFolder(chosen).inspect()
       candidate = chosen
       return { folder: chosen, state }
+    }),
+  )
+  // Opens only the connected folder, never a path from the renderer.
+  ipcMain.handle(
+    'sync:open',
+    handle(async () => {
+      if (await shell.openPath(current())) fail('syncFolderUnavailable')
+      return null
     }),
   )
   ipcMain.handle(
@@ -221,7 +199,8 @@ export function connectSync(
         value.device?.syncId !== syncId
       )
         fail('Invalid sync request')
-      const target = current()
+      // A device that stops still publishes its last edits, or that it left the folder.
+      const target = folder ?? recordFolder ?? fail('syncDisconnected')
       await createSyncFolder(target).publish(value)
       // Once the new root is out, no one reads this device's entry from the earlier identity.
       if (value.root) await retire(target)
@@ -251,5 +230,6 @@ export function connectSync(
       return null
     }),
   )
-  return { folder: () => folder }
+  // Also while paused, so the data folder cannot move into the folder sync resumes in.
+  return { folder: () => recordFolder }
 }

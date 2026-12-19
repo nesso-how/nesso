@@ -3,8 +3,10 @@ import { Folder, RotateCcw } from 'lucide-react'
 import { Button, IconButton } from './button'
 import { Input } from './input'
 
+// Hide the label when a heading already names the folder; assistive technologies still read it.
 export function DirectoryField({
   label,
+  labelHidden,
   value,
   labels,
   disabled,
@@ -14,6 +16,7 @@ export function DirectoryField({
   onRestore,
 }: {
   label: string
+  labelHidden?: boolean
   value?: string
   labels: { open: string; change: string; restore: string }
   disabled?: boolean
@@ -24,11 +27,11 @@ export function DirectoryField({
 }) {
   const id = useId()
   return (
-    <div className="mt-4">
-      <label htmlFor={id} className="block text-xs">
+    <div className={labelHidden ? 'mt-3' : 'mt-4'}>
+      <label htmlFor={id} className={labelHidden ? 'sr-only' : 'mb-2 block text-xs'}>
         {label}
       </label>
-      <div className="mt-2 flex items-center gap-2">
+      <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <Input id={id} className="pr-10" readOnly value={value ?? ''} title={value} />
           <IconButton

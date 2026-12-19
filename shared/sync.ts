@@ -54,8 +54,9 @@ export const syncRecordSchema = z.strictObject({
   syncId: z.string().min(1),
   documentId: z.string().min(1),
   device,
-  // Another device removed this one, so it waits until the user reconnects.
-  stopped: z.literal('removed').optional(),
+  // Sync waits until the user reconnects: another device removed this one, or the user
+  // disconnected it, which keeps it registered so edits made meanwhile merge on reconnect.
+  stopped: z.enum(['removed', 'disconnected']).optional(),
   // A restored backup that must replace the shared document on the next start.
   replace: z.boolean().optional(),
   // The root of a new identity that the folder does not have yet, and the identity it replaces.
@@ -119,6 +120,8 @@ export type SyncBridge = {
   load: () => Promise<Result<{ record: unknown; name: string }>>
   save: (record: SyncRecord | null) => Promise<Result<null>>
   choose: () => Promise<Result<SyncCandidate | null>>
+  // Opens the connected folder in the system file manager.
+  open: () => Promise<Result<null>>
   scan: (folder: string, cursors: Record<string, number>) => Promise<Result<SyncScan>>
   readSnapshot: (folder: string, device: string, sequence: number) => Promise<Result<unknown>>
   publish: (publication: SyncPublication) => Promise<Result<null>>

@@ -7,6 +7,7 @@ import {
   snapshotVersion,
   SyncError,
   type Change,
+  type Dot,
   type Operation,
   type Progress,
   type Target,
@@ -30,7 +31,7 @@ import type { HostState, HostStore, SharedState } from '../store/types.ts'
 import { fromRead, same, toChanges } from './translate.ts'
 import { validRemoteOperation } from './validate.ts'
 
-type SyncState =
+export type SyncState =
   | 'disconnected'
   | 'syncing'
   | 'synced'
@@ -39,7 +40,20 @@ type SyncState =
   | 'removed'
   | 'invalid'
 
-type SyncStatus = {
+type NoteTarget = { readonly kind: 'concept' | 'map'; readonly id: string }
+
+// A recoverable copy of a note: a version that lost to a concurrent edit.
+export type SyncConflict = {
+  readonly target: NoteTarget
+  readonly text: string
+  // Every known version behind the copy; discarding it removes them all.
+  readonly versions: readonly Dot[]
+  // The latest edit behind the copy, and the one behind the current note.
+  readonly edit: { readonly device: string; readonly time: number }
+  readonly current?: { readonly device: string; readonly time: number }
+}
+
+export type SyncStatus = {
   readonly state: SyncState
   readonly folder?: string
   readonly device?: string
@@ -50,9 +64,15 @@ type SyncStatus = {
     readonly activity: number
     readonly current: boolean
   }[]
-  readonly conflicts: number
+  readonly conflicts: readonly SyncConflict[]
   readonly problems: readonly string[]
+  // When local edits that will not reach the shared document last went to a backup.
+  readonly recovered?: number
 }
+
+// Whether this device syncs with a folder; a stopped device keeps its folder until it reconnects.
+export const syncActive = ({ folder, state }: SyncStatus) =>
+  !!folder && state !== 'removed' && state !== 'disconnected'
 
 export type SyncHost = {
   readonly store: Pick<HostStore, 'getState' | 'subscribe'>
@@ -102,8 +122,6 @@ const sees = (progress: Progress, { device, sequence }: { device: string; sequen
   (progress[device] ?? 0) >= sequence
 const covers = (progress: Progress, other: Progress) =>
   Object.entries(other).every(([device, sequence]) => sees(progress, { device, sequence }))
-
-type NoteTarget = { readonly kind: 'concept' | 'map'; readonly id: string }
 
 // The one note whose text changed between two states, if any did.
 function editedNote(previous: SharedState, next: SharedState): NoteTarget | null | undefined {
@@ -232,7 +250,7 @@ export function createSyncClient({
   const checkpoints = new Map<string, Operation>()
   const loadedSnapshots = new Map<string, number>()
   const corrupt = new Set<string>()
-  let status: SyncStatus = { state: 'disconnected', devices: [], conflicts: 0, problems: [] }
+  let status: SyncStatus = { state: 'disconnected', devices: [], conflicts: [], problems: [] }
   const listeners = new Set<() => void>()
 
   const setStatus = (next: Partial<SyncStatus>) => {
@@ -287,7 +305,18 @@ export function createSyncClient({
       applying = false
     }
     mirror = sharedOf(store.getState())
-    setStatus({ conflicts: read.conflicts.length })
+    showConflicts(read.conflicts)
+  }
+
+  const showConflicts = (conflicts: ReturnType<MergeEngine['read']>['conflicts']) => {
+    const edit = ({ device, ms }: { device: string; ms: number }) => ({ device, time: ms })
+    setStatus({
+      conflicts: conflicts.map(({ target, text, versions, stamp }) => {
+        const current = engine!.field(target, 'notes')?.stamp
+        const copy = { target, text: text ?? '', versions, edit: edit(stamp) }
+        return { ...copy, current: current && edit(current) }
+      }),
+    })
   }
 
   // Undo and redo revert local edits only: skip fields that another device changed since, and
@@ -376,8 +405,6 @@ export function createSyncClient({
     }
     return true
   }
-  const onFocusOut = () => endNote()
-  globalThis.addEventListener?.('focusout', onFocusOut)
 
   const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
     const run = queue.then(task)
@@ -670,6 +697,7 @@ export function createSyncClient({
     if (!pending.some(({ payload }) => payload.changes.length)) return
     if (!(await flush())) fail('storageWriteFailure')
     await backup()
+    setStatus({ recovered: now() })
   }
 
   // Loads the folder's document into a new engine for this device.
@@ -709,6 +737,7 @@ export function createSyncClient({
       suspended = false
     }
     mirror = sharedOf(store.getState())
+    showConflicts(read.conflicts)
   }
 
   // Replaces the local document with the folder's.
@@ -728,7 +757,7 @@ export function createSyncClient({
 
   const cycle = async () => {
     if (!record || !engine) return
-    if (record.stopped) return setStatus({ state: 'removed' })
+    if (record.stopped) return setStatus({ state: record.stopped })
     if (blocked) {
       if (blocked === 'unsupported') {
         capture()
@@ -842,7 +871,13 @@ export function createSyncClient({
     const loaded = unwrap(await bridge.load())
     name = loaded.name
     if (loaded.record === null)
-      return setStatus({ state: 'disconnected', folder: undefined, device: undefined })
+      return setStatus({
+        state: 'disconnected',
+        folder: undefined,
+        device: undefined,
+        devices: [],
+        conflicts: [],
+      })
     const parsed = syncRecordSchema.safeParse(loaded.record)
     if (!parsed.success) return setStatus({ state: 'invalid' })
     reset(parsed.data)
@@ -867,16 +902,23 @@ export function createSyncClient({
     }
     saved = { through: engine!.coverage[record!.device] ?? 0, coverage: engine!.coverage }
     setStatus({ folder: record!.folder, device: record!.device })
-    // A removed device waits until the user reconnects it, even after a restore.
-    if (record!.stopped) return setStatus({ state: 'removed' })
+    // A stopped device waits until the user reconnects it, even after a restore.
+    if (record!.stopped) return setStatus({ state: record!.stopped })
     // Only a restore here replaces the shared document.
     if (record!.replace) return createIdentity(record!.folder, sharedIdentity())
-    if (record!.documentId !== store.getState().documentId) {
+    await attach(record!.documentId !== store.getState().documentId)
+  }
+
+  // Starts turning local edits into operations against the engine's document.
+  const attach = async (replaced: boolean) => {
+    if (replaced) {
       // A document that never synced here, such as one created when the saved one was missing
-      // or unreadable, goes to a backup, and the shared document comes back.
+      // or unreadable, or a backup restored while sync was paused, goes to a backup, and the
+      // shared document comes back.
       try {
         // An empty baseline backs up the whole document before the swap.
         await replaceLocal(emptyShared, record!.documentId)
+        setStatus({ recovered: now() })
       } catch (error) {
         // Leaves sync inactive until the next start, so the document never reaches the folder.
         reset()
@@ -886,7 +928,9 @@ export function createSyncClient({
       return
     }
     // Local edits saved after the last sync record become new operations.
-    mirror = fromRead(engine!.read(), sharedOf(store.getState()))
+    const read = engine!.read()
+    mirror = fromRead(read, sharedOf(store.getState()))
+    showConflicts(read.conflicts)
     capture()
   }
 
@@ -903,11 +947,31 @@ export function createSyncClient({
 
   const start = () => enqueue(() => guard(open)).then(sync)
 
+  // A backup restored while paused gives way to the shared document.
+  const replaced = () => !!record!.replace || record!.documentId !== store.getState().documentId
+
+  // Whether connecting to this folder resumes the paused connection, and how.
+  const resumes = ({ folder, state }: SyncCandidate) =>
+    record?.stopped === 'disconnected' &&
+    !record.removed.includes(record.device) &&
+    record.folder === folder &&
+    state.status === 'ready' &&
+    state.root.syncId === record.syncId &&
+    (replaced() ? 'replace' : 'merge')
+
+  // The device is still registered, so edits made while paused merge like offline ones.
+  const resume = async () => {
+    const replacing = replaced()
+    delete record!.stopped
+    delete record!.replace
+    await attach(replacing)
+    await save()
+    setStatus({ state: 'syncing', problems: [] })
+  }
+
   const connect = (candidate: SyncCandidate, keep: 'local' | 'folder') =>
     enqueue(async () => {
-      // Another folder needs a disconnect first, so the current one learns that this device left.
-      // The status keeps the folder even while sync is inactive.
-      if (status.folder && status.state !== 'removed') fail('syncConnected')
+      if (syncActive(status)) fail('syncConnected')
       const { folder, state } = candidate
       // Another device may have set up the folder since the user chose what to keep.
       const identity = (folder: SyncCandidate['state']) =>
@@ -915,12 +979,14 @@ export function createSyncClient({
       if (identity(unwrap(await bridge.scan(folder, {})).folder) !== identity(state))
         fail('syncFolderChanged')
       endNote()
+      if (keep === 'folder' && resumes(candidate)) return guarded(resume)
       // Edits made while the backup is written are caught when joining.
       const baseline = sharedOf(store.getState())
       if (!(await flush())) fail('storageWriteFailure')
       await backup()
       if (state.status === 'unsupported') throw new SyncClientError('unsupported')
       if (state.status === 'invalid') throw new SyncClientError('invalid')
+      if (record?.stopped === 'disconnected' && record.folder !== folder) await leave()
       await guarded(async () => {
         if (state.status === 'ready' && keep === 'folder') return join(folder, state.root, baseline)
         if (state.status === 'ready') await backupFolder(folder, state.root)
@@ -934,6 +1000,22 @@ export function createSyncClient({
       })
       setStatus({ state: 'synced', folder, device: record!.device, lastSync: now(), problems: [] })
     }).then(sync)
+
+  // Marks this device removed in its paused folder, so the devices there stop waiting for it.
+  // Returning there later starts as a new device, like a removed one.
+  const leave = async () => {
+    const { removed } = record!
+    record!.removed = [...new Set([...removed, record!.device])]
+    try {
+      await save()
+    } catch (error) {
+      // Until the record is saved, the device can still resume in that folder.
+      record!.removed = removed
+      throw error
+    }
+    // Another device can still remove this one if the folder is unreachable.
+    await publish().catch(() => {})
+  }
 
   // Backs up the document in the folder before this device's document replaces it.
   const backupFolder = async (folder: string, root: SyncRoot) => {
@@ -954,31 +1036,34 @@ export function createSyncClient({
     )
   }
 
+  // Pauses sync. The device stays registered, so another device removes it if it never returns.
   const disconnect = () =>
     enqueue(async () => {
-      if (record && engine && !record.stopped) {
-        endNote()
-        capture()
-        record.removed = [...new Set([...record.removed, record.device])]
-        // If the folder is unreachable, another device can still remove this one later.
-        try {
-          await save()
-          // A folder in a format this device cannot merge must not receive its operations.
-          if (!blocked) await publish()
-        } catch {
-          // Disconnecting never depends on the folder.
-        }
+      if (!record || !engine || record.stopped) return
+      endNote()
+      capture()
+      record.stopped = 'disconnected'
+      try {
+        await save()
+      } catch (error) {
+        delete record.stopped
+        throw error
       }
-      unwrap(await bridge.save(null))
-      reset()
-      setStatus({
-        state: 'disconnected',
-        folder: undefined,
-        device: undefined,
-        devices: [],
-        problems: [],
-      })
+      // Disconnecting never depends on the folder, and a folder in a format this device cannot
+      // merge must not receive its operations.
+      if (!blocked) await publish().catch(() => {})
+      setStatus({ state: 'disconnected', devices: [], conflicts: [], problems: [] })
     })
+
+  // Removes a copy on every device without changing the note.
+  const discard = ({ target, versions }: SyncConflict) =>
+    enqueue(async () => {
+      if (!engine || !record || record.stopped || suspended) return
+      endNote()
+      capture()
+      write([{ action: 'discard-copy', target, versions: [...versions] }])
+      showConflicts(engine.read().conflicts)
+    }).then(sync)
 
   const remove = (device: string) =>
     enqueue(async () => {
@@ -993,8 +1078,11 @@ export function createSyncClient({
     connect,
     disconnect,
     remove,
+    discard,
     choose: async () => unwrap(await bridge.choose()),
-    // Ends the current note session, e.g. before saving or closing.
+    resumes,
+    open: async () => unwrap(await bridge.open()),
+    // Ends the current note session, e.g. when focus leaves the note or before saving.
     capture: () => {
       endNote()
       capture()
@@ -1006,10 +1094,11 @@ export function createSyncClient({
     },
     dispose: () => {
       unsubscribe()
-      globalThis.removeEventListener?.('focusout', onFocusOut)
       clearTimeout(captureTimer)
       clearTimeout(noteTimer)
       clearTimeout(syncTimer)
     },
   }
 }
+
+export type SyncClient = ReturnType<typeof createSyncClient>

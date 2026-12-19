@@ -69,7 +69,10 @@ export const startAutosave = (
   const onVisibilityChange = () => {
     if (document.visibilityState === 'hidden') flush()
   }
+  // Leaving a note ends its edit session, so the note reaches other devices.
+  const onFocusOut = () => sync?.capture()
   window.addEventListener('pagehide', flush)
+  window.addEventListener('focusout', onFocusOut)
   document.addEventListener('visibilitychange', onVisibilityChange)
   return {
     ...persistence,
@@ -83,6 +86,7 @@ export const startAutosave = (
       host.setWritesPaused(false)
       viewport.pause(false)
       window.removeEventListener('pagehide', flush)
+      window.removeEventListener('focusout', onFocusOut)
       document.removeEventListener('visibilitychange', onVisibilityChange)
       void persistence.dispose()
     },

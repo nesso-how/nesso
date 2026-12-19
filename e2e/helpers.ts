@@ -52,6 +52,7 @@ export function connectFixtureStorage(settings: FixtureSettings = {}) {
     configFiles: { codex: '~/.codex/config.toml' },
   }
   ipcMain.handle('mcp:state', () => ({ value: mcp }))
+  ipcMain.handle('sync:load', () => ({ value: { record: null, name: 'Fixture' } }))
   const tools = settings.mcpTools
   if (tools)
     ipcMain.once('mcp:ready', ({ sender }) => {

@@ -57,13 +57,15 @@ The Inspector, trusted renderers, and AI tools reach the same editing API. They 
 
 An accepted edit shows up immediately, while [persistence](../src/store/persistence.ts) subscribes to the store, tracks which records changed, and queues their saves. On desktop a [file adapter](../electron/persistence/file-storage.ts) writes each record to a temporary file and then renames it into place, and in the web demo the same record interface is backed by [IndexedDB](../src/store/storage.ts).
 
-The desktop data folder shown under **Settings → General → Local data** contains three application records:
+The desktop data folder shown under **Settings → Data** contains three application records:
 
 | File                  | What it keeps                                                                                                                                                                                                                             |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `document.json`       | The document identity, graph, and workspace. Saving graph and maps together keeps membership consistent. A separate `view` field holds this device's navigation state: the active map, viewports, collapsed map groups, and graph filter. |
 | `preferences.json`    | App choices such as language, theme, and panel settings.                                                                                                                                                                                  |
 | `plugin-storage.json` | Private plugin records for this document, such as review progress.                                                                                                                                                                        |
+
+With [sync](data.md#sync) on, the folder also keeps `sync.json`, this device's merge state and the edits it has not shared yet. Edits that can't reach the shared graph, such as those of a removed device, go to a `nesso-backup-<id>.json` file next to the records.
 
 At startup the host validates these records and migrates supported versions before autosave begins. If a record can't be read, Nesso reports it and won't overwrite it automatically. When you close the desktop app, Nesso waits for pending saves, and if one fails it tells you and lets you keep the app open.
 

@@ -178,6 +178,7 @@ test('MCP reads and visible edits are immediate; other writes and history requir
   assert.deepEqual(topics, [
     'nesso',
     'guide',
+    'data',
     'ai',
     'plugin',
     'plugin-example',

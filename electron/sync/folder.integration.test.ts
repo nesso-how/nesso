@@ -125,7 +125,7 @@ test('retention keeps operations until the snapshot and every registered device 
 
   // A removed device no longer holds operations back.
   await rm(path.join(directory, 'devices', 'c'), { recursive: true })
-  await sync.publish({ device: device('d'), operations: [] })
+  await sync.publish({ device: device('d', { activity: Date.now() }), operations: [] })
   await sync.publish({
     device: device('a', { coverage: { a: 3 }, snapshot, removed: ['d'] }),
     operations: operations('a', 3, 3),
@@ -141,6 +141,26 @@ test('retention keeps operations until the snapshot and every registered device 
 
   await sync.remove('a')
   assert.deepEqual(await readdir(path.join(directory, 'devices')), ['b', 'd'])
+})
+
+test('a device that left long ago goes once registered devices and a snapshot hold its operations', async (context) => {
+  const { directory, sync } = await folder(context)
+  const devices = () => readdir(path.join(directory, 'devices')).then((names) => names.sort())
+  await sync.publish({
+    device: device('gone', { activity: 1, coverage: { gone: 2 }, removed: ['gone'] }),
+    operations: operations('gone', 1, 2),
+    root: first,
+  })
+  // A device that has applied the operations is not enough until a snapshot holds them.
+  await sync.publish({ device: device('b', { coverage: { gone: 2 } }), operations: [] })
+  assert.deepEqual(await devices(), ['b', 'gone'])
+  const b = device('b', { coverage: { gone: 2 }, snapshot: { sequence: 1, coverage: { gone: 2 } } })
+  await writeFile(path.join(directory, 'devices', 'gone', '.DS_Store'), '')
+  await sync.publish({ device: b, operations: [], snapshot: { sequence: 1, value: {} } })
+  assert.deepEqual(await devices(), ['b', 'gone'])
+  await unlink(path.join(directory, 'devices', 'gone', '.DS_Store'))
+  await sync.publish({ device: b, operations: [] })
+  assert.deepEqual(await devices(), ['b'])
 })
 
 test('a retired device keeps its record while other files remain in its directory', async (context) => {

@@ -101,7 +101,12 @@ const result = async <T>(run: () => T) => {
   }
 }
 
-function createDevice(context: TestContext, shared: Folder, initial: Graph = graph()) {
+function createDevice(
+  context: TestContext,
+  shared: Folder,
+  initial: Graph = graph(),
+  folders = new Map([[folder, shared]]),
+) {
   const host = createNessoStore(initial, {
     documentId: `urn:document:${Math.random()}`,
     workspace: {
@@ -130,18 +135,20 @@ function createDevice(context: TestContext, shared: Folder, initial: Graph = gra
       return { value: null }
     },
     choose: async () => ({ value: null }),
-    scan: async (_folder, cursors) => {
-      const scanned = await result(() => shared.scan(cursors))
+    open: async () => ({ value: null }),
+    scan: async (name, cursors) => {
+      const scanned = await result(() => folders.get(name)!.scan(cursors))
       onScan()
       return scanned
     },
-    readSnapshot: async (_folder, device, sequence) => {
+    readSnapshot: async (name, device, sequence) => {
       onReadSnapshot()
-      return { value: shared.readSnapshot(device, sequence) }
+      return { value: folders.get(name)!.readSnapshot(device, sequence) }
     },
     publish: async (publication) =>
       result(() => {
-        shared.publish(publication)
+        // Like the main process, it publishes to the folder of the saved record.
+        folders.get(saved?.folder ?? folder)!.publish(publication)
         return null
       }),
     backup: async (records) => {
@@ -167,6 +174,7 @@ function createDevice(context: TestContext, shared: Folder, initial: Graph = gra
     store: host.store,
     backups,
     saved: () => saved,
+    folders,
     client: connect(),
     connect,
     onScan: (listener: () => void) => {
@@ -197,10 +205,10 @@ const document = ({ graph, workspace, documentId }: HostState) => ({
 const label = (state: HostState, id: string) =>
   state.graph.concepts.find((concept) => concept.id === id)?.label
 
-// Restores a backup on the device: the window reloads with another document and a marked record.
-async function restore(device: ReturnType<typeof createDevice>) {
+// Restores a backup on the device: the window reloads with its document and a marked record.
+async function restore(device: ReturnType<typeof createDevice>, id = 'urn:fresh') {
   device.client.dispose()
-  device.store.applyOperations([{ kind: 'document.reset', id: 'urn:fresh' }])
+  device.store.applyOperations([{ kind: 'document.reset', id }])
   device.saved()!.replace = true
   device.client = device.connect()
   await device.client.start()
@@ -225,6 +233,7 @@ test('devices that join a folder converge on concurrent edits', async (context) 
   assert.deepEqual(document(b.store.getState()), document(a.store.getState()))
   assert.equal(a.client.status().state, 'synced')
   assert.equal(b.backups.length, 1, 'joining backs up the local document first')
+  assert.equal(b.client.status().recovered, undefined, 'the user chose to replace it')
 
   a.store.applyOperations([{ kind: 'concept.label', id: 'urn:a', value: 'From A' }])
   b.store.applyOperations([{ kind: 'concept.label', id: 'urn:b', value: 'From B' }])
@@ -525,10 +534,27 @@ test('a note edited while a snapshot downloads keeps both drafts', async (contex
   })
   await b.client.sync()
   assert.ok(sequence > 1)
-  assert.equal(b.client.status().conflicts, 1)
+  const notes = (device: ReturnType<typeof createDevice>) =>
+    device.store.getState().graph.concepts.find(({ id }) => id === 'urn:a')?.notes
+  const kept = notes(b)
+  const [conflict] = b.client.status().conflicts
+  assert.deepEqual([conflict.text, kept].sort(), ['Local draft', 'Remote draft'])
+  assert.notEqual(conflict.edit.device, conflict.current?.device)
   await a.client.sync()
-  assert.equal(a.client.status().conflicts, 1)
+  assert.equal(a.client.status().conflicts.length, 1)
   assert.deepEqual(document(b.store.getState()), document(a.store.getState()))
+  // Copies show after a restart, before anything new arrives.
+  await b.client.sync()
+  b.client.dispose()
+  b.client = b.connect()
+  await b.client.start()
+  assert.equal(b.client.status().conflicts.length, 1)
+  // Discarding the copy removes it on every device and keeps the note.
+  await a.client.discard(a.client.status().conflicts[0])
+  assert.deepEqual(a.client.status().conflicts, [])
+  await b.client.sync()
+  assert.deepEqual(b.client.status().conflicts, [])
+  assert.equal(notes(b), kept)
 })
 
 test('complete logs replace a snapshot that has not arrived', async (context) => {
@@ -565,7 +591,7 @@ test('disconnecting never depends on the folder and never writes to a newer form
   shared.setUnavailable(true)
   a.store.applyOperations([{ kind: 'concept.label', id: 'urn:a', value: 'Offline' }])
   await a.client.disconnect()
-  assert.equal(a.saved(), null)
+  assert.equal(a.saved()?.stopped, 'disconnected')
   assert.equal(label(a.store.getState(), 'urn:a'), 'Offline')
   shared.setUnavailable(false)
 
@@ -576,8 +602,46 @@ test('disconnecting never depends on the folder and never writes to a newer form
   await b.client.sync()
   assert.equal(b.client.status().state, 'unsupported')
   await b.client.disconnect()
-  assert.equal(b.saved(), null)
+  assert.equal(b.saved()?.stopped, 'disconnected')
   assert.deepEqual(records(), before)
+})
+
+test('a disconnected device merges edits made meanwhile when it reconnects', async (context) => {
+  const { shared, a, b } = await pair(context)
+  await b.client.disconnect()
+  b.store.applyOperations([{ kind: 'concept.label', id: 'urn:b', value: 'Paused' }])
+  a.store.applyOperations([{ kind: 'concept.label', id: 'urn:a', value: 'Meanwhile' }])
+  await a.client.sync()
+  assert.equal(label(a.store.getState(), 'urn:b'), 'B')
+  assert.equal(a.client.status().devices.length, 2, 'a paused device stays registered')
+  const backups = b.backups.length
+  assert.equal(b.client.resumes(candidate(shared)), 'merge')
+  await b.client.connect(candidate(shared), 'folder')
+  await a.client.sync()
+  assert.equal(b.backups.length, backups)
+  assert.equal(label(a.store.getState(), 'urn:b'), 'Paused')
+  assert.deepEqual(document(b.store.getState()), document(a.store.getState()))
+
+  // A backup restored while disconnected stays on this device, even one of the same document.
+  await b.client.disconnect()
+  await restore(b, b.store.getState().documentId)
+  const restored = document(b.store.getState())
+  assert.equal(b.client.status().state, 'disconnected')
+  assert.equal(b.client.resumes(candidate(shared)), 'replace')
+  await b.client.connect(candidate(shared), 'folder')
+  assert.deepEqual(b.backups.at(-1), restored)
+  assert.deepEqual(document(b.store.getState()), document(a.store.getState()))
+
+  // Moving to another folder leaves this one, so the devices there stop waiting for it.
+  await b.client.disconnect()
+  b.folders.set('/other', createFolder())
+  await b.client.connect({ folder: '/other', state: { status: 'empty' } }, 'local')
+  assert.equal(b.client.status().folder, '/other')
+  await a.client.sync()
+  assert.deepEqual(
+    a.client.status().devices.map(({ current }) => current),
+    [true],
+  )
 })
 
 test('edits made while unpublished edits are backed up reach a backup before a restore', async (context) => {
@@ -594,6 +658,7 @@ test('edits made while unpublished edits are backed up reach a backup before a r
   const before = b.backups.length
   await b.client.sync()
   assert.equal(b.backups.length, before + 2)
+  assert.ok(b.client.status().recovered)
   const last = b.backups.at(-1) as ReturnType<typeof document>
   assert.equal(last.concepts.find(({ id }) => id === 'urn:b')?.label, 'Late')
   assert.deepEqual(document(b.store.getState()), document(a.store.getState()))

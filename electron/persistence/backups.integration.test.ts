@@ -15,7 +15,7 @@ import { persistenceSections } from '../../shared/persistence.ts'
 import type { Backup } from '../../shared/backup.ts'
 import { automaticBackupName } from '../../shared/backup.ts'
 
-test('manual backups round-trip every record, exclude device secrets and bind confirmation to exact chosen content', async (context) => {
+test('manual backups round-trip every record, exclude unrelated files and bind confirmation to exact chosen content', async (context) => {
   const root = await mkdtemp(path.join(tmpdir(), 'nesso-backup-'))
   context.after(() => rm(root, { recursive: true, force: true }))
   const directory = path.join(root, 'data')

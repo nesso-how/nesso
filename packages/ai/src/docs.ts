@@ -3,6 +3,7 @@ import { z } from 'zod'
 export const aiDocumentationTopic = z.enum([
   'nesso',
   'guide',
+  'data',
   'ai',
   'plugin',
   'plugin-example',

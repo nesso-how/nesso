@@ -73,7 +73,8 @@ Press **Space** to reveal the answer, then **1–4** to rate it **Again**, **Har
 | Send someone an editable map                               | Choose **Export json** on the map for JSON-LD with concept and map notes, relations, layout, and styles. Exporting from **Graph** includes all concepts without map layouts. |
 | Share a picture                                            | Choose **Export PNG**. It captures the whole canvas in the current theme, without selection highlights or controls.                                                          |
 | Bring another map into your graph                          | **Import json** creates concepts with new IDs and recreates any maps in the file. Without maps, the concepts are added to the graph only. The import is one undo step.       |
-| Recover map notes, review progress, and workspace together | Use **Settings → General → Local data → Backup** on desktop. Restoring a backup also brings back preferences. It doesn't reinstall plugins.                                  |
+| Recover map notes, review progress, and workspace together | Use **Settings → Data → Backup** on desktop. Restoring a backup also brings back preferences. It doesn't reinstall plugins. See [data, backups, and sync](data.md).          |
+| Edit the same graph on several computers                   | Turn on **Settings → Data → Sync** on desktop with a folder that your cloud service shares. See [data, backups, and sync](data.md#sync).                                     |
 
 ## Connect an AI assistant
 

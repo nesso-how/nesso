@@ -103,6 +103,21 @@ const stopMcp = window.nessoMcp
     )
   : () => {}
 window.addEventListener('pagehide', stopMcp)
+// Tells the user when local edits that will not reach the shared document went to a backup.
+const sync = persistence.sync
+let recovered = sync?.status().recovered
+const stopSyncRecovery = sync?.subscribe(() => {
+  if (sync.status().recovered === recovered) return
+  recovered = sync.status().recovered
+  const t = getTranslation()
+  const location = window.nessoDataLocation
+  notifications.api.notify({
+    tone: 'warning',
+    title: t('sync'),
+    description: t('syncRecovered'),
+    ...(location && { action: { label: t('storageOpen'), onClick: () => void location.open() } }),
+  })
+})
 window.addEventListener('pagehide', stopPluginContributions)
 // A page kept in the back/forward cache resumes with its installation runtime connected.
 const stopRuntime = (event: PageTransitionEvent) => {
@@ -112,6 +127,7 @@ window.addEventListener('pagehide', stopRuntime)
 import.meta.hot?.dispose(() => {
   stopTheme()
   stopAppearance()
+  stopSyncRecovery?.()
   persistence.dispose()
   stopMcp()
   stopPluginContributions()

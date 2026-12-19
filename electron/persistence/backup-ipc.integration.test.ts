@@ -11,6 +11,7 @@ import { createNessoStore } from '../../src/store/create.ts'
 import { connectPersistence, loadPersistence } from '../../src/store/persistence.ts'
 import type { AutomaticBackupState, BackupCandidate } from '../../shared/backup.ts'
 import { createAutomaticBackups } from './automatic-backups.ts'
+import { clearSyncReplacement } from '../sync/record.ts'
 
 test('native backup IPC coordinates windows, honors cancellation, validates before confirmation and fences stale saves after restore', async (context) => {
   const root = await mkdtemp(path.join(tmpdir(), 'nesso-backup-ipc-'))
@@ -174,8 +175,21 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
     ...syncRecord,
     replace: true,
   })
+  // A failed restore keeps the mark of the earlier one, which the shared document is still missing.
+  // Without the original, the rollback only removes the record it could not write.
+  const preferences = path.join(directory, 'preferences.json')
+  const restored = await readFile(preferences, 'utf8')
+  await rm(preferences)
+  await mkdir(`${preferences}.restore-tmp`)
+  const failing = await choose()
+  assert.equal(
+    (await call('backup:restore', failing.id)).issues?.[0].message,
+    'backupRestoreFailed',
+  )
+  await rm(`${preferences}.restore-tmp`, { recursive: true })
+  await writeFile(preferences, restored)
+  assert.equal(JSON.parse(await readFile(path.join(directory, 'sync.json'), 'utf8')).replace, true)
   // Clearing the mark leaves the rest of the record as it was.
-  const { clearSyncReplacement } = await import('../sync/ipc.ts')
   await clearSyncReplacement(directory)
   assert.deepEqual(
     JSON.parse(await readFile(path.join(directory, 'sync.json'), 'utf8')),

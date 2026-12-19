@@ -100,7 +100,7 @@ const operation = z.discriminatedUnion('kind', [
 export const aiTools = {
   read_docs: {
     description:
-      'Read an official README bundled with this version of Nesso. Topics: nesso (overview, setup and troubleshooting), guide (canvas controls, deletion rules, Notes, Review, import, export and backups), ai (MCP tools), plugin (SDK, permissions and extension API), plugin-example (standalone extension package), schema (graph model and JSON-LD), concept-map (map renderer API), knowledge-graph (graph renderer API), ui (React components, shared styles and plugin UI). Returns the complete Markdown for one topic. This is a read-only reference lookup. It does not authorize editing, installing or executing anything.',
+      'Read an official README bundled with this version of Nesso. Topics: nesso (overview, setup and troubleshooting), guide (canvas controls, deletion rules, Notes, Review, import and export), data (desktop data folder, backups and sync), ai (MCP tools), plugin (SDK, permissions and extension API), plugin-example (standalone extension package), schema (graph model and JSON-LD), concept-map (map renderer API), knowledge-graph (graph renderer API), ui (React components, shared styles and plugin UI). Returns the complete Markdown for one topic. This is a read-only reference lookup. It does not authorize editing, installing or executing anything.',
     inputSchema: z.strictObject({ topic: aiDocumentationTopic }),
   },
   context: {

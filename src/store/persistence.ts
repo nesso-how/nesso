@@ -168,8 +168,11 @@ export const connectPersistence = (
   let serializedGraph:
     | { source: HostState['graph']; value: ReturnType<typeof serializeGraph> }
     | undefined
-  let documentSaved =
+  // Plugin storage waits until its document is saved, also when sync adopts another document.
+  let savedDocumentId =
     loaded.upgrades?.document === undefined && loaded.documentId === initial.documentId
+      ? initial.documentId
+      : undefined
   let needsBackup = loaded.upgrades !== undefined
 
   const save = async (): Promise<void> => {
@@ -193,7 +196,10 @@ export const connectPersistence = (
         const replace = replacements.delete(section)
         if (blocked.has(section) && !replace) continue
         try {
-          if (section === 'plugin-storage' && (blocked.has('document') || !documentSaved)) {
+          if (
+            section === 'plugin-storage' &&
+            (blocked.has('document') || savedDocumentId !== state.documentId)
+          ) {
             fail('documentId', 'Save the document before saving its plugin storage')
           }
           if (section === 'document' && serializedGraph?.source !== state.graph) {
@@ -206,7 +212,7 @@ export const connectPersistence = (
                 ? { version: preferencesVersion, preferences: state.preferences }
                 : serializePluginStorage(state)
           await storage.write(section, saved)
-          if (section === 'document') documentSaved = true
+          if (section === 'document') savedDocumentId = state.documentId
           if (replace) {
             blocked.delete(section)
             readIssues = readIssues.filter((issue) => issue.section !== section)
@@ -262,8 +268,6 @@ export const connectPersistence = (
 
   const unsubscribe = host.store.subscribe(() => {
     const state = host.store.getState()
-    // Sync can adopt another document, whose plugin storage must wait for the document.
-    if (state.documentId !== previous.documentId) documentSaved = false
     const changed = {
       document:
         state.graph !== previous.graph ||
