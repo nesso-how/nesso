@@ -31,6 +31,7 @@ export function GraphWorkspace({
   bottomInset = 0,
   floatingControls,
   showZoomLevel,
+  tightFit,
   onDeleteMap,
   onConfirmDelete,
   focusRef,
@@ -44,6 +45,7 @@ export function GraphWorkspace({
   bottomInset?: number
   floatingControls?: boolean
   showZoomLevel?: boolean
+  tightFit?: boolean
   onDeleteMap?: () => void
   onConfirmDelete?: () => void
   focusRef?: RefObject<HTMLDivElement | null>
@@ -137,6 +139,7 @@ export function GraphWorkspace({
           readOnly={readOnly}
           floatingControls={floatingControls}
           showZoomLevel={showZoomLevel}
+          tightFit={tightFit}
           bottomInset={bottomInset}
           focusRef={target}
           overlay={() => graphOverlay(store.getState())}
@@ -154,6 +157,7 @@ export function GraphWorkspace({
           bottomInset={bottomInset}
           floatingControls={floatingControls}
           showZoomLevel={showZoomLevel}
+          tightFit={tightFit}
           focusRef={target}
           conceptLabelMaxLength={maxConceptLabelLength}
           onPresentation={preview ? undefined : store.setConceptMapPresentation}

@@ -49,7 +49,7 @@ export function ConceptNodeView({ id, data, selected, isConnectable }: NodeProps
       }}
       onDoubleClick={startEditing}
       className={cn(
-        'concept-node flex items-center justify-center rounded-(--radius-object) border bg-card px-3 py-1 text-[14px] leading-[18px] transition-[border-color,box-shadow] duration-(--duration-state) ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-(--handle)',
+        'concept-node flex items-center justify-center rounded-(--radius-object) border bg-card px-3 py-1 text-[length:var(--nesso-concept-label-size,14px)] leading-[var(--nesso-concept-label-line-height,18px)] transition-[border-color,box-shadow] duration-(--duration-state) ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-(--handle)',
         data.bold ? 'font-semibold' : 'font-normal',
         data.italic && 'italic',
         selected

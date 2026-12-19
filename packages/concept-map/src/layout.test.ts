@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { arrange, inViewport, type LayoutBox } from './layout.ts'
+import { arrange, focusBounds, inViewport, type LayoutBox } from './layout.ts'
 
 const box = (
   id: string,
@@ -63,4 +63,14 @@ test('in viewport requires the whole scaled box inside the visible area', () => 
   assert.ok(!inViewport(bounds, { x: -150, y: 0, zoom: 1 }, size))
   assert.ok(!inViewport(bounds, { x: 0, y: -60, zoom: 1 }, size))
   assert.ok(!inViewport(bounds, { x: 0, y: 0, zoom: 1 }, { width: 400, height: 80 }))
+})
+
+test('focus bounds keep the neighborhood only when it fits with a margin', () => {
+  const concept = { x: 0, y: 0, width: 100, height: 40 }
+  const neighborhood = { x: 0, y: 0, width: 300, height: 200 }
+  const size = { width: 332, height: 232 }
+  assert.equal(focusBounds(concept, neighborhood, 1, size), neighborhood)
+  assert.equal(focusBounds(concept, neighborhood, 1.1, size), concept)
+  assert.equal(focusBounds(concept, neighborhood, 1, { width: 331, height: 232 }), concept)
+  assert.equal(focusBounds(concept, neighborhood, 1, { width: 332, height: 231 }), concept)
 })

@@ -1,5 +1,13 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, type ReactNode, type RefObject } from 'react'
 import type { ConceptMapHandle } from '@nesso-how/concept-map'
+import {
+  AnimatePresence,
+  LazyMotion,
+  domAnimation,
+  useIsPresent,
+  useReducedMotion,
+} from 'motion/react'
+import * as m from 'motion/react-m'
 import { openConcept, openSearchResult } from '@/graph/search'
 import { pluginPanel as activePluginPanel, usePluginPanel } from '@/plugins'
 import { host, useNessoStore } from '@/store'
@@ -8,7 +16,6 @@ import { ConceptSheet } from './ConceptSheet'
 import { useMapDetailsSheet } from './map-details'
 import { MapDetailsSheet } from './MapDetailsSheet'
 import { Explore } from './Explore'
-import { useRouteMotion } from './route-motion'
 import { CompactSearch } from './search'
 import './compact.css'
 
@@ -16,7 +23,6 @@ export default function CompactShell({
   introOpen,
   exploring,
   onExploringChange,
-  mapColumn,
   workspace,
   canvas,
   renderer,
@@ -29,7 +35,6 @@ export default function CompactShell({
   introOpen: boolean
   exploring: boolean
   onExploringChange: (exploring: boolean) => void
-  mapColumn: RefObject<HTMLDivElement | null>
   workspace: RefObject<HTMLDivElement | null>
   canvas: RefObject<HTMLDivElement | null>
   renderer: RefObject<ConceptMapHandle | null>
@@ -45,8 +50,6 @@ export default function CompactShell({
   onLastMapChange: (id: string) => void
 }) {
   const pluginPanel = usePluginPanel()
-  const exploreLayer = useRef<HTMLDivElement>(null)
-  useRouteMotion(exploring, exploreLayer, mapColumn)
   const activeMapId = useNessoStore((state) => state.workspace.activeMapId)
   useEffect(() => {
     if (activeMapId !== null) onLastMapChange(activeMapId)
@@ -79,15 +82,19 @@ export default function CompactShell({
           <MapDetailsSheet open={details.open && !introOpen} onClose={details.close} />
         </>
       )}
-      {exploring && (
-        <div ref={exploreLayer} className="absolute inset-0 z-30">
-          <Explore
-            lastMapId={activeMapId ?? lastMapId}
-            onOpen={() => onExploringChange(false)}
-            onSearch={() => search.show('all')}
-          />
-        </div>
-      )}
+      <LazyMotion features={domAnimation} strict>
+        <AnimatePresence initial={false}>
+          {exploring && (
+            <ExploreLayer>
+              <Explore
+                lastMapId={activeMapId ?? lastMapId}
+                onOpen={() => onExploringChange(false)}
+                onSearch={() => search.show('all')}
+              />
+            </ExploreLayer>
+          )}
+        </AnimatePresence>
+      </LazyMotion>
       {!introOpen && !exploring && <ConceptSheet canvas={workspace} onCover={onCover} />}
       <CompactSearch
         store={host.store}
@@ -105,5 +112,23 @@ export default function CompactShell({
         }}
       />
     </>
+  )
+}
+
+function ExploreLayer({ children }: { children: ReactNode }) {
+  const present = useIsPresent()
+  const reduced = useReducedMotion()
+  const hidden = { opacity: 0, x: reduced ? 0 : -24 }
+  return (
+    <m.div
+      className="absolute inset-0 z-30"
+      inert={!present}
+      initial={hidden}
+      animate={{ opacity: 1, x: 0 }}
+      exit={hidden}
+      transition={{ duration: reduced ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </m.div>
   )
 }

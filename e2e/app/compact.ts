@@ -17,12 +17,19 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
   const ready = (script: string) => waitFor(() => evaluate<boolean>(script), Boolean)
   const click = (selector: string) =>
     evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`)
-  const centered = () =>
+  const visibleAboveSheet = (concepts: readonly string[] = []) =>
     ready(`(()=>{
-      const node=document.querySelector('#canvas .react-flow__node.selected')?.getBoundingClientRect();
       const sheet=document.querySelector('.nesso-sheet')?.getBoundingClientRect();
       const canvas=document.querySelector('#canvas .react-flow').getBoundingClientRect();
-      return !!node && !!sheet && node.bottom<sheet.top && Math.abs((node.top+node.bottom)/2-(canvas.top+sheet.top)/2)<2;
+      const nodes=[
+        document.querySelector('#canvas .react-flow__node.selected'),
+        ...${JSON.stringify(concepts)}.map(id=>document.querySelector('[data-id="urn:nesso:example:'+id+'"]')),
+      ];
+      return !!sheet && nodes.every(element=>{
+        const node=element?.getBoundingClientRect();
+        return !!node && node.width>0 && node.left>=canvas.left && node.right<=canvas.right &&
+          node.top>=canvas.top && node.bottom<sheet.top;
+      });
     })()`)
 
   const send = (method: string, params?: object, sessionId?: string) =>
@@ -103,10 +110,12 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
   await click('#canvas .react-flow__pane')
   await ready(`!document.querySelector('.nesso-sheet')`)
   await click('[data-id="urn:nesso:example:coffee"]')
-  await centered()
+  await visibleAboveSheet(['energy', 'sleep'])
+  const activeChip = `document.querySelector('.concept-map-chip[aria-current="page"]')`
+  await ready(`${activeChip}?.textContent === 'Coffee, Active map'`)
   await openMapDetails()
   await click('[data-id="urn:nesso:example:coffee"]')
-  await centered()
+  await visibleAboveSheet(['energy', 'sleep'])
   await evaluate(
     `document.querySelector('.react-flow__edge-interaction').dispatchEvent(new MouseEvent('click',{bubbles:true}))`,
   )
@@ -114,12 +123,13 @@ export async function verifyCompact({ window, url, name }: CheckContext) {
   assert.equal(await evaluate(`!!document.querySelector('.nesso-sheet')`), true)
   await click('.nesso-sheet li button')
   await ready(`document.querySelector('.nesso-sheet-title')?.textContent==='Energy'`)
-  await centered()
+  await visibleAboveSheet()
   await evaluate(
-    `[...document.querySelectorAll('.nesso-sheet button')].find(button=>button.textContent==='Energy'&&!button.ariaCurrent).click()`,
+    `[...document.querySelectorAll('button.concept-map-chip')].find(button=>button.textContent==='Energy').click()`,
   )
   await ready(`document.querySelector('.compact-map-bar h1')?.textContent==='Energy'`)
-  await centered()
+  await ready(`${activeChip}?.textContent === 'Energy, Active map'`)
+  await visibleAboveSheet()
 
   await resize(1280, 900)
   await ready(`!document.querySelector('.compact-map-bar')`)

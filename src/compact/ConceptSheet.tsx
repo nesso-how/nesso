@@ -1,7 +1,7 @@
 import { defaultLocale } from '@nesso-how/i18n'
 import { relationKey } from '@nesso-how/schema'
 import { BottomSheet, Button, MarkdownInput } from '@nesso-how/ui'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useLayoutEffect, useState, type RefObject } from 'react'
 import { useTranslation } from '@/i18n'
 import { usePluginPanel } from '@/plugins'
@@ -66,6 +66,7 @@ export function ConceptSheet({
   }
   return (
     <BottomSheet
+      className="compact-detail-sheet"
       open={open}
       onOpenChange={(next) => {
         if (!next) host.store.setSelection([])
@@ -99,50 +100,52 @@ function SheetMaps({
   conceptId: string
   canvas: RefObject<HTMLElement | null>
 }) {
+  const t = useTranslation()
   const maps = useNessoStore((state) => state.workspace.maps)
   const activeMapId = useNessoStore((state) => state.workspace.activeMapId)
   const containing = conceptHomes(maps, conceptId).homes
   if (containing.length === 0) return null
   return (
-    <div className="-mt-1 flex flex-wrap gap-1.5">
-      {containing.map((map) => (
-        <button
-          key={map.id}
-          type="button"
-          aria-current={map.id === activeMapId ? 'page' : undefined}
-          className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full bg-sidebar px-2.5 text-[13px] text-foreground active:bg-pressed aria-[current]:pointer-events-none"
-          onClick={() => {
-            host.store.applyOperations([
-              { kind: 'map.activate', id: map.id },
-              { kind: 'selection.set', value: [{ kind: 'concept', id: conceptId }] },
-            ])
-            canvas.current?.animate([{ opacity: 0 }, { opacity: 1 }], {
-              duration: 250,
-              easing: 'ease-out',
-            })
-          }}
-        >
-          <CanvasIcon map className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate">{map.name}</span>
-        </button>
-      ))}
-    </div>
-  )
-}
-
-export function SheetNotes({ notes }: { notes: string }) {
-  const t = useTranslation()
-  return (
-    <MarkdownInput
-      aria-label={t('notes')}
-      className="concept-sheet-notes min-h-0 overflow-visible border-0 bg-transparent p-0"
-      value={notes}
-      onChange={() => {}}
-      readOnly
-      tasks
-      history={false}
-      onOpenLink={(url) => openNotesLink(url, t('notesLinkOpenFailed'))}
-    />
+    <section>
+      <h2 className="explore-heading">{t('mapsContainingConcept')}</h2>
+      <div className="flex flex-wrap gap-x-2">
+        {containing.map((map) =>
+          map.id === activeMapId ? (
+            <span key={map.id} className="concept-map-chip" aria-current="page">
+              <span>
+                <Check aria-hidden="true" />
+                <span className="truncate">
+                  {map.name}
+                  <span className="sr-only">, {t('activeMap')}</span>
+                </span>
+              </span>
+            </span>
+          ) : (
+            <button
+              key={map.id}
+              type="button"
+              className="concept-map-chip"
+              onClick={() => {
+                host.store.applyOperations([
+                  { kind: 'map.activate', id: map.id },
+                  { kind: 'selection.set', value: [{ kind: 'concept', id: conceptId }] },
+                ])
+                if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+                  canvas.current?.animate([{ opacity: 0 }, { opacity: 1 }], {
+                    duration: 250,
+                    easing: 'ease-out',
+                  })
+              }}
+            >
+              <span>
+                <CanvasIcon map />
+                <span className="truncate">{map.name}</span>
+              </span>
+            </button>
+          ),
+        )}
+      </div>
+    </section>
   )
 }
 
@@ -162,17 +165,13 @@ function SheetConnections({
     <ul className="explore-group">
       {connections.map(({ relation, outgoing, otherId, label, color, type }) => (
         <li key={relationKey(relation)}>
-          <button
-            type="button"
-            className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left active:bg-muted"
-            onClick={() => onFollow(otherId)}
-          >
+          <button type="button" className="explore-row" onClick={() => onFollow(otherId)}>
             <ConnectionArrow
               outgoing={outgoing}
               label={t(outgoing ? 'outgoingRelation' : 'incomingRelation')}
               className="-mr-1 size-4"
             />
-            <ConceptSwatch color={color} />
+            <ConceptSwatch color={color} className="compact-connection-swatch" />
             <span className="min-w-0 flex-1 text-base leading-[22px] break-words">
               <RelationPhrase outgoing={outgoing} type={type} label={label} />
             </span>
@@ -209,5 +208,21 @@ function BackButton({ label, onClick }: { label: string; onClick: () => void }) 
       <ChevronLeft className="size-5" />
       <span className="truncate">{label}</span>
     </Button>
+  )
+}
+
+export function SheetNotes({ notes }: { notes: string }) {
+  const t = useTranslation()
+  return (
+    <MarkdownInput
+      aria-label={t('notes')}
+      className="concept-sheet-notes min-h-0 overflow-visible border-0 bg-transparent p-0"
+      value={notes}
+      onChange={() => {}}
+      readOnly
+      tasks
+      history={false}
+      onOpenLink={(url) => openNotesLink(url, t('notesLinkOpenFailed'))}
+    />
   )
 }

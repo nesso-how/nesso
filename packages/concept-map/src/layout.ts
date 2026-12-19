@@ -214,3 +214,17 @@ export function inViewport(
     (bounds.y + bounds.height) * zoom + y <= height
   )
 }
+
+/** Returns the neighborhood when it fits the area at this zoom with a margin, otherwise the concept. */
+export function focusBounds(
+  concept: LayoutBounds,
+  neighborhood: LayoutBounds,
+  zoom: number,
+  { width, height }: Size,
+  margin = 16,
+) {
+  return neighborhood.width * zoom <= width - 2 * margin &&
+    neighborhood.height * zoom <= height - 2 * margin
+    ? neighborhood
+    : concept
+}

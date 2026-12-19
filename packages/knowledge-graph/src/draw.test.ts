@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { draw, readTheme } from './draw.ts'
+import { bounds, draw, readTheme } from './draw.ts'
 import type { GraphOverlay } from './overlay.ts'
 
 const bubbles = ['a', 'b', 'c'].map((id, index) => ({
@@ -214,4 +214,14 @@ test('zoomed out, lanes keep a minimum width so the relation line never covers o
       ['three', 1.5, [30, 16.5]],
     ],
   )
+})
+
+test('bounds reserve measured label widths, truncated as drawn, or a fixed margin without a measure', () => {
+  const measured: string[] = []
+  const width = (label: string) => (measured.push(label), label.length * 8)
+  assert.deepEqual(bounds(bubbles), { x: -30, y: 40, width: 460, height: 46 })
+  assert.deepEqual(bounds(bubbles, width), { x: 90, y: 40, width: 220, height: 46 })
+  const long = { ...bubbles[0], label: 'x'.repeat(40) }
+  assert.deepEqual(bounds([long], width), { x: -28, y: 40, width: 256, height: 46 })
+  assert.equal(measured.at(-1), `${'x'.repeat(31)}…`)
 })

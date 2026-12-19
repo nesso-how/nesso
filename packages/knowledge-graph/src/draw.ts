@@ -110,15 +110,24 @@ export const relationLabels = ({
   )
 }
 
-export const bounds = (bubbles: readonly Bubble[]) => {
+const shownLabel = (label: string) => (label.length > 32 ? `${label.slice(0, 31)}…` : label)
+export const labelFont = (theme: Pick<Theme, 'font-sans'>, weight = 400, scale = 1) =>
+  `${weight} ${12 * scale}px ${theme['font-sans']}`
+
+/**
+ * Bounds of the bubbles and their labels. `labelWidth` measures a label at unit scale;
+ * without it, each bubble reserves 120 units on both sides.
+ */
+export const bounds = (bubbles: readonly Bubble[], labelWidth?: (label: string) => number) => {
   let left = Infinity
   let top = Infinity
   let right = -Infinity
   let bottom = -Infinity
-  for (const { x, y, radius } of bubbles) {
-    left = Math.min(left, x! - radius - 120)
+  for (const { x, y, radius, label } of bubbles) {
+    const half = labelWidth ? Math.max(radius, labelWidth(shownLabel(label)) / 2) : radius + 120
+    left = Math.min(left, x! - half)
     top = Math.min(top, y! - radius)
-    right = Math.max(right, x! + radius + 120)
+    right = Math.max(right, x! + half)
     bottom = Math.max(bottom, y! + radius + labelGap + 12)
   }
   return { x: left, y: top, width: right - left, height: bottom - top }
@@ -247,9 +256,8 @@ export function draw(
     context.setLineDash([])
     if (k < 0.45 && !selected && bubble.id !== hovered && !near.has(bubble.id)) continue
     context.fillStyle = theme.foreground
-    context.font = `${selected ? 600 : 400} ${12 * labelScale}px ${theme['font-sans']}`
-    const label = bubble.label.length > 32 ? `${bubble.label.slice(0, 31)}…` : bubble.label
-    drawLabel(label, x, y + radius + 4 * labelScale)
+    context.font = labelFont(theme, selected ? 600 : 400, labelScale)
+    drawLabel(shownLabel(bubble.label), x, y + radius + 4 * labelScale)
   }
   context.font = `${11 * labelScale}px ${theme['font-sans']}`
   context.textBaseline = 'middle'
