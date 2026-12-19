@@ -35,7 +35,7 @@ Concept, relation, relation-type, and map IDs are opaque to plugins, and existin
 
 Neither the app nor plugins convert newer data back to an older format automatically, so returning to an older version requires the originals or a backup from before the upgrade that the older version can read. That snapshot leaves out any changes made after it was saved. For plugins, a matching `apiVersion` does not guarantee that an older plugin can read private data written by a newer one.
 
-An app backup contains the document and its workspace, preferences, and private plugin data, but it leaves out device secrets and installed plugin packages. Restoring a backup therefore brings back saved data without restoring the whole installation or earlier plugin code.
+An app backup contains the document and its workspace, preferences, and private plugin data, but it leaves out other files in the data folder and installed plugin packages. Restoring a backup therefore brings back saved data without restoring the whole installation or earlier plugin code.
 
 Installed packages and data-location configuration are device-local records. Before upgrading one of them, Nesso saves a copy of the original next to it, in the desktop profile or the web package store, and these copies aren't part of app backups or data-folder transfers. See the [data folder layout](architecture.md#from-memory-to-disk) and the format index below.
 
