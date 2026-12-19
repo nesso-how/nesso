@@ -12,6 +12,7 @@ import type { PersistenceSection } from '../../shared/persistence.ts'
 import { connectFixtureStorage, listExamplePlugin, listPlugins, waitFor } from '../helpers.ts'
 import { openAppWindow, registerAppScheme, type Platform } from '../shell.ts'
 import { labels, scenes, type Scene } from './scenes.ts'
+import { connectFixtureSync } from './sync.ts'
 import type { Step, Target } from './steps.ts'
 import { flattenTree, type AxNode } from './tree.ts'
 
@@ -87,6 +88,8 @@ async function fixtureRecords(scene: Scene): Promise<Records> {
   )
   host.store.applyOperations(scene.fixture(host.store.getState()))
   await persistence.dispose()
+  if (scene.sync && options.platform === 'desktop')
+    connectFixtureSync(host.store.getState(), scene.sync.concept, scene.sync.copy)
   return { ...records, ...scene.records }
 }
 
@@ -329,10 +332,11 @@ async function capture() {
   if (!options.scene && !options.backup)
     throw new NessoError([{ path: 'options', message: 'Expected a scene or a backup' }])
   const scene: Scene = options.scene ? scenes[options.scene] : {}
+  // Scene fixtures may replace the default desktop handlers.
+  const saved = options.platform === 'desktop' ? connectFixtureStorage(scene.settings) : undefined
   const records = options.backup ? await backupRecords(options.backup) : await fixtureRecords(scene)
   const steps = [...(scene.steps?.(labels(options.lang), options.compact) ?? []), ...options.steps]
-  if (options.platform === 'desktop') {
-    const saved = connectFixtureStorage(scene.settings)
+  if (saved) {
     connectFixtureUpdater(scene.updater)
     for (const [section, value] of Object.entries(records)) saved.set(section, value)
     if (scene.examplePlugin) await listExamplePlugin()

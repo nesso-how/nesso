@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import { shortcutDefaults } from '@nesso-how/core'
 import { defaultLocale, isLocale, localeNames, locales } from '@nesso-how/i18n'
 import {
@@ -9,7 +9,7 @@ import {
   PreferenceSelect,
   shortcutText,
 } from '@nesso-how/ui'
-import { Info, Keyboard, MessageCircle, Package, Settings2, X } from 'lucide-react'
+import { HardDrive, Info, Keyboard, MessageCircle, Package, Settings2, X } from 'lucide-react'
 import { pluginMetadata, usePlugins } from '@/plugins'
 import { host, useNessoStore } from '@/store'
 import { translate } from '@/i18n'
@@ -20,6 +20,7 @@ import { LocalDataSettings } from './LocalDataSettings'
 import { PluginSettings } from './PluginSettings'
 import { ToastsHost } from './Toasts'
 import { appearances } from '../../../shared/appearance'
+import type { SyncClient } from '@/sync/client'
 
 function PluginPreference({ kind }: { kind: 'theme' | 'vocab' }) {
   const preferences = useNessoStore((state) => state.preferences)
@@ -65,13 +66,26 @@ function AppearancePreference() {
   )
 }
 
+function NavButton({ active, ...props }: ComponentProps<typeof Button> & { active: boolean }) {
+  return (
+    <Button
+      variant="ghost"
+      className="settings-nav w-full justify-start"
+      aria-current={active ? 'page' : undefined}
+      {...props}
+    />
+  )
+}
+
 export function SettingsDialog({
   page,
   onPageChange: setPage,
   onDiscover,
   whatsNew,
   update,
+  sync,
 }: {
+  sync?: SyncClient
   page: string
   onPageChange: (page: string) => void
   onDiscover: () => void
@@ -129,56 +143,40 @@ export function SettingsDialog({
       </PanelHeader>
       <div className="settings-body">
         <nav ref={navigation} className="settings-sidebar nesso-scroll" aria-label={t('settings')}>
-          <Button
-            variant="ghost"
-            className="settings-nav w-full justify-start"
-            aria-current={page === 'general' ? 'page' : undefined}
-            onClick={() => setPage('general')}
-          >
+          <NavButton active={page === 'general'} onClick={() => setPage('general')}>
             <Settings2 />
             {t('general')}
-          </Button>
-          <Button
-            variant="ghost"
-            className="settings-nav w-full justify-start"
-            aria-current={pluginPage ? 'page' : undefined}
-            onClick={() => setPage('plugins')}
-          >
+          </NavButton>
+          {window.nessoDataLocation && (
+            <NavButton active={page === 'data'} onClick={() => setPage('data')}>
+              <HardDrive />
+              {t('data')}
+            </NavButton>
+          )}
+          <NavButton active={pluginPage} onClick={() => setPage('plugins')}>
             <Package />
             {t('plugins')}
-          </Button>
+          </NavButton>
           {window.nessoMcp && (
-            <Button
-              variant="ghost"
-              className="settings-nav w-full justify-start"
-              aria-current={page === 'ai' ? 'page' : undefined}
-              onClick={() => setPage('ai')}
-            >
+            <NavButton active={page === 'ai'} onClick={() => setPage('ai')}>
               <MessageCircle />
               {t('ai')}
-            </Button>
+            </NavButton>
           )}
           <div className="settings-footer">
-            <Button
-              variant="ghost"
-              className="settings-nav w-full justify-start"
-              aria-current={page === 'shortcuts' ? 'page' : undefined}
+            <NavButton
+              active={page === 'shortcuts'}
               aria-keyshortcuts={helpShortcut}
               title={`${t('shortcuts')} (${shortcutText(helpShortcut)})`}
               onClick={() => setPage('shortcuts')}
             >
               <Keyboard />
               {t('shortcuts')}
-            </Button>
-            <Button
-              variant="ghost"
-              className="settings-nav w-full justify-start"
-              aria-current={page === 'about' ? 'page' : undefined}
-              onClick={() => setPage('about')}
-            >
+            </NavButton>
+            <NavButton active={page === 'about'} onClick={() => setPage('about')}>
               <Info />
               {t('about')}
-            </Button>
+            </NavButton>
           </div>
         </nav>
         <div
@@ -237,7 +235,15 @@ export function SettingsDialog({
                   <PluginPreference kind="vocab" />
                 </div>
               </section>
-              {window.nessoDataLocation && <LocalDataSettings bridge={window.nessoDataLocation} />}
+            </>
+          )}
+          {page === 'data' && window.nessoDataLocation && (
+            <>
+              <h2 ref={pageTitle} tabIndex={-1} className="settings-page-title outline-none">
+                {t('data')}
+              </h2>
+              <p className="settings-page-description">{t('dataDescription')}</p>
+              <LocalDataSettings bridge={window.nessoDataLocation} sync={sync} />
             </>
           )}
         </div>

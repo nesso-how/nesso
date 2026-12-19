@@ -119,6 +119,8 @@ export type SyncBridge = {
   load: () => Promise<Result<{ record: unknown; name: string }>>
   save: (record: SyncRecord | null) => Promise<Result<null>>
   choose: () => Promise<Result<SyncCandidate | null>>
+  // Opens the connected folder in the system file manager.
+  open: () => Promise<Result<null>>
   scan: (folder: string, cursors: Record<string, number>) => Promise<Result<SyncScan>>
   readSnapshot: (folder: string, device: string, sequence: number) => Promise<Result<unknown>>
   publish: (publication: SyncPublication) => Promise<Result<null>>

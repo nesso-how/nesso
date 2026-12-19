@@ -323,6 +323,7 @@ export default function App({
       >
         {showSettings && (
           <SettingsDialog
+            sync={persistence.sync}
             page={settingsPage}
             onPageChange={openSettingsPage}
             whatsNew={

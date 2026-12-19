@@ -130,6 +130,7 @@ function createDevice(context: TestContext, shared: Folder, initial: Graph = gra
       return { value: null }
     },
     choose: async () => ({ value: null }),
+    open: async () => ({ value: null }),
     scan: async (_folder, cursors) => {
       const scanned = await result(() => shared.scan(cursors))
       onScan()
@@ -525,10 +526,27 @@ test('a note edited while a snapshot downloads keeps both drafts', async (contex
   })
   await b.client.sync()
   assert.ok(sequence > 1)
-  assert.equal(b.client.status().conflicts, 1)
+  const notes = (device: ReturnType<typeof createDevice>) =>
+    device.store.getState().graph.concepts.find(({ id }) => id === 'urn:a')?.notes
+  const kept = notes(b)
+  const [conflict] = b.client.status().conflicts
+  assert.deepEqual([conflict.text, kept].sort(), ['Local draft', 'Remote draft'])
+  assert.notEqual(conflict.edit.device, conflict.current?.device)
   await a.client.sync()
-  assert.equal(a.client.status().conflicts, 1)
+  assert.equal(a.client.status().conflicts.length, 1)
   assert.deepEqual(document(b.store.getState()), document(a.store.getState()))
+  // Copies show after a restart, before anything new arrives.
+  await b.client.sync()
+  b.client.dispose()
+  b.client = b.connect()
+  await b.client.start()
+  assert.equal(b.client.status().conflicts.length, 1)
+  // Discarding the copy removes it on every device and keeps the note.
+  await a.client.discard(a.client.status().conflicts[0])
+  assert.deepEqual(a.client.status().conflicts, [])
+  await b.client.sync()
+  assert.deepEqual(b.client.status().conflicts, [])
+  assert.equal(notes(b), kept)
 })
 
 test('complete logs replace a snapshot that has not arrived', async (context) => {

@@ -7,6 +7,7 @@ import {
   snapshotVersion,
   SyncError,
   type Change,
+  type Dot,
   type Operation,
   type Progress,
   type Target,
@@ -30,7 +31,7 @@ import type { HostState, HostStore, SharedState } from '../store/types.ts'
 import { fromRead, same, toChanges } from './translate.ts'
 import { validRemoteOperation } from './validate.ts'
 
-type SyncState =
+export type SyncState =
   | 'disconnected'
   | 'syncing'
   | 'synced'
@@ -39,7 +40,20 @@ type SyncState =
   | 'removed'
   | 'invalid'
 
-type SyncStatus = {
+type NoteTarget = { readonly kind: 'concept' | 'map'; readonly id: string }
+
+// A recoverable copy of a note: a version that lost to a concurrent edit.
+export type SyncConflict = {
+  readonly target: NoteTarget
+  readonly text: string
+  // Every known version behind the copy; discarding it removes them all.
+  readonly versions: readonly Dot[]
+  // The latest edit behind the copy, and the one behind the current note.
+  readonly edit: { readonly device: string; readonly time: number }
+  readonly current?: { readonly device: string; readonly time: number }
+}
+
+export type SyncStatus = {
   readonly state: SyncState
   readonly folder?: string
   readonly device?: string
@@ -50,7 +64,7 @@ type SyncStatus = {
     readonly activity: number
     readonly current: boolean
   }[]
-  readonly conflicts: number
+  readonly conflicts: readonly SyncConflict[]
   readonly problems: readonly string[]
 }
 
@@ -102,8 +116,6 @@ const sees = (progress: Progress, { device, sequence }: { device: string; sequen
   (progress[device] ?? 0) >= sequence
 const covers = (progress: Progress, other: Progress) =>
   Object.entries(other).every(([device, sequence]) => sees(progress, { device, sequence }))
-
-type NoteTarget = { readonly kind: 'concept' | 'map'; readonly id: string }
 
 // The one note whose text changed between two states, if any did.
 function editedNote(previous: SharedState, next: SharedState): NoteTarget | null | undefined {
@@ -232,7 +244,7 @@ export function createSyncClient({
   const checkpoints = new Map<string, Operation>()
   const loadedSnapshots = new Map<string, number>()
   const corrupt = new Set<string>()
-  let status: SyncStatus = { state: 'disconnected', devices: [], conflicts: 0, problems: [] }
+  let status: SyncStatus = { state: 'disconnected', devices: [], conflicts: [], problems: [] }
   const listeners = new Set<() => void>()
 
   const setStatus = (next: Partial<SyncStatus>) => {
@@ -287,7 +299,18 @@ export function createSyncClient({
       applying = false
     }
     mirror = sharedOf(store.getState())
-    setStatus({ conflicts: read.conflicts.length })
+    showConflicts(read.conflicts)
+  }
+
+  const showConflicts = (conflicts: ReturnType<MergeEngine['read']>['conflicts']) => {
+    const edit = ({ device, ms }: { device: string; ms: number }) => ({ device, time: ms })
+    setStatus({
+      conflicts: conflicts.map(({ target, text, versions, stamp }) => {
+        const current = engine!.field(target, 'notes')?.stamp
+        const copy = { target, text: text ?? '', versions, edit: edit(stamp) }
+        return { ...copy, current: current && edit(current) }
+      }),
+    })
   }
 
   // Undo and redo revert local edits only: skip fields that another device changed since, and
@@ -709,6 +732,7 @@ export function createSyncClient({
       suspended = false
     }
     mirror = sharedOf(store.getState())
+    showConflicts(read.conflicts)
   }
 
   // Replaces the local document with the folder's.
@@ -842,7 +866,13 @@ export function createSyncClient({
     const loaded = unwrap(await bridge.load())
     name = loaded.name
     if (loaded.record === null)
-      return setStatus({ state: 'disconnected', folder: undefined, device: undefined })
+      return setStatus({
+        state: 'disconnected',
+        folder: undefined,
+        device: undefined,
+        devices: [],
+        conflicts: [],
+      })
     const parsed = syncRecordSchema.safeParse(loaded.record)
     if (!parsed.success) return setStatus({ state: 'invalid' })
     reset(parsed.data)
@@ -886,7 +916,9 @@ export function createSyncClient({
       return
     }
     // Local edits saved after the last sync record become new operations.
-    mirror = fromRead(engine!.read(), sharedOf(store.getState()))
+    const read = engine!.read()
+    mirror = fromRead(read, sharedOf(store.getState()))
+    showConflicts(read.conflicts)
     capture()
   }
 
@@ -976,9 +1008,20 @@ export function createSyncClient({
         folder: undefined,
         device: undefined,
         devices: [],
+        conflicts: [],
         problems: [],
       })
     })
+
+  // Removes a copy on every device without changing the note.
+  const discard = ({ target, versions }: SyncConflict) =>
+    enqueue(async () => {
+      if (!engine || !record || record.stopped || suspended) return
+      endNote()
+      capture()
+      write([{ action: 'discard-copy', target, versions: [...versions] }])
+      showConflicts(engine.read().conflicts)
+    }).then(sync)
 
   const remove = (device: string) =>
     enqueue(async () => {
@@ -993,7 +1036,9 @@ export function createSyncClient({
     connect,
     disconnect,
     remove,
+    discard,
     choose: async () => unwrap(await bridge.choose()),
+    open: async () => unwrap(await bridge.open()),
     // Ends the current note session, e.g. before saving or closing.
     capture: () => {
       endNote()
@@ -1013,3 +1058,5 @@ export function createSyncClient({
     },
   }
 }
+
+export type SyncClient = ReturnType<typeof createSyncClient>

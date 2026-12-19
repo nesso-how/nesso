@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { watch, type FSWatcher } from 'node:fs'
 import { readFile, realpath, rename, unlink } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
@@ -192,6 +192,14 @@ export function connectSync(
       const state = await createSyncFolder(chosen).inspect()
       candidate = chosen
       return { folder: chosen, state }
+    }),
+  )
+  // Opens only the connected folder, never a path from the renderer.
+  ipcMain.handle(
+    'sync:open',
+    handle(async () => {
+      if (await shell.openPath(current())) fail('syncFolderUnavailable')
+      return null
     }),
   )
   ipcMain.handle(

@@ -48,7 +48,7 @@ To share concepts and relations, export them as JSON-LD. A backup goes further a
 
 ### Can I sync Nesso across devices?
 
-Not yet. You can move the data folder into a cloud-synced folder, as long as its files stay available offline and you edit from only one device at a time. Credentials always stay on the device where you entered them.
+Yes, on desktop. Under **Data → Sync**, choose a folder shared through a service such as Dropbox, iCloud Drive, OneDrive or Syncthing, and each computer syncs its own data folder through it. Sync files are not encrypted, so anyone who can open the shared folder can read your graph. When two devices edit the same note at once, Nesso keeps the other text as a copy you can review.
 
 ### Do I need AI to use Nesso?
 

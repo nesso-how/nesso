@@ -2,10 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import {
   Button,
   ConfirmDialog,
-  Field,
   IconButton,
   Input,
-  Label,
   ListRow,
   ListRowDetail,
   ListRowTitle,
@@ -160,28 +158,25 @@ export function McpSettings({ bridge }: { bridge: McpBridge }) {
           </>
         )}
         {state && (
-          <Field className="mcp-field">
-            <Label htmlFor={`${id}-command`}>{t('mcpCommand')}</Label>
-            <div className="mcp-credential">
-              <Input
-                id={`${id}-command`}
-                value={state.command}
-                readOnly
-                spellCheck={false}
-                className="mcp-credential-input"
-              />
-              <div className="mcp-credential-actions">
-                <IconButton
-                  aria-label={t(copied ? 'mcpCommandCopied' : 'mcpCopyCommand')}
-                  title={t(copied ? 'mcpCommandCopied' : 'mcpCopyCommand')}
-                  disabled={working}
-                  onClick={() => void copy()}
-                >
-                  {copied ? <Check /> : <Copy />}
-                </IconButton>
-              </div>
+          <div className="mcp-credential">
+            <Input
+              aria-label={t('mcpCommand')}
+              value={state.command}
+              readOnly
+              spellCheck={false}
+              className="mcp-credential-input"
+            />
+            <div className="mcp-credential-actions">
+              <IconButton
+                aria-label={t(copied ? 'mcpCommandCopied' : 'mcpCopyCommand')}
+                title={t(copied ? 'mcpCommandCopied' : 'mcpCopyCommand')}
+                disabled={working}
+                onClick={() => void copy()}
+              >
+                {copied ? <Check /> : <Copy />}
+              </IconButton>
             </div>
-          </Field>
+          </div>
         )}
       </section>
     </>

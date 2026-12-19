@@ -1,8 +1,8 @@
-import { useId } from 'react'
 import { Folder, RotateCcw } from 'lucide-react'
 import { Button, IconButton } from './button'
 import { Input } from './input'
 
+// The section title names the folder, so the label is only read by assistive technologies.
 export function DirectoryField({
   label,
   value,
@@ -22,15 +22,11 @@ export function DirectoryField({
   onChange: () => void
   onRestore?: () => void
 }) {
-  const id = useId()
   return (
-    <div className="mt-4">
-      <label htmlFor={id} className="block text-xs">
-        {label}
-      </label>
-      <div className="mt-2 flex items-center gap-2">
+    <div className="mt-3">
+      <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
-          <Input id={id} className="pr-10" readOnly value={value ?? ''} title={value} />
+          <Input aria-label={label} className="pr-10" readOnly value={value ?? ''} title={value} />
           <IconButton
             className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground"
             aria-label={labels.open}
