@@ -405,8 +405,6 @@ export function createSyncClient({
     }
     return true
   }
-  const onFocusOut = () => endNote()
-  globalThis.addEventListener?.('focusout', onFocusOut)
 
   const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
     const run = queue.then(task)
@@ -1084,7 +1082,7 @@ export function createSyncClient({
     choose: async () => unwrap(await bridge.choose()),
     resumes,
     open: async () => unwrap(await bridge.open()),
-    // Ends the current note session, e.g. before saving or closing.
+    // Ends the current note session, e.g. when focus leaves the note or before saving.
     capture: () => {
       endNote()
       capture()
@@ -1096,7 +1094,6 @@ export function createSyncClient({
     },
     dispose: () => {
       unsubscribe()
-      globalThis.removeEventListener?.('focusout', onFocusOut)
       clearTimeout(captureTimer)
       clearTimeout(noteTimer)
       clearTimeout(syncTimer)

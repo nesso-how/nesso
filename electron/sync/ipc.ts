@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { watch, type FSWatcher } from 'node:fs'
-import { readFile, realpath, rename, unlink } from 'node:fs/promises'
+import { realpath, rename } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
 import path from 'node:path'
@@ -13,48 +13,13 @@ import { containsPath, syncDirectory, writeFileData } from '../file-system.ts'
 import type { TrustedRequest } from '../ipc.ts'
 import { createFileStorage } from '../persistence/file-storage.ts'
 import { createSyncFolder } from './folder.ts'
+import { readRecord, writeRecord } from './record.ts'
 
-const syncRecordName = 'sync.json'
 const scanInterval = 30_000
 const notifyDelay = 1_000
 
 const fail = (message: string): never => {
   throw new ElectronError([{ path: 'sync', message }])
-}
-
-async function writeRecord(directory: string, value: unknown) {
-  const file = path.join(directory, syncRecordName)
-  await writeFileData(`${file}.tmp`, JSON.stringify(value), false)
-  await rename(`${file}.tmp`, file)
-  await syncDirectory(directory)
-}
-
-async function readRecord(directory: string): Promise<unknown> {
-  try {
-    return JSON.parse(await readFile(path.join(directory, syncRecordName), 'utf8'))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
-    throw new ElectronError([{ path: 'sync', message: 'syncRecordUnreadable' }])
-  }
-}
-
-// Marks the local sync record so a restored document replaces the shared one on next start.
-// An unreadable record pauses sync anyway, and must not block restoring a backup.
-// Calls setting before writing a mark that an earlier restore has not set already.
-export async function markSyncReplacement(directory: string, setting: () => void) {
-  const record = syncRecordSchema.safeParse(await readRecord(directory).catch(() => null))
-  if (!record.success || record.data.replace) return
-  setting()
-  await writeRecord(directory, { ...record.data, replace: true })
-}
-
-// Clears the mark of a restore that was rolled back, so the original document does not
-// replace the shared one. An unreadable record must not block startup recovery.
-export async function clearSyncReplacement(directory: string) {
-  const record = syncRecordSchema.safeParse(await readRecord(directory).catch(() => null))
-  if (!record.success || !record.data.replace) return
-  const { replace: _replace, ...rest } = record.data
-  await writeRecord(directory, rest)
 }
 
 export function connectSync(
@@ -162,11 +127,7 @@ export function connectSync(
     'sync:save',
     handle(async (_event, input) => {
       if (input === null) {
-        await unlink(path.join(directory(), syncRecordName)).catch(
-          (error: NodeJS.ErrnoException) => {
-            if (error.code !== 'ENOENT') throw error
-          },
-        )
+        await writeRecord(directory(), null)
         follow(null)
         return null
       }

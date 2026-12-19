@@ -11,6 +11,7 @@ import { createNessoStore } from '../../src/store/create.ts'
 import { connectPersistence, loadPersistence } from '../../src/store/persistence.ts'
 import type { AutomaticBackupState, BackupCandidate } from '../../shared/backup.ts'
 import { createAutomaticBackups } from './automatic-backups.ts'
+import { clearSyncReplacement } from '../sync/record.ts'
 
 test('native backup IPC coordinates windows, honors cancellation, validates before confirmation and fences stale saves after restore', async (context) => {
   const root = await mkdtemp(path.join(tmpdir(), 'nesso-backup-ipc-'))
@@ -189,7 +190,6 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
   await writeFile(preferences, restored)
   assert.equal(JSON.parse(await readFile(path.join(directory, 'sync.json'), 'utf8')).replace, true)
   // Clearing the mark leaves the rest of the record as it was.
-  const { clearSyncReplacement } = await import('../sync/ipc.ts')
   await clearSyncReplacement(directory)
   assert.deepEqual(
     JSON.parse(await readFile(path.join(directory, 'sync.json'), 'utf8')),

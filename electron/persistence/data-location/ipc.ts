@@ -11,7 +11,7 @@ import { createBackups } from '../backups.ts'
 import { createRecordReplacement } from '../record-replacement.ts'
 import { containsPath } from '../../file-system.ts'
 import type { AutomaticBackups } from '../automatic-backups.ts'
-import { clearSyncReplacement, markSyncReplacement } from '../../sync/ipc.ts'
+import { clearSyncReplacement, markSyncReplacement } from '../../sync/record.ts'
 
 export function connectDataLocation(
   trusted: TrustedRequest,
