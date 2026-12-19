@@ -346,7 +346,7 @@ function ReviewCopy({
   const pane = (label: string, detail: string | undefined, text: string) => (
     <section className="min-w-0">
       <h5 className="text-xs font-medium">{label}</h5>
-      <p className="text-xs text-muted-foreground">{detail}</p>
+      <p className="break-words text-xs text-muted-foreground">{detail}</p>
       <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border p-2 font-sans text-xs">
         {text}
       </pre>
@@ -403,16 +403,16 @@ function ReviewCopy({
           {t('syncDiscard')}
         </Button>
         <Button disabled={working} onClick={() => setConfirming(true)}>
-          {t('syncUseVersion')}
+          {t('syncReplaceWithCopy')}
         </Button>
       </DialogActions>
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={t('syncUseTitle')}
-        description={t('syncUseConfirm')}
+        title={t('syncReplaceTitle')}
+        description={t('syncReplaceConfirm')}
         cancelLabel={t('cancel')}
-        confirmLabel={t('syncUseVersion')}
+        confirmLabel={t('syncReplaceWithCopy')}
         disabled={working}
         onConfirm={() => void use()}
       />

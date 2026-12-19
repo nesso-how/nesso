@@ -36,9 +36,11 @@ export function PreferenceSelect({
         <Combobox.Trigger
           id={id}
           aria-labelledby={`${id}-label`}
-          render={<Button variant="outline" className="w-full justify-between" />}
+          render={<Button variant="outline" className="w-full min-w-0 justify-between" />}
         >
-          <Combobox.Value />
+          <span className="truncate">
+            <Combobox.Value />
+          </span>
           <ChevronDown className="text-muted-foreground" />
         </Combobox.Trigger>
         <ComboboxPopup className="nesso-field-popup">
