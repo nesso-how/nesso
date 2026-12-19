@@ -213,12 +213,18 @@ export function connectDataLocation(
       const backup = backups.take(event.sender.id, id)
       await transaction(async () => {
         await automatic.capture()
+        let marked = false
         try {
           // Marked before any record changes, so restored records never reach other devices
-          // as ordinary edits.
+          // as ordinary edits. A rollback keeps the mark of an earlier restore not yet synced.
           await replacement.replace(backup.records, {
-            journaled: () => markSyncReplacement(location.directory()),
-            rolledBack: () => clearSyncReplacement(location.directory()),
+            journaled: () =>
+              markSyncReplacement(location.directory(), () => {
+                marked = true
+              }),
+            rolledBack: async () => {
+              if (marked) await clearSyncReplacement(location.directory())
+            },
           })
         } catch (error) {
           recoveryRequired =

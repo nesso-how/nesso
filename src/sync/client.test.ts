@@ -205,10 +205,10 @@ const document = ({ graph, workspace, documentId }: HostState) => ({
 const label = (state: HostState, id: string) =>
   state.graph.concepts.find((concept) => concept.id === id)?.label
 
-// Restores a backup on the device: the window reloads with another document and a marked record.
-async function restore(device: ReturnType<typeof createDevice>) {
+// Restores a backup on the device: the window reloads with its document and a marked record.
+async function restore(device: ReturnType<typeof createDevice>, id = 'urn:fresh') {
   device.client.dispose()
-  device.store.applyOperations([{ kind: 'document.reset', id: 'urn:fresh' }])
+  device.store.applyOperations([{ kind: 'document.reset', id }])
   device.saved()!.replace = true
   device.client = device.connect()
   await device.client.start()
@@ -615,17 +615,19 @@ test('a disconnected device merges edits made meanwhile when it reconnects', asy
   assert.equal(label(a.store.getState(), 'urn:b'), 'B')
   assert.equal(a.client.status().devices.length, 2, 'a paused device stays registered')
   const backups = b.backups.length
+  assert.equal(b.client.resumes(candidate(shared)), 'merge')
   await b.client.connect(candidate(shared), 'folder')
   await a.client.sync()
   assert.equal(b.backups.length, backups)
   assert.equal(label(a.store.getState(), 'urn:b'), 'Paused')
   assert.deepEqual(document(b.store.getState()), document(a.store.getState()))
 
-  // A backup restored while disconnected stays on this device.
+  // A backup restored while disconnected stays on this device, even one of the same document.
   await b.client.disconnect()
-  await restore(b)
+  await restore(b, b.store.getState().documentId)
   const restored = document(b.store.getState())
   assert.equal(b.client.status().state, 'disconnected')
+  assert.equal(b.client.resumes(candidate(shared)), 'replace')
   await b.client.connect(candidate(shared), 'folder')
   assert.deepEqual(b.backups.at(-1), restored)
   assert.deepEqual(document(b.store.getState()), document(a.store.getState()))

@@ -42,13 +42,13 @@ Nesso is still in beta, so we'd love to hear what worked for you and what got in
 
 ### Where is my data stored?
 
-On your device. The desktop app keeps your graph and workspace in a data folder that you can find or move under **Settings → General → Local data**, while the web demo stores its data in your browser. Nesso has no accounts and doesn't host your graph.
+On your device. The desktop app keeps your graph and workspace in a data folder that you can find or move under **Settings → Data**, while the web demo stores its data in your browser. Nesso has no accounts and doesn't host your graph.
 
-To share concepts and relations, export them as JSON-LD. A backup goes further and also brings back your workspace, map notes, and review progress. On desktop, Nesso backs up automatically every 15 minutes and before a restore, keeping the latest ten copies. You can choose where backups go, or restore one, under **Local data → Backup**.
+To share concepts and relations, export them as JSON-LD. A backup goes further and also brings back your workspace, map notes, and review progress. On desktop, Nesso backs up automatically every 15 minutes and before a restore, keeping the latest ten copies. You can choose where backups go, or restore one, under **Settings → Data → Backup**.
 
 ### Can I sync Nesso across devices?
 
-Yes, on desktop. Under **Data → Sync**, choose a folder shared through a service such as Dropbox, iCloud Drive, OneDrive or Syncthing, and each computer syncs its own data folder through it. Sync files are not encrypted, so anyone who can open the shared folder can read your graph. When two devices edit the same note at once, Nesso keeps the other text as a copy you can review.
+Yes, on desktop. Under **Settings → Data → Sync**, choose a folder shared through a service such as Dropbox, iCloud Drive, OneDrive or Syncthing, and each computer syncs its own data folder through it. Sync files are not encrypted, so anyone who can open the shared folder can read your graph. When two devices edit the same note at once, Nesso keeps the other text as a copy you can review. See [data, backups, and sync](docs/data.md).
 
 ### Do I need AI to use Nesso?
 
@@ -83,6 +83,7 @@ To report a bug, open a [bug report](https://github.com/nesso-how/nesso/issues/n
 ## Documentation
 
 - [Canvas controls and map actions](docs/guide.md): a reference for after the introduction, also available to MCP clients as the `guide` topic of `read_docs`.
+- [Data, backups, and sync](docs/data.md): where the desktop app keeps your graph, how to back it up, and how to sync it across computers, also available to MCP clients as the `data` topic of `read_docs`.
 - [Architecture and glossary](docs/architecture.md): how an edit reaches the graph, how it is saved, and where the code lives.
 - [Plugin SDK](packages/plugin/README.md) and [standalone example](packages/plugin/example/README.md): build an extension, theme, or vocabulary.
 - [Contributing](CONTRIBUTING.md): run the app, propose a change, and open a pull request.

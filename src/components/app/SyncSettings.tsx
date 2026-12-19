@@ -107,7 +107,8 @@ export function SyncSettings({ sync, disabled }: { sync: SyncClient; disabled: b
   // Only a different graph needs a choice; the same one is rejoined.
   const choosing =
     candidate?.state.status === 'ready' && candidate.state.root.documentId !== documentId
-  const sameGraph = candidate && sync.resumes(candidate) ? 'syncResume' : 'syncSameGraph'
+  const sameGraph =
+    candidate && sync.resumes(candidate) === 'merge' ? 'syncResume' : 'syncSameGraph'
   return (
     <section className="settings-section" aria-labelledby="settings-sync">
       <h3 id="settings-sync" className="settings-section-title">
@@ -117,6 +118,7 @@ export function SyncSettings({ sync, disabled }: { sync: SyncClient; disabled: b
       {connected && (
         <DirectoryField
           label={t('syncFolder')}
+          labelHidden
           value={status.folder}
           labels={{ open: t('storageOpen'), change: t('syncDisconnect'), restore: '' }}
           disabled={disabled || working}

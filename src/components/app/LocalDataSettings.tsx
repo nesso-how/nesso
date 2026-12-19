@@ -119,6 +119,7 @@ export function LocalDataSettings({
         </p>
         <DirectoryField
           label={t('storageDirectory')}
+          labelHidden
           value={state?.directory}
           labels={{
             open: t('storageOpen'),

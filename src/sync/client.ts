@@ -949,29 +949,31 @@ export function createSyncClient({
 
   const start = () => enqueue(() => guard(open)).then(sync)
 
-  // Whether connecting to this folder resumes the paused connection.
+  // A backup restored while paused gives way to the shared document.
+  const replaced = () => !!record!.replace || record!.documentId !== store.getState().documentId
+
+  // Whether connecting to this folder resumes the paused connection, and how.
   const resumes = ({ folder, state }: SyncCandidate) =>
     record?.stopped === 'disconnected' &&
     !record.removed.includes(record.device) &&
     record.folder === folder &&
     state.status === 'ready' &&
-    state.root.syncId === record.syncId
+    state.root.syncId === record.syncId &&
+    (replaced() ? 'replace' : 'merge')
 
   // The device is still registered, so edits made while paused merge like offline ones.
   const resume = async () => {
-    const replaced = !!record!.replace || record!.documentId !== store.getState().documentId
+    const replacing = replaced()
     delete record!.stopped
     delete record!.replace
-    await attach(replaced)
+    await attach(replacing)
     await save()
     setStatus({ state: 'syncing', problems: [] })
   }
 
   const connect = (candidate: SyncCandidate, keep: 'local' | 'folder') =>
     enqueue(async () => {
-      // The status keeps the folder even while sync is stopped.
-      if (status.folder && status.state !== 'removed' && status.state !== 'disconnected')
-        fail('syncConnected')
+      if (syncActive(status)) fail('syncConnected')
       const { folder, state } = candidate
       // Another device may have set up the folder since the user chose what to keep.
       const identity = (folder: SyncCandidate['state']) =>
@@ -1004,8 +1006,15 @@ export function createSyncClient({
   // Marks this device removed in its paused folder, so the devices there stop waiting for it.
   // Returning there later starts as a new device, like a removed one.
   const leave = async () => {
-    record!.removed = [...new Set([...record!.removed, record!.device])]
-    await save()
+    const { removed } = record!
+    record!.removed = [...new Set([...removed, record!.device])]
+    try {
+      await save()
+    } catch (error) {
+      // Until the record is saved, the device can still resume in that folder.
+      record!.removed = removed
+      throw error
+    }
     // Another device can still remove this one if the folder is unreachable.
     await publish().catch(() => {})
   }

@@ -40,9 +40,11 @@ async function readRecord(directory: string): Promise<unknown> {
 
 // Marks the local sync record so a restored document replaces the shared one on next start.
 // An unreadable record pauses sync anyway, and must not block restoring a backup.
-export async function markSyncReplacement(directory: string) {
+// Calls setting before writing a mark that an earlier restore has not set already.
+export async function markSyncReplacement(directory: string, setting: () => void) {
   const record = syncRecordSchema.safeParse(await readRecord(directory).catch(() => null))
   if (!record.success || record.data.replace) return
+  setting()
   await writeRecord(directory, { ...record.data, replace: true })
 }
 
@@ -169,14 +171,17 @@ export function connectSync(
         return null
       }
       const record = syncRecordSchema.parse(input)
-      if (record.folder !== folder && record.folder !== candidate) fail('syncFolderInvalid')
+      // A paused device still saves its record for the folder it leaves.
+      if (record.folder !== recordFolder && record.folder !== candidate) fail('syncFolderInvalid')
       const previous =
         recordFolder === record.folder && syncId !== record.syncId ? device : undefined
       await writeRecord(directory(), record)
-      candidate = undefined
+      if (record.folder === candidate) candidate = undefined
       follow(record)
       if (previous && previous !== record.device) {
-        retired = { folder: record.folder, device: previous }
+        // Keep an earlier entry still waiting: an identity whose root never got out usually
+        // left no files.
+        if (retired?.folder !== record.folder) retired = { folder: record.folder, device: previous }
         // An identity that another device created already replaced the earlier one.
         if (!record.publishRoot) await retire(record.folder)
       }
@@ -264,5 +269,6 @@ export function connectSync(
       return null
     }),
   )
-  return { folder: () => folder }
+  // Also while paused, so the data folder cannot move into the folder sync resumes in.
+  return { folder: () => recordFolder }
 }
