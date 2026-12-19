@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-beta.50 — 2026-12-19
+
+### Documentation
+
+- **agents:** Note minor plugin API bumps in the PR body (#567)
+
+### Features
+
+- **compact:** Improve phone readability and layout (#566)
+- **sync:** Add desktop folder transport (#564)
+- **sync:** Add sync settings and pause on disconnect (#569)
+
 ## 1.0.0-beta.49 — 2026-12-18
 
 ### Breaking Changes

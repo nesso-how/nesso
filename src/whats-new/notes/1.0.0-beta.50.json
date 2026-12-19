@@ -1,0 +1,14 @@
+{
+  "en": [
+    "**Sync** your graph across computers through a shared folder, such as one in Dropbox, iCloud Drive, OneDrive or Syncthing. Set it up in *Settings → Sync*.",
+    "Sync files are not encrypted: anyone who can open the shared folder, including the cloud service, can read your graph."
+  ],
+  "it": [
+    "**Sincronizza** il grafo tra più computer tramite una cartella condivisa, per esempio in Dropbox, iCloud Drive, OneDrive o Syncthing. Configurala in *Impostazioni → Sincronizzazione*.",
+    "I file di sincronizzazione non sono cifrati: chiunque possa aprire la cartella condivisa, compreso il servizio cloud, può leggere il tuo grafo."
+  ],
+  "zh-CN": [
+    "通过共享文件夹（例如 Dropbox、iCloud Drive、OneDrive 或 Syncthing 中的文件夹）在多台电脑之间**同步**图谱。可在*设置 → 同步*中进行设置。",
+    "同步文件未加密：任何能打开该共享文件夹的人（包括云服务）都可以读取你的图谱。"
+  ]
+}
