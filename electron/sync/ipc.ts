@@ -62,6 +62,8 @@ export function connectSync(
   generation: () => number,
 ) {
   let folder: string | undefined
+  // The saved record's folder, also while sync is stopped there.
+  let recordFolder: string | undefined
   let syncId: string | undefined
   let device: string | undefined
   let candidate: string | undefined
@@ -97,6 +99,7 @@ export function connectSync(
       }
     }
     folder = next
+    recordFolder = record?.folder
     syncId = record?.syncId
     device = record?.device
   }
@@ -167,7 +170,8 @@ export function connectSync(
       }
       const record = syncRecordSchema.parse(input)
       if (record.folder !== folder && record.folder !== candidate) fail('syncFolderInvalid')
-      const previous = folder === record.folder && syncId !== record.syncId ? device : undefined
+      const previous =
+        recordFolder === record.folder && syncId !== record.syncId ? device : undefined
       await writeRecord(directory(), record)
       candidate = undefined
       follow(record)
@@ -229,7 +233,8 @@ export function connectSync(
         value.device?.syncId !== syncId
       )
         fail('Invalid sync request')
-      const target = current()
+      // A device that stops still publishes its last edits, or that it left the folder.
+      const target = folder ?? recordFolder ?? fail('syncDisconnected')
       await createSyncFolder(target).publish(value)
       // Once the new root is out, no one reads this device's entry from the earlier identity.
       if (value.root) await retire(target)

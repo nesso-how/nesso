@@ -18,8 +18,12 @@ const empty = {
 
 // A sync folder shared with another computer, which edited a note while this one changed it
 // too, so the note has a recoverable copy.
-export function connectFixtureSync(state: HostState, concept: string, copy: string) {
+export function connectFixtureSync(
+  state: HostState,
+  { concept, copy, recovered }: { concept: string; copy: string; recovered?: true },
+) {
   const syncId = 'urn:uuid:7f1c2b9e-4d3a-4e8b-9c6f-2a5d8e1b0c47'
+  const documentId = recovered ? 'urn:uuid:0b7d4c2e-5f1a-4c9b-8e3d-6a2f1c0e9b58' : state.documentId
   const folder = '/Users/demo/Dropbox/Nesso sync'
   const hour = 3_600_000
   const now = Date.now()
@@ -48,7 +52,7 @@ export function connectFixtureSync(state: HostState, concept: string, copy: stri
     version: syncRecordVersion,
     folder,
     syncId,
-    documentId: state.documentId,
+    documentId,
     device: here.device,
     snapshot: here.snapshot(1),
     snapshotSequence: 0,
@@ -87,7 +91,7 @@ export function connectFixtureSync(state: HostState, concept: string, copy: stri
         format: 'nesso-sync',
         version: syncFormatVersion,
         syncId,
-        documentId: state.documentId,
+        documentId,
       },
     },
     devices: [

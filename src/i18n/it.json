@@ -256,6 +256,8 @@
   "syncDataFolder": "Tieni la cartella dei dati fuori dalle cartelle sincronizzate sul cloud. Ogni computer ha la sua cartella dei dati e sincronizza tramite questa.",
   "syncChooseGraph": "Questa cartella contiene già un grafo. Scegli quale grafo tenere; Nesso salva l’altro in un backup su questo computer.",
   "syncSameGraph": "Questa cartella sincronizza già questo grafo. Nesso usa la versione della cartella e prima salva in un backup quella di questo computer.",
+  "syncResume": "Questa cartella sincronizza già questo grafo. Nesso unisce le modifiche fatte su questo computer dopo lo scollegamento.",
+  "syncRecovered": "Alcune modifiche fatte su questo computer non sono arrivate al grafo sincronizzato. Nesso le ha salvate in un backup nella cartella dati.",
   "syncKeepFolder": "Tieni il grafo della cartella",
   "syncKeepLocal": "Tieni il grafo di questo computer",
   "syncTurnOn": "Attiva la sincronizzazione",

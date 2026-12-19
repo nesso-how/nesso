@@ -252,6 +252,8 @@
   "syncDataFolder": "Keep the data folder outside cloud-synced folders. Each computer keeps its own data folder and syncs through this one.",
   "syncChooseGraph": "This folder already holds a graph. Choose which graph to keep; Nesso backs up the other one on this computer.",
   "syncSameGraph": "This folder already syncs this graph. Nesso uses the folder’s version and first backs up the one on this computer.",
+  "syncResume": "This folder already syncs this graph. Nesso merges the changes made on this computer since it disconnected.",
+  "syncRecovered": "Some edits made on this computer did not reach the synced graph. Nesso saved them in a backup in the data folder.",
   "syncKeepFolder": "Keep the folder’s graph",
   "syncKeepLocal": "Keep this computer’s graph",
   "syncTurnOn": "Turn on sync",

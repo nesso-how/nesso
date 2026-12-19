@@ -66,7 +66,13 @@ export type SyncStatus = {
   }[]
   readonly conflicts: readonly SyncConflict[]
   readonly problems: readonly string[]
+  // When local edits that will not reach the shared document last went to a backup.
+  readonly recovered?: number
 }
+
+// Whether this device syncs with a folder; a stopped device keeps its folder until it reconnects.
+export const syncActive = ({ folder, state }: SyncStatus) =>
+  !!folder && state !== 'removed' && state !== 'disconnected'
 
 export type SyncHost = {
   readonly store: Pick<HostStore, 'getState' | 'subscribe'>
@@ -693,6 +699,7 @@ export function createSyncClient({
     if (!pending.some(({ payload }) => payload.changes.length)) return
     if (!(await flush())) fail('storageWriteFailure')
     await backup()
+    setStatus({ recovered: now() })
   }
 
   // Loads the folder's document into a new engine for this device.
@@ -752,7 +759,7 @@ export function createSyncClient({
 
   const cycle = async () => {
     if (!record || !engine) return
-    if (record.stopped) return setStatus({ state: 'removed' })
+    if (record.stopped) return setStatus({ state: record.stopped })
     if (blocked) {
       if (blocked === 'unsupported') {
         capture()
@@ -897,16 +904,23 @@ export function createSyncClient({
     }
     saved = { through: engine!.coverage[record!.device] ?? 0, coverage: engine!.coverage }
     setStatus({ folder: record!.folder, device: record!.device })
-    // A removed device waits until the user reconnects it, even after a restore.
-    if (record!.stopped) return setStatus({ state: 'removed' })
+    // A stopped device waits until the user reconnects it, even after a restore.
+    if (record!.stopped) return setStatus({ state: record!.stopped })
     // Only a restore here replaces the shared document.
     if (record!.replace) return createIdentity(record!.folder, sharedIdentity())
-    if (record!.documentId !== store.getState().documentId) {
+    await attach(record!.documentId !== store.getState().documentId)
+  }
+
+  // Starts turning local edits into operations against the engine's document.
+  const attach = async (replaced: boolean) => {
+    if (replaced) {
       // A document that never synced here, such as one created when the saved one was missing
-      // or unreadable, goes to a backup, and the shared document comes back.
+      // or unreadable, or a backup restored while sync was paused, goes to a backup, and the
+      // shared document comes back.
       try {
         // An empty baseline backs up the whole document before the swap.
         await replaceLocal(emptyShared, record!.documentId)
+        setStatus({ recovered: now() })
       } catch (error) {
         // Leaves sync inactive until the next start, so the document never reaches the folder.
         reset()
@@ -935,11 +949,29 @@ export function createSyncClient({
 
   const start = () => enqueue(() => guard(open)).then(sync)
 
+  // Whether connecting to this folder resumes the paused connection.
+  const resumes = ({ folder, state }: SyncCandidate) =>
+    record?.stopped === 'disconnected' &&
+    !record.removed.includes(record.device) &&
+    record.folder === folder &&
+    state.status === 'ready' &&
+    state.root.syncId === record.syncId
+
+  // The device is still registered, so edits made while paused merge like offline ones.
+  const resume = async () => {
+    const replaced = !!record!.replace || record!.documentId !== store.getState().documentId
+    delete record!.stopped
+    delete record!.replace
+    await attach(replaced)
+    await save()
+    setStatus({ state: 'syncing', problems: [] })
+  }
+
   const connect = (candidate: SyncCandidate, keep: 'local' | 'folder') =>
     enqueue(async () => {
-      // Another folder needs a disconnect first, so the current one learns that this device left.
-      // The status keeps the folder even while sync is inactive.
-      if (status.folder && status.state !== 'removed') fail('syncConnected')
+      // The status keeps the folder even while sync is stopped.
+      if (status.folder && status.state !== 'removed' && status.state !== 'disconnected')
+        fail('syncConnected')
       const { folder, state } = candidate
       // Another device may have set up the folder since the user chose what to keep.
       const identity = (folder: SyncCandidate['state']) =>
@@ -947,12 +979,14 @@ export function createSyncClient({
       if (identity(unwrap(await bridge.scan(folder, {})).folder) !== identity(state))
         fail('syncFolderChanged')
       endNote()
+      if (keep === 'folder' && resumes(candidate)) return guarded(resume)
       // Edits made while the backup is written are caught when joining.
       const baseline = sharedOf(store.getState())
       if (!(await flush())) fail('storageWriteFailure')
       await backup()
       if (state.status === 'unsupported') throw new SyncClientError('unsupported')
       if (state.status === 'invalid') throw new SyncClientError('invalid')
+      if (record?.stopped === 'disconnected' && record.folder !== folder) await leave()
       await guarded(async () => {
         if (state.status === 'ready' && keep === 'folder') return join(folder, state.root, baseline)
         if (state.status === 'ready') await backupFolder(folder, state.root)
@@ -966,6 +1000,15 @@ export function createSyncClient({
       })
       setStatus({ state: 'synced', folder, device: record!.device, lastSync: now(), problems: [] })
     }).then(sync)
+
+  // Marks this device removed in its paused folder, so the devices there stop waiting for it.
+  // Returning there later starts as a new device, like a removed one.
+  const leave = async () => {
+    record!.removed = [...new Set([...record!.removed, record!.device])]
+    await save()
+    // Another device can still remove this one if the folder is unreachable.
+    await publish().catch(() => {})
+  }
 
   // Backs up the document in the folder before this device's document replaces it.
   const backupFolder = async (folder: string, root: SyncRoot) => {
@@ -986,31 +1029,23 @@ export function createSyncClient({
     )
   }
 
+  // Pauses sync. The device stays registered, so another device removes it if it never returns.
   const disconnect = () =>
     enqueue(async () => {
-      if (record && engine && !record.stopped) {
-        endNote()
-        capture()
-        record.removed = [...new Set([...record.removed, record.device])]
-        // If the folder is unreachable, another device can still remove this one later.
-        try {
-          await save()
-          // A folder in a format this device cannot merge must not receive its operations.
-          if (!blocked) await publish()
-        } catch {
-          // Disconnecting never depends on the folder.
-        }
+      if (!record || !engine || record.stopped) return
+      endNote()
+      capture()
+      record.stopped = 'disconnected'
+      try {
+        await save()
+      } catch (error) {
+        delete record.stopped
+        throw error
       }
-      unwrap(await bridge.save(null))
-      reset()
-      setStatus({
-        state: 'disconnected',
-        folder: undefined,
-        device: undefined,
-        devices: [],
-        conflicts: [],
-        problems: [],
-      })
+      // Disconnecting never depends on the folder, and a folder in a format this device cannot
+      // merge must not receive its operations.
+      if (!blocked) await publish().catch(() => {})
+      setStatus({ state: 'disconnected', devices: [], conflicts: [], problems: [] })
     })
 
   // Removes a copy on every device without changing the note.
@@ -1038,6 +1073,7 @@ export function createSyncClient({
     remove,
     discard,
     choose: async () => unwrap(await bridge.choose()),
+    resumes,
     open: async () => unwrap(await bridge.open()),
     // Ends the current note session, e.g. before saving or closing.
     capture: () => {

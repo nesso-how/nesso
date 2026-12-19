@@ -4,7 +4,7 @@ import { Download, RotateCcw } from 'lucide-react'
 import { useTranslation } from '@/i18n'
 import { useNessoStore } from '@/store'
 import { notifications } from '@/notifications'
-import type { SyncClient } from '@/sync/client'
+import { syncActive, type SyncClient } from '@/sync/client'
 import type { AutomaticBackupState, BackupBridge, BackupCandidate } from '../../../shared/backup'
 
 const noSync = { subscribe: () => () => {}, status: () => undefined }
@@ -208,7 +208,7 @@ function RestoreDialog({
   const t = useTranslation()
   const status = useSyncExternalStore((sync ?? noSync).subscribe, (sync ?? noSync).status)
   // A restore replaces the shared document, unless this device disconnects first.
-  const synced = !!status?.folder && status.state !== 'removed'
+  const synced = !!status && syncActive(status)
   const cancel = useRef<HTMLButtonElement>(null)
   const disabled = unavailable || working
   return (

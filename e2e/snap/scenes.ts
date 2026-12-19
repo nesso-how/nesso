@@ -22,8 +22,9 @@ export type Scene = {
   readonly startupRecovery?: true
   readonly settings?: FixtureSettings
   readonly updater?: 'ready' | 'checking' | 'error'
-  // A sync folder where another computer left a copy of this concept's note.
-  readonly sync?: { readonly concept: string; readonly copy: string }
+  // A sync folder where another computer left a copy of this concept's note. A recovered one
+  // last synced another document, so the local one goes to a backup.
+  readonly sync?: { readonly concept: string; readonly copy: string; readonly recovered?: true }
   readonly steps?: (labels: Labels, compact: boolean) => readonly Step[]
   readonly compact?: false
 }
@@ -56,6 +57,7 @@ export function labels(lang: Locale) {
     settings: t('settings'),
     data: t('data'),
     syncManage: t('syncManage'),
+    storageOpen: t('storageOpen'),
     syncReview: t('syncReview'),
     plugins: t('plugins'),
     shortcuts: t('shortcuts'),
@@ -361,6 +363,15 @@ export const scenes: Record<string, Scene> = {
       click('button', labels.syncManage),
       click('button', labels.syncReview),
     ],
+  },
+  'sync-recovered': {
+    ...desktopSettings,
+    sync: {
+      concept: 'urn:nesso:example:coffee',
+      copy: 'Brew at 92 °C; boiling water makes it bitter.',
+      recovered: true,
+    },
+    steps: (labels) => [wait('button', labels.storageOpen)],
   },
   settings: {
     fixture: () => [seen],

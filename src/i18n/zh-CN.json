@@ -248,6 +248,8 @@
   "syncDataFolder": "请将数据文件夹放在云同步文件夹之外。每台电脑保留自己的数据文件夹，并通过此文件夹同步。",
   "syncChooseGraph": "此文件夹中已有一个图谱。请选择保留哪个图谱；Nesso 会在这台电脑上备份另一个。",
   "syncSameGraph": "此文件夹已在同步这个图谱。Nesso 将使用文件夹中的版本，并先在这台电脑上备份当前版本。",
+  "syncResume": "此文件夹已在同步这个图谱。Nesso 会合并这台电脑在断开连接后所做的更改。",
+  "syncRecovered": "这台电脑上的部分更改未能同步到共享图谱。Nesso 已将它们备份到数据文件夹中。",
   "syncKeepFolder": "保留文件夹中的图谱",
   "syncKeepLocal": "保留这台电脑的图谱",
   "syncTurnOn": "开启同步",

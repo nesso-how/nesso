@@ -89,7 +89,7 @@ async function fixtureRecords(scene: Scene): Promise<Records> {
   host.store.applyOperations(scene.fixture(host.store.getState()))
   await persistence.dispose()
   if (scene.sync && options.platform === 'desktop')
-    connectFixtureSync(host.store.getState(), scene.sync.concept, scene.sync.copy)
+    connectFixtureSync(host.store.getState(), scene.sync)
   return { ...records, ...scene.records }
 }
 

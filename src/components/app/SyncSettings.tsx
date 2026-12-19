@@ -11,7 +11,7 @@ import {
 import { useTranslation } from '@/i18n'
 import { notifications } from '@/notifications'
 import { host, useNessoStore } from '@/store'
-import type { SyncClient, SyncConflict, SyncStatus } from '@/sync/client'
+import { syncActive, type SyncClient, type SyncConflict, type SyncStatus } from '@/sync/client'
 import type { SyncCandidate } from '../../../shared/sync'
 
 const issueKeys = [
@@ -101,12 +101,13 @@ export function SyncSettings({ sync, disabled }: { sync: SyncClient; disabled: b
       await sync.connect(candidate!, keep)
       setCandidate(undefined)
     })
-  const connected = !!status.folder && status.state !== 'removed'
+  const connected = syncActive(status)
   const documentId = useNessoStore((state) => state.documentId)
   const ready = candidate?.state.status === 'ready'
-  // Only a different graph needs a choice; the same one, e.g. after a disconnect, is rejoined.
+  // Only a different graph needs a choice; the same one is rejoined.
   const choosing =
     candidate?.state.status === 'ready' && candidate.state.root.documentId !== documentId
+  const sameGraph = candidate && sync.resumes(candidate) ? 'syncResume' : 'syncSameGraph'
   return (
     <section className="settings-section" aria-labelledby="settings-sync">
       <h3 id="settings-sync" className="settings-section-title">
@@ -136,7 +137,7 @@ export function SyncSettings({ sync, disabled }: { sync: SyncClient; disabled: b
           </Button>
         ) : (
           <Button variant="outline" disabled={disabled || working} onClick={() => void choose()}>
-            {t(status.state === 'removed' ? 'syncReconnect' : 'syncSetUp')}
+            {t(status.folder ? 'syncReconnect' : 'syncSetUp')}
           </Button>
         )}
       </div>
@@ -157,7 +158,7 @@ export function SyncSettings({ sync, disabled }: { sync: SyncClient; disabled: b
           <p className="mt-2 text-xs leading-[18px] text-muted-foreground">{t('syncDataFolder')}</p>
           {ready && (
             <p className="mt-2 text-xs leading-[18px] text-muted-foreground">
-              {t(choosing ? 'syncChooseGraph' : 'syncSameGraph')}
+              {t(choosing ? 'syncChooseGraph' : sameGraph)}
             </p>
           )}
           <DialogActions className="flex-wrap">

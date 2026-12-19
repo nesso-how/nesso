@@ -54,8 +54,9 @@ export const syncRecordSchema = z.strictObject({
   syncId: z.string().min(1),
   documentId: z.string().min(1),
   device,
-  // Another device removed this one, so it waits until the user reconnects.
-  stopped: z.literal('removed').optional(),
+  // Sync waits until the user reconnects: another device removed this one, or the user
+  // disconnected it, which keeps it registered so edits made meanwhile merge on reconnect.
+  stopped: z.enum(['removed', 'disconnected']).optional(),
   // A restored backup that must replace the shared document on the next start.
   replace: z.boolean().optional(),
   // The root of a new identity that the folder does not have yet, and the identity it replaces.
