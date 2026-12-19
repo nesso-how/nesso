@@ -36,7 +36,7 @@ import { jsonSchema, targetKey, type Target } from './targets.ts'
 export { SyncError } from './clock.ts'
 export type { Dot, Progress, Stamp } from './clock.ts'
 export type { Change, Operation, Snapshot } from './formats.ts'
-export { parseOperation, parseSnapshot } from './formats.ts'
+export { operationVersion, parseOperation, parseSnapshot, snapshotVersion } from './formats.ts'
 export { orderBetween } from './order.ts'
 export type { Json, Target } from './targets.ts'
 

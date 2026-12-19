@@ -41,7 +41,9 @@ export function createRecordReplacement(directory: () => string) {
     ])
       await unlink(path.join(base, `${name}.restore-tmp`)).catch(() => {})
   }
-  const recover = async () => {
+  // Rolls back an interrupted restore; rolledBack undoes its other effects before the journal
+  // goes, so a second interruption retries it.
+  const recover = async (rolledBack: () => Promise<void> = async () => {}) => {
     const base = directory()
     const journal = path.join(base, '.nesso-restore.json')
     const text = await read(journal)
@@ -55,13 +57,22 @@ export function createRecordReplacement(directory: () => string) {
       await write(file, records[section])
     }
     await syncDirectory(base)
+    await rolledBack()
     await cleanup(base)
     await unlink(journal)
     await syncDirectory(base)
   }
   return {
     recover,
-    replace: async (records: Record<PersistenceSection, unknown>) => {
+    // Journaled runs once the journal is durable, and rolledBack undoes it before the journal
+    // goes, so a failed or interrupted restore leaves neither behind.
+    replace: async (
+      records: Record<PersistenceSection, unknown>,
+      {
+        journaled = async () => {},
+        rolledBack = async () => {},
+      }: { journaled?: () => Promise<void>; rolledBack?: () => Promise<void> } = {},
+    ) => {
       const base = directory()
       const journal = path.join(base, '.nesso-restore.json')
       try {
@@ -88,6 +99,7 @@ export function createRecordReplacement(directory: () => string) {
         // Persist the originals before replacing anything so startup can roll back a partial restore.
         await write(journal, JSON.stringify({ version: journalVersion, records: originals }))
         await syncDirectory(base)
+        await journaled()
         for (const { section, text } of prepared)
           await write(path.join(base, `${section}.json`), text)
         await syncDirectory(base)
@@ -100,7 +112,7 @@ export function createRecordReplacement(directory: () => string) {
         if (committed)
           throw new ElectronError([{ path: 'backup', message: 'backupRecoveryRequired' }])
         try {
-          await recover()
+          await recover(rolledBack)
         } catch {
           throw new ElectronError([{ path: 'backup', message: 'backupRecoveryRequired' }])
         }

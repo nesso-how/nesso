@@ -21,6 +21,13 @@ export const sectionIds = [
 
 export type GraphHighlight = Omit<GraphFilterTerm, 'exclude'>
 
+// The document state that devices share through sync.
+export type SharedState = {
+  readonly graph: HostState['graph']
+  readonly workspace: Pick<HostState['workspace'], 'maps' | 'pinnedMapIds' | 'mapGroups'>
+  readonly pluginStorage: HostState['pluginStorage']
+}
+
 export type HostState = NessoState & {
   readonly graphHighlight: GraphHighlight | null
   readonly hoveredConceptId: string | null

@@ -10,6 +10,7 @@ import type { MenuBridge } from '../shared/menu.ts'
 import type { WhatsNewBridge } from '../shared/whats-new.ts'
 import type { LogBridge } from '../shared/logs.ts'
 import type { AppearanceBridge } from '../shared/appearance.ts'
+import type { SyncBridge } from '../shared/sync.ts'
 
 export type DesktopBridges = {
   nessoUpdater: UpdateBridge
@@ -24,4 +25,5 @@ export type DesktopBridges = {
   nessoWhatsNew: WhatsNewBridge
   nessoLog: LogBridge
   nessoAppearance: AppearanceBridge
+  nessoSync: SyncBridge
 }

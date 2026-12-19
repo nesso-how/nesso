@@ -97,27 +97,32 @@ export const indexOf = <T>(items: readonly T[], key: (item: T) => string): KeyIn
   return index
 }
 
+// Inserts entries at their recorded indices, or at the end when remote edits have shortened the
+// list since they were recorded. Reports whether every entry kept its recorded index.
 const splice = <T>(
   items: readonly T[],
   removed: readonly number[],
   inserted: readonly Entry<T>[],
-): T[] => {
+): { next: T[]; exact: boolean } => {
   const start = Math.min(removed[0] ?? items.length, inserted[0]?.index ?? items.length)
   const next = items.slice(0, start)
   let read = start
   let skip = 0
   let insert = 0
+  let exact = true
   while (read < items.length || insert < inserted.length) {
     if (inserted[insert]?.index === next.length) next.push(inserted[insert++].value)
-    else if (read >= items.length) break
-    else if (removed[skip] === read) {
+    else if (read >= items.length) {
+      exact = false
+      next.push(inserted[insert++].value)
+    } else if (removed[skip] === read) {
       skip++
       read++
     } else next.push(items[read++])
   }
-  if (skip !== removed.length || insert !== inserted.length)
+  if (skip !== removed.length)
     throw new NessoError([{ path: 'history', message: 'Cannot apply changes at recorded indices' }])
-  return next
+  return { next, exact }
 }
 
 export class ListEdit<T> {
@@ -248,7 +253,7 @@ export class ListEdit<T> {
     }
     const removed = [...found.values()]
     removed.sort((a, b) => a - b)
-    this.current = splice(this.current, removed, [])
+    this.current = splice(this.current, removed, []).next
     this.reposition((at) => remainingRank(at, removed))
   }
 
@@ -293,7 +298,16 @@ export const applyChanges = <T>(
   forward: boolean,
 ): readonly T[] => {
   if (changes.length === 0) return items
-  if (changes.every(({ before, after }) => before && after && before.index === after.index)) {
+  if (
+    changes.every(
+      ({ id, before, after }) =>
+        before &&
+        after &&
+        before.index === after.index &&
+        before.index < items.length &&
+        key(items[before.index]) === id,
+    )
+  ) {
     const next = [...items]
     for (const change of changes) {
       const entry = (forward ? change.after : change.before)!
@@ -316,8 +330,8 @@ export const applyChanges = <T>(
   }
   removed.sort((a, b) => a - b)
   entries.sort((a, b) => a.index - b.index)
-  const next = splice(items, removed, entries)
-  const derived = index.derive(moved, index.size - removed.length + entries.length)
+  const { next, exact } = splice(items, removed, entries)
+  const derived = exact && index.derive(moved, index.size - removed.length + entries.length)
   if (derived) indexes.set(next, derived)
   return next
 }

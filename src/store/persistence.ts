@@ -54,6 +54,25 @@ const storageIssues = (
   }))
 }
 
+export const serializeDocument = (
+  { documentId, graph, workspace }: Pick<HostState, 'documentId' | 'graph' | 'workspace'>,
+  serializedGraph = serializeGraph(graph as Graph),
+) => ({
+  version: documentVersion,
+  documentId,
+  graph: serializedGraph,
+  ...splitWorkspace(workspace),
+})
+
+export const serializePluginStorage = ({
+  documentId,
+  pluginStorage,
+}: Pick<HostState, 'documentId' | 'pluginStorage'>) => ({
+  version: 4,
+  documentId,
+  plugins: pluginStorage,
+})
+
 export const loadPersistence = async (
   storage: Pick<PersistenceStorage, 'read'>,
 ): Promise<LoadedState> => {
@@ -182,15 +201,10 @@ export const connectPersistence = (
           }
           const saved =
             section === 'document'
-              ? {
-                  version: documentVersion,
-                  documentId: state.documentId,
-                  graph: serializedGraph!.value,
-                  ...splitWorkspace(state.workspace),
-                }
+              ? serializeDocument(state, serializedGraph!.value)
               : section === 'preferences'
                 ? { version: preferencesVersion, preferences: state.preferences }
-                : { version: 4, documentId: state.documentId, plugins: state.pluginStorage }
+                : serializePluginStorage(state)
           await storage.write(section, saved)
           if (section === 'document') documentSaved = true
           if (replace) {
@@ -248,8 +262,13 @@ export const connectPersistence = (
 
   const unsubscribe = host.store.subscribe(() => {
     const state = host.store.getState()
+    // Sync can adopt another document, whose plugin storage must wait for the document.
+    if (state.documentId !== previous.documentId) documentSaved = false
     const changed = {
-      document: state.graph !== previous.graph || state.workspace !== previous.workspace,
+      document:
+        state.graph !== previous.graph ||
+        state.workspace !== previous.workspace ||
+        state.documentId !== previous.documentId,
       preferences: state.preferences !== previous.preferences,
       'plugin-storage': state.pluginStorage !== previous.pluginStorage,
     }

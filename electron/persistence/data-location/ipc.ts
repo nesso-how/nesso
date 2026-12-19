@@ -11,12 +11,14 @@ import { createBackups } from '../backups.ts'
 import { createRecordReplacement } from '../record-replacement.ts'
 import { containsPath } from '../../file-system.ts'
 import type { AutomaticBackups } from '../automatic-backups.ts'
+import { clearSyncReplacement, markSyncReplacement } from '../../sync/ipc.ts'
 
 export function connectDataLocation(
   trusted: TrustedRequest,
   location: DataLocation,
   busy: () => boolean,
   automatic: AutomaticBackups,
+  syncFolder: () => string | undefined,
 ) {
   let locked = false
   let candidate: string | undefined
@@ -59,6 +61,14 @@ export function connectDataLocation(
         }
       }
     }
+  // The data folder stays out of the sync folder, which other devices write to.
+  const validate = async (directory: string) => {
+    const destination = await location.validate(directory)
+    const shared = syncFolder()
+    if (shared && (containsPath(shared, destination) || containsPath(destination, shared)))
+      throw new ElectronError([{ path: 'dataLocation', message: 'storageNested' }])
+    return destination
+  }
   ipcMain.handle('data-location:state', handle(state))
   ipcMain.handle(
     'data-location:choose',
@@ -73,7 +83,7 @@ export function connectDataLocation(
         defaultPath: location.state().directory,
       })
       if (result.canceled || !result.filePaths[0]) return null
-      candidate = await location.validate(result.filePaths[0])
+      candidate = await validate(result.filePaths[0])
       return candidate
     }),
   )
@@ -82,7 +92,7 @@ export function connectDataLocation(
     handle(async (_event, input) => {
       if (typeof input !== 'string' || input !== location.state().defaultDirectory)
         throw new ElectronError([{ path: 'dataLocation', message: 'storageDestination' }])
-      candidate = await location.validate(input)
+      candidate = await validate(input)
       return candidate
     }),
   )
@@ -121,7 +131,7 @@ export function connectDataLocation(
     handle((_event, input) => {
       if (typeof input !== 'string' || input !== candidate)
         throw new ElectronError([{ path: 'dataLocation', message: 'storageDestination' }])
-      return transaction(() => location.move(input))
+      return transaction(async () => location.move(await validate(input)))
     }),
   )
   ipcMain.handle(
@@ -204,7 +214,12 @@ export function connectDataLocation(
       await transaction(async () => {
         await automatic.capture()
         try {
-          await replacement.replace(backup.records)
+          // Marked before any record changes, so restored records never reach other devices
+          // as ordinary edits.
+          await replacement.replace(backup.records, {
+            journaled: () => markSyncReplacement(location.directory()),
+            rolledBack: () => clearSyncReplacement(location.directory()),
+          })
         } catch (error) {
           recoveryRequired =
             error instanceof NessoError &&

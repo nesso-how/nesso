@@ -1688,3 +1688,67 @@ test('theme registration and activation are validated, isolated, and leave the d
   assert.equal(host.store.getState().workspace, before.workspace)
   assert.equal(host.store.getState().mapGraph, before.mapGraph)
 })
+
+test('remote state stays out of local history and another document clears it', () => {
+  const host = createNessoStore(fixture(), { workspace: viewed() })
+  const { store } = host
+  store.applyOperations([{ kind: 'concept.label', id: 'urn:n1', value: 'Local' }])
+  store.applyOperations([{ kind: 'selection.set', value: [{ kind: 'concept', id: 'urn:n3' }] }])
+  const shared = (state = store.getState()) => ({
+    graph: state.graph,
+    workspace: state.workspace,
+    pluginStorage: state.pluginStorage,
+  })
+  const current = shared()
+  const graph = {
+    ...current.graph,
+    concepts: current.graph.concepts
+      .filter(({ id }) => id !== 'urn:n3')
+      .map((concept) => (concept.id === 'urn:n2' ? { ...concept, label: 'Remote' } : concept)),
+    relations: current.graph.relations.filter(({ target }) => target !== 'urn:n3'),
+  }
+  const maps = current.workspace.maps.map((map) => ({
+    ...map,
+    members: map.members.filter(({ id }) => id !== 'urn:n3'),
+  }))
+  host.applyRemote({ graph, workspace: { ...current.workspace, maps }, pluginStorage: [] })
+  assert.deepEqual(store.getState().selected, [], 'selection drops removed concepts')
+  assert.equal(store.getState().history.canUndo, true)
+  store.applyOperations([{ kind: 'history.undo' }])
+  assert.deepEqual(
+    store.getState().graph.concepts.map(({ label }) => label),
+    ['One', 'Remote'],
+  )
+
+  assert.throws(() =>
+    host.applyRemote({
+      ...shared(),
+      graph: { ...graph, concepts: [...graph.concepts, { id: 'urn:n1', label: 'Duplicate' }] },
+    }),
+  )
+  // Undo restores a deleted concept without what another device removed meanwhile.
+  store.applyOperations([{ kind: 'concept.delete', id: 'urn:n1', mapId: null }])
+  const remote = shared()
+  host.applyRemote({
+    ...remote,
+    graph: { ...remote.graph, concepts: [{ id: 'urn:n4', label: 'Four' }] },
+    workspace: {
+      ...remote.workspace,
+      maps: remote.workspace.maps.map((map) => ({
+        ...map,
+        members: [{ id: 'urn:n4', position: { x: 0, y: 0 } }],
+      })),
+    },
+  })
+  store.applyOperations([{ kind: 'history.undo' }])
+  const ids = (items: readonly { id: string }[]) => items.map(({ id }) => id).sort()
+  assert.deepEqual(ids(store.getState().graph.concepts), ['urn:n1', 'urn:n4'])
+  assert.deepEqual(store.getState().graph.relations, [])
+  assert.deepEqual(ids(store.getState().workspace.maps[0].members), ['urn:n1', 'urn:n4'])
+  assert.deepEqual(ids(store.getState().mapGraph.concepts), ['urn:n1', 'urn:n4'])
+  assert.equal(store.getState().history.canRedo, true)
+
+  host.applyRemote(shared(), 'urn:other')
+  assert.equal(store.getState().documentId, 'urn:other')
+  assert.equal(store.getState().history.canUndo, false)
+})

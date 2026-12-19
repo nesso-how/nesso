@@ -74,6 +74,24 @@ expose('nessoPersistence', {
     return stop
   },
 })
+expose('nessoSync', {
+  load: async () => ipcRenderer.invoke('sync:load', await session()),
+  save: async (record) => ipcRenderer.invoke('sync:save', await session(), record),
+  choose: async () => ipcRenderer.invoke('sync:choose', await session()),
+  scan: async (folder, cursors) =>
+    ipcRenderer.invoke('sync:scan', await session(), folder, cursors),
+  readSnapshot: async (folder, device, sequence) =>
+    ipcRenderer.invoke('sync:read-snapshot', await session(), folder, device, sequence),
+  publish: async (publication) => ipcRenderer.invoke('sync:publish', await session(), publication),
+  backup: async (records) => ipcRenderer.invoke('sync:backup', await session(), records),
+  subscribe: (listener) => {
+    const receive = () => listener()
+    ipcRenderer.on('sync:changed', receive)
+    return () => {
+      ipcRenderer.removeListener('sync:changed', receive)
+    }
+  },
+})
 expose('nessoDataLocation', {
   getState: () => ipcRenderer.invoke('data-location:state'),
   choose: () => ipcRenderer.invoke('data-location:choose'),

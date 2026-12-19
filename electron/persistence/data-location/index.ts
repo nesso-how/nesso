@@ -11,7 +11,11 @@ import { automaticBackupName } from '../../../shared/backup.ts'
 import { migrateDataLocation, type RetiredFile } from './migrations.ts'
 
 const marker = '.nesso-data-id'
-const names = [...persistenceSections.map((section) => `${section}.json` as const), marker] as const
+const names = [
+  ...persistenceSections.map((section) => `${section}.json` as const),
+  'sync.json',
+  marker,
+] as const
 const ownedName = z.union([z.enum(names), z.string().regex(automaticBackupName)])
 const fileSchema = z.strictObject({ name: ownedName, hash: z.string().regex(/^[0-9a-f]{64}$/) })
 const configSchema = z.strictObject({

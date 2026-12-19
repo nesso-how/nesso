@@ -89,7 +89,13 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
   const trusted = (event: unknown) => (event as Event).trusted
   const automatic = await createAutomaticBackups(directory, storage, app.getVersion(), location)
   const copies = automatic.state().directory
-  const transfer = connectDataLocation(trusted, location, () => false, automatic)
+  const transfer = connectDataLocation(
+    trusted,
+    location,
+    () => false,
+    automatic,
+    () => undefined,
+  )
   connectDesktopPersistence(trusted, location, transfer.locked, transfer.generation)
   const event: Event = { sender: windows[0].webContents, trusted: true }
   const call = (channel: string, ...input: unknown[]) =>
@@ -146,7 +152,35 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
     ...current,
     preferences: { ...current.preferences, panels },
   })
+  const syncRecord = {
+    version: 1,
+    folder: path.join(root, 'shared'),
+    syncId: 'sync-1',
+    documentId: 'urn:document',
+    device: 'device-1',
+    snapshot: null,
+    snapshotSequence: 0,
+    pending: [],
+    checkpoints: [],
+    acknowledged: {},
+    cursors: {},
+    removed: [],
+    activity: 0,
+  }
+  await writeFile(path.join(directory, 'sync.json'), JSON.stringify(syncRecord))
   assert.equal((await call('backup:restore', candidate.id)).value, null)
+  // The restored document replaces the shared one instead of merging into it.
+  assert.deepEqual(JSON.parse(await readFile(path.join(directory, 'sync.json'), 'utf8')), {
+    ...syncRecord,
+    replace: true,
+  })
+  // Clearing the mark leaves the rest of the record as it was.
+  const { clearSyncReplacement } = await import('../sync/ipc.ts')
+  await clearSyncReplacement(directory)
+  assert.deepEqual(
+    JSON.parse(await readFile(path.join(directory, 'sync.json'), 'utf8')),
+    syncRecord,
+  )
   assert.equal(reloads, 2)
   assert.equal(transfer.generation(), 1)
   assert.equal(transfer.locked(), false)

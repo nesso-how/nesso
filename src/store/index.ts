@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { createSyncClient } from '../sync/client.ts'
 import { initializeNessoStore } from './initialize.ts'
 import { connectPersistence, loadPersistence } from './persistence.ts'
 import type { HostState, HostStore } from './types.ts'
@@ -26,8 +27,22 @@ export const startAutosave = (
   viewport: { flush: () => void; pause: (paused: boolean) => void },
 ) => {
   const persistence = connectPersistence(host, storage, loaded)
+  // Sync never starts from local records that could not be read, so they cannot replace the
+  // shared document.
+  const sync =
+    window.nessoSync && !loaded.blocked.some((section) => section !== 'preferences')
+      ? createSyncClient({
+          host,
+          bridge: window.nessoSync,
+          flush: persistence.flush,
+          backup: () => storage.backup(),
+        })
+      : undefined
+  const stopSyncNotifications = sync && window.nessoSync?.subscribe(() => void sync.sync())
+  void sync?.start()
   const prepareSave = () => {
     prepare()
+    sync?.capture()
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     viewport.flush()
   }
@@ -59,7 +74,10 @@ export const startAutosave = (
   return {
     ...persistence,
     save,
+    sync,
     dispose: () => {
+      stopSyncNotifications?.()
+      sync?.dispose()
       stopMoveSave?.()
       stopMoveState?.()
       host.setWritesPaused(false)
