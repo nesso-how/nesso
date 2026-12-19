@@ -109,7 +109,7 @@ export function parsePluginI18n(value: unknown): PluginI18n {
   return parseOrThrow(pluginI18n, value, 'i18n.')
 }
 
-export const pluginApiVersion = '10.0'
+export const pluginApiVersion = '10.1'
 const apiVersionPattern = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/
 const apiVersionParts = (value: string) => {
   const match = apiVersionPattern.exec(value)

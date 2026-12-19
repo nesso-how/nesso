@@ -582,6 +582,7 @@
   "newMapNamed": "New map “{{name}}”",
   "createMapHint": "Type a name to create a map.",
   "connectionsInMap": "Connections in this map",
+  "mapsContainingConcept": "Maps with this concept",
   "noConnectionsInMap": "No connections in this map.",
   "backTo": "Back to {{name}}",
   "expandSheet": "Expand",

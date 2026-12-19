@@ -64,6 +64,7 @@
     "electron-updater": "^6.8.9",
     "jsonc-parser": "^3.3.1",
     "lucide-react": "^1.48.0",
+    "motion": "^15.0.3",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-markdown": "^10.1.0",

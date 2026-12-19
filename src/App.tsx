@@ -105,7 +105,6 @@ export default function App({
   const compact = useMediaQuery(compactQuery)
   const showSettings = settingsPage !== null && (!compact || !window.nessoPersistence)
   const notesDialog = { notes: whatsNew.openNotes, locale, onClose: whatsNew.close }
-  const mapColumn = useRef<HTMLDivElement>(null)
   const workspace = useRef<HTMLDivElement>(null)
   const [sheetCover, setSheetCover] = useState(0)
   const [lastMapId, setLastMapId] = useState<string | null>(null)
@@ -178,11 +177,10 @@ export default function App({
           <SidebarInset className="relative min-w-0 overflow-hidden">
             <div className="flex min-h-0 flex-1">
               <div
-                ref={mapColumn}
                 id="canvas"
                 className={cn(
                   'relative flex min-h-0 min-w-0 flex-1 flex-col',
-                  compact && 'bg-canvas',
+                  compact && 'compact-workspace bg-canvas',
                 )}
               >
                 {compact ? (
@@ -191,7 +189,6 @@ export default function App({
                       introOpen={introOpen}
                       exploring={exploring}
                       onExploringChange={setExploring}
-                      mapColumn={mapColumn}
                       workspace={workspace}
                       renderer={renderer}
                       canvas={canvas}
@@ -246,6 +243,7 @@ export default function App({
                       bottomInset={sheetCover}
                       floatingControls={compact}
                       showZoomLevel={!compact}
+                      tightFit={compact}
                       onDeleteMap={deleteMap}
                       onConfirmDelete={() => setDeletingConcepts(true)}
                       focusRef={canvas}
