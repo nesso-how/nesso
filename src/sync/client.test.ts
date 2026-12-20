@@ -124,6 +124,7 @@ function createDevice(
     },
   })
   let saved: SyncRecord | null = null
+  let onSave = (_record: SyncRecord | null): Promise<void> | void => {}
   let onScan = () => {}
   let onReadSnapshot = () => {}
   let onBackup = () => {}
@@ -131,6 +132,7 @@ function createDevice(
   const bridge: Omit<SyncBridge, 'subscribe'> = {
     load: async () => ({ value: { record: saved && structuredClone(saved), name: 'Device' } }),
     save: async (record) => {
+      await onSave(record)
       saved = record && structuredClone(record)
       return { value: null }
     },
@@ -177,6 +179,9 @@ function createDevice(
     folders,
     client: connect(),
     connect,
+    onSave: (listener: typeof onSave) => {
+      onSave = listener
+    },
     onScan: (listener: () => void) => {
       onScan = listener
     },
@@ -396,11 +401,25 @@ test('a pause for newer operations is saved at once, so a restore before the nex
   assert.ok(a.saved()?.paused)
 })
 
-test('a restore while paused for newer operations waits for an update, across restarts', async (context) => {
+test('a restore started while saving a pause for newer operations waits for an update, across restarts', async (context) => {
   const { shared, a, b } = await pair(context)
   await publishNewer(shared, b)
   const previous = shared.root()?.syncId
-  await a.client.sync()
+  const saving = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  a.onSave(async (record) => {
+    if (!record?.paused) return
+    saving.resolve()
+    await release.promise
+  })
+  const syncing = a.client.sync()
+  await saving.promise
+  a.host.setWritesPaused(true)
+  const prepared = a.client.prepareTransfer().then(() => assert.ok(a.saved()?.paused))
+  release.resolve()
+  await prepared
+  await syncing
+  a.host.setWritesPaused(false)
   await restore(a)
   assert.equal(a.client.status().state, 'unsupported')
   assert.equal(shared.root()?.syncId, previous)
@@ -418,6 +437,24 @@ test('a restore while paused for newer operations waits for an update, across re
   a.saved()!.paused = { folder: 99, operations: 99, snapshots: 99 }
   await restart()
   assert.equal(shared.root()?.syncId, a.saved()?.syncId)
+})
+
+test('transfer preparation retries an unsaved version pause and fails if it still cannot be saved', async (context) => {
+  const { shared, a, b } = await pair(context)
+  await publishNewer(shared, b)
+  let writable = false
+  a.onSave((record) => {
+    if (record?.paused && !writable) throw new Error('sync record write failed')
+  })
+  await a.client.sync()
+  assert.equal(a.client.status().state, 'unsupported')
+  assert.equal(a.saved()?.paused, undefined)
+
+  a.host.setWritesPaused(true)
+  await assert.rejects(a.client.prepareTransfer(), /sync record write failed/)
+  writable = true
+  await a.client.prepareTransfer()
+  assert.ok(a.saved()?.paused)
 })
 
 test('edits saved while sync was closed are published on the next start', async (context) => {
