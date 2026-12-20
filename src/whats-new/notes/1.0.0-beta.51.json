@@ -1,0 +1,17 @@
+{
+  "en": [
+    "Select several concepts and **delete** them together from the inspector, in a map or in the graph.",
+    "Notifications are now more compact, sit in the bottom-right corner and stay visible above *Settings* and other dialogs.",
+    "**Sync** no longer turns your own earlier note drafts into conflict copies when you edit a note again before it syncs."
+  ],
+  "it": [
+    "Seleziona più concetti ed **eliminali** insieme dal pannello dettagli, in una mappa o nel grafo.",
+    "Le notifiche ora sono più compatte, compaiono in basso a destra e restano visibili sopra le *Impostazioni* e le altre finestre.",
+    "La **sincronizzazione** non trasforma più le tue bozze precedenti di una nota in copie in conflitto quando la modifichi di nuovo prima che venga sincronizzata."
+  ],
+  "zh-CN": [
+    "选中多个概念后，可以在检查器中一次**删除**它们，导图和图谱中均可。",
+    "通知现在更紧凑，显示在右下角，并会保持在*设置*和其他对话框之上。",
+    "如果在笔记同步前再次编辑它，**同步**不再把你自己之前的草稿变成冲突副本。"
+  ]
+}

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0-beta.51 — 2026-12-20
+
+### Fixes
+
+- **sync:** Fit long device names and clarify copy actions (#573)
+- **sync:** Preserve sync state across backup restores (#574)
+- **inspector:** Allow deleting multiple concepts (#576)
+- **backup:** Keep large documents restorable during upgrades (#577)
+- **sync:** Drop superseded note drafts (#579)
+- **ui:** Show compact toasts above dialogs (#581)
+
 ## 1.0.0-beta.50 — 2026-12-19
 
 ### Documentation
