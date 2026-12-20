@@ -272,9 +272,9 @@ export const withNotes = (change: Change): Change =>
     ? { ...change, fields: { ...change.fields, notes: null } }
     : change
 
-export function asNoteEdit(change: Change, edit: Edit): NoteEdit | undefined {
+export function noteValue(change: Change): Pick<NoteEdit, 'target' | 'text'> | undefined {
   if ((change.action !== 'create' && change.action !== 'patch') || !isNoteTarget(change.target))
     return
   const text = change.fields.notes
-  if (text === null || typeof text === 'string') return { target: change.target, text, ...edit }
+  if (text === null || typeof text === 'string') return { target: change.target, text }
 }

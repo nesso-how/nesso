@@ -43,6 +43,20 @@ const wire = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
 const accepts = (engine: MergeEngine, ...ops: Operation[]) => {
   for (const op of ops) assert.equal(engine.receive(wire(op)), 'applied')
 }
+const legacyNote = (engine: MergeEngine, text: string, ms: number) => {
+  const operation = {
+    syncId: engine.syncId,
+    ...engine.nextDot,
+    payload: {
+      version: 1,
+      clock: { ms, counter: 0 },
+      seen: engine.coverage,
+      changes: [notes(text)],
+    },
+  } satisfies Operation
+  accepts(engine, operation)
+  return operation
+}
 const texts = (engine: MergeEngine) =>
   engine
     .read()
@@ -292,42 +306,83 @@ test('plugin records merge per key without interpreting JSON, and a later write 
   )
 })
 
-test('both offline drafts survive independent of arrival order; equal versions are a set', () => {
+test('only the latest offline draft survives, regardless of arrival order', () => {
   const { a, b } = seed(create(concept, { label: 'A', notes: 'base' }))
   const one = a.write([notes('draft 1')], 110)
   const two = a.write([notes('draft 2')], 120)
   const winner = b.write([notes('B')], 130)
-  assert.deepEqual(texts(a), [])
   const left = a.snapshot(1)
-  const right = b.snapshot(1)
   accepts(a, winner)
-  accepts(b, one, two)
-  const c = replica('c')
-  c.loadSnapshot(wire(right))
-  c.loadSnapshot(wire(left))
+  assert.deepEqual(texts(a), ['draft 2'])
+  accepts(b, one)
+  assert.deepEqual(texts(b), ['draft 1'])
+  const right = b.snapshot(1)
+  accepts(b, two)
   assert.deepEqual(a.snapshot(2).payload, b.snapshot(2).payload)
-  assert.deepEqual(a.snapshot(2).payload, c.snapshot(2).payload)
-  assert.deepEqual(texts(c), ['draft 1', 'draft 2'])
-  assert.equal(c.read().graph.concepts[0].notes, 'B')
-})
-
-test('an earlier draft that lost stays a copy after a later draft from its device wins', () => {
-  const { a, b } = seed(create(concept, { label: 'A', notes: 'base' }))
-  const start = a.snapshot(1)
-  const one = a.write([notes('draft 1')], 110)
-  const other = b.write([notes('B')], 120)
-  const final = a.write([notes('final')], 130)
-  for (const order of [
-    [one, other, final],
-    [one, final, other],
-    [other, one, final],
+  for (const snapshots of [
+    [left, right],
+    [right, left],
   ]) {
     const c = replica('c')
-    c.loadSnapshot(wire(start))
-    accepts(c, ...order)
-    assert.equal(c.read().graph.concepts[0].notes, 'final')
-    assert.deepEqual(texts(c), ['B', 'draft 1'])
+    for (const snapshot of snapshots) c.loadSnapshot(wire(snapshot))
+    assert.deepEqual(c.snapshot(2).payload, a.snapshot(2).payload)
+    assert.equal(c.read().graph.concepts[0].notes, 'B')
   }
+})
+
+test('a final draft preserves the earlier copy only if its writer saw the competing winner', () => {
+  for (const [sawWinner, expected] of [
+    [false, ['B']],
+    [true, ['draft 1']],
+  ] as const) {
+    const { a, b } = seed(create(concept, { label: 'A', notes: 'base' }))
+    const one = a.write([notes('draft 1')], 110)
+    const winner = b.write([notes('B')], 120)
+    if (sawWinner) accepts(a, winner)
+    const final = a.write([notes('final')], 130)
+    if (!sawWinner) accepts(a, winner)
+    accepts(b, one, final)
+    assert.equal(b.read().graph.concepts[0].notes, 'final')
+    assert.deepEqual(texts(b), expected)
+    assert.deepEqual(a.read(), b.read())
+  }
+})
+
+test("editing another device's draft does not discard its copy", () => {
+  const { a, b } = seed(create(concept, { label: 'A', notes: 'base' }))
+  const c = replica('c')
+  c.loadSnapshot(wire(a.snapshot(1)))
+  const draft = b.write([notes('B')], 110)
+  c.write([notes('C')], 130)
+  accepts(a, draft)
+  const revised = a.write([notes('A over B')], 120)
+  accepts(c, draft, revised)
+  assert.equal(c.read().graph.concepts[0].notes, 'C')
+  assert.deepEqual(texts(c), ['A over B', 'B'])
+})
+
+test('a new draft supersedes pending legacy drafts and merges with an explicit discard', () => {
+  const { a, b } = seed(create(concept, { label: 'A' }))
+  const first = legacyNote(a, 'draft 1', 110)
+  const second = legacyNote(a, 'draft 2', 120)
+  const winner = b.write([notes('B')], 140)
+  accepts(b, first, second)
+  assert.deepEqual(texts(b), ['draft 1', 'draft 2'])
+  const next = a.write(
+    [
+      notes('draft 3'),
+      {
+        action: 'discard-copy',
+        target: concept,
+        versions: [{ device: first.device, sequence: first.sequence }],
+      },
+    ],
+    130,
+  )
+  accepts(b, next)
+  accepts(a, winner)
+  assert.deepEqual(texts(b), ['draft 3'])
+  assert.deepEqual(a.read(), b.read())
 })
 
 test('a note restored after a deletion outranks a concurrent edit whatever the clocks', () => {
@@ -387,7 +442,7 @@ test('drafts that each saw a different deletion fall back to clocks', () => {
   accepts(b, a.write([create(concept, { label: 'A', notes: 'final' })], 200))
   for (const engine of [a, b]) {
     assert.equal(engine.read().graph.concepts[0].notes, 'final')
-    assert.deepEqual(texts(engine), ['A draft', 'base'])
+    assert.deepEqual(texts(engine), ['A draft'])
   }
   assert.deepEqual(b.read(), a.read())
 })
@@ -447,7 +502,7 @@ test('a stale snapshot cannot reopen comparisons that a compacted snapshot settl
 test('compaction waits for covered checkpoints and preserves discarded copies across snapshot joins', () => {
   const { a, b } = seed(create(concept, { label: 'A' }))
   const edit = a.write([notes('to discard')], 110)
-  const keep = a.write([notes('keep across compaction')], 111)
+  const keep = legacyNote(a, 'keep across compaction', 111)
   const one = b.write([notes('winner')], 120)
   accepts(a, one)
   const stale = a.snapshot(1)
@@ -467,8 +522,8 @@ test('compaction waits for covered checkpoints and preserves discarded copies ac
     ['keep across compaction'],
   )
   assert.deepEqual(
-    compacted.payload.discardedCopies.map(({ dot }) => dot),
-    versions,
+    compacted.payload.discardedCopies.map(({ dot }) => dot.sequence),
+    [1, edit.sequence],
   )
   assert.doesNotMatch(JSON.stringify(compacted), /to discard/)
   for (const snapshots of [
