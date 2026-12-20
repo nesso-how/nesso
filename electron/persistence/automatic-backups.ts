@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readdir, readFile, realpath, rename, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
-import { backupSchema, type AutomaticBackupState } from '../../shared/backup.ts'
+import type { AutomaticBackupState, Backup } from '../../shared/backup.ts'
 import type { PersistenceStorage } from '../../shared/persistence.ts'
 import { createBackup } from '../../src/store/backup.ts'
 import { migrateBackup } from '../../src/store/migrations.ts'
@@ -109,15 +109,15 @@ export async function createAutomaticBackups(
     return state.directory
   }
   const save = async () => {
-    let text: string
+    let backup: Backup
+    let current: string
     try {
-      text = await createBackup(storage, { appVersion })
+      backup = await createBackup(storage, { appVersion })
+      current = JSON.stringify(backup.records)
     } catch {
       state.failed = true
       return
     }
-    const backup = backupSchema.parse(JSON.parse(text))
-    const current = JSON.stringify(backup.records)
     try {
       await directory()
       if (current !== records || (await copies()).length === 0) {
@@ -125,7 +125,7 @@ export async function createAutomaticBackups(
           state.directory,
           `nesso-auto-${backup.createdAt.replace(/[:.]/g, '-')}-${randomUUID()}.json`,
         )
-        await writeFileData(`${file}.tmp`, text)
+        await writeFileData(`${file}.tmp`, JSON.stringify(backup))
         await rename(`${file}.tmp`, file)
         for (const name of (await copies()).slice(kept))
           await unlink(path.join(state.directory, name))

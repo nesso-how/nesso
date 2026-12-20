@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import metadata from '../../package.json' with { type: 'json' }
-import { backupByteLimit, backupSchema, backupVersion, type Backup } from '../../shared/backup.ts'
+import { backupSchema, backupVersion, type Backup } from '../../shared/backup.ts'
 import {
   persistenceSections,
   type PersistenceSection,
@@ -10,22 +10,25 @@ import { loadPersistence } from './persistence.ts'
 import { migrateBackup } from './migrations.ts'
 import { fail } from './settings.ts'
 
+async function loadBackupUpgrades(records: Backup['records']) {
+  if (persistenceSections.some((section) => records[section] === undefined))
+    fail('backup', 'backupInvalid')
+  const loaded = await loadPersistence({
+    read: async (section) => records[section] ?? undefined,
+  })
+  if (loaded.blocked.length || loaded.graph === undefined || !loaded.documentId)
+    fail('backup', 'backupInvalid')
+  return loaded.upgrades
+}
+
 export async function parseBackup(value: unknown): Promise<Backup> {
   const header = z
     .object({ format: z.literal('nesso-backup'), version: z.number() })
     .safeParse(value)
   if (header.success && header.data.version > backupVersion) fail('backup', 'backupUnsupported')
   try {
-    const backup = structuredClone(migrateBackup(value))
-    const { records } = backup
-    if (persistenceSections.some((section) => records[section] === undefined))
-      fail('backup', 'backupInvalid')
-    const loaded = await loadPersistence({
-      read: async (section) => records[section] ?? undefined,
-    })
-    if (loaded.blocked.length || loaded.graph === undefined || !loaded.documentId)
-      return fail('backup', 'backupInvalid')
-    Object.assign(backup.records, loaded.upgrades)
+    const backup = migrateBackup(value)
+    Object.assign(backup.records, await loadBackupUpgrades(backup.records))
     return backup
   } catch {
     return fail('backup', 'backupInvalid')
@@ -40,7 +43,7 @@ export async function createBackup(
     appVersion = metadata.version,
     omittable = [],
   }: { appVersion?: string; omittable?: readonly PersistenceSection[] } = {},
-): Promise<string> {
+): Promise<Backup> {
   const omitted: readonly PersistenceSection[] = omittable.filter(
     (section) => section !== 'document',
   )
@@ -69,8 +72,6 @@ export async function createBackup(
     appVersion,
     records,
   })
-  await parseBackup(backup)
-  const text = JSON.stringify(backup)
-  if (new TextEncoder().encode(text).byteLength > backupByteLimit) fail('backup', 'backupTooLarge')
-  return text
+  await loadBackupUpgrades(backup.records)
+  return backup
 }

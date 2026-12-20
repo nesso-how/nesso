@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { fileTextLimit } from '@nesso-how/plugin/runtime'
 import { readChosenFile, saveChosenFile } from './access.ts'
 
 test('chosen file reads are UTF-8 only and saves preserve bytes atomically without late replacement', async (t) => {
@@ -52,4 +53,7 @@ test('chosen file reads are UTF-8 only and saves preserve bytes atomically witho
   await writeFile(filename, new Uint8Array([0xff, 0xfe]))
   await assert.rejects(readChosenFile(filename, 'application/ld+json', () => true))
   await assert.rejects(readChosenFile(directory, 'text/plain', () => true))
+  await writeFile(filename, '')
+  await truncate(filename, fileTextLimit + 1)
+  await assert.rejects(readChosenFile(filename, 'text/plain', () => true))
 })

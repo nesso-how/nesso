@@ -1,7 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { watch, type FSWatcher } from 'node:fs'
-import { realpath, rename } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
+import { realpath } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import path from 'node:path'
 import { NessoError } from '@nesso-how/errors'
@@ -9,9 +8,9 @@ import { persistenceSections, type PersistenceSection } from '../../shared/persi
 import { syncRecordSchema, type SyncRecord } from '../../shared/sync.ts'
 import { createBackup } from '../../src/store/backup.ts'
 import { ElectronError } from '../errors.ts'
-import { containsPath, syncDirectory, writeFileData } from '../file-system.ts'
+import { containsPath } from '../file-system.ts'
 import type { TrustedRequest } from '../ipc.ts'
-import { createFileStorage } from '../persistence/file-storage.ts'
+import { createFileStorage, writeLocalBackup } from '../persistence/file-storage.ts'
 import { createSyncFolder } from './folder.ts'
 import { readRecord, writeRecord } from './record.ts'
 
@@ -214,7 +213,7 @@ export function connectSync(
       const records = input as Partial<Record<PersistenceSection, unknown>>
       const base = directory()
       const storage = createFileStorage(base)
-      const text = await createBackup(
+      const backup = await createBackup(
         {
           read: async (section) =>
             persistenceSections.includes(section) && section in records
@@ -223,10 +222,7 @@ export function connectSync(
         },
         { appVersion: app.getVersion() },
       )
-      const file = path.join(base, `nesso-backup-${randomUUID()}.json`)
-      await writeFileData(`${file}.tmp`, text)
-      await rename(`${file}.tmp`, file)
-      await syncDirectory(base)
+      await writeLocalBackup(base, backup)
       return null
     }),
   )

@@ -89,7 +89,7 @@ export function createIndexedDbStorage(source: () => IDBFactory): PersistenceSto
           tx.onabort = () => reject(tx.error)
         },
       )
-      const text = await createBackup(
+      const backup = await createBackup(
         {
           read: async (section) => {
             if (failures.has(section)) throw failures.get(section)
@@ -100,7 +100,7 @@ export function createIndexedDbStorage(source: () => IDBFactory): PersistenceSto
       )
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction('records', 'readwrite')
-        tx.objectStore('records').add(JSON.parse(text), `backup:${crypto.randomUUID()}`)
+        tx.objectStore('records').add(backup, `backup:${crypto.randomUUID()}`)
         tx.oncomplete = () => resolve()
         tx.onabort = () => reject(tx.error)
       })

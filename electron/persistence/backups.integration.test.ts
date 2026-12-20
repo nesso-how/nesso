@@ -4,7 +4,6 @@ import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { WorkspaceState } from '@nesso-how/core'
-import { fileTextLimit } from '@nesso-how/plugin/runtime'
 import { createNessoStore } from '../../src/store/create.ts'
 import { connectPersistence, loadPersistence } from '../../src/store/persistence.ts'
 import { parseBackup } from '../../src/store/backup.ts'
@@ -89,23 +88,6 @@ test('manual backups round-trip every record, exclude unrelated files and bind c
   assert.equal(await readFile(file, 'utf8'), 'keep existing export')
 })
 
-test('backups larger than the plugin file limit save and restore', async (context) => {
-  const directory = await mkdtemp(path.join(tmpdir(), 'nesso-large-backup-'))
-  context.after(() => rm(directory, { recursive: true, force: true }))
-  const storage = createFileStorage(directory)
-  const host = createNessoStore(null)
-  host.store.setMapNotes(host.store.getState().workspace.activeMapId!, 'x'.repeat(fileTextLimit))
-  const persistence = connectPersistence(host, storage, await loadPersistence(storage))
-  assert.equal(await persistence.flush(), true)
-  await persistence.dispose()
-  const backups = createBackups(() => directory, '1.0.0')
-  const file = path.join(directory, 'backup.json')
-  await backups.save(file)
-  assert.ok((await stat(file)).size > fileTextLimit)
-  const candidate = await backups.choose(1, file)
-  assert.deepEqual(backups.take(1, candidate.id).records.document, await storage.read('document'))
-})
-
 test('migration backups omit confirmed replacements only while they are unreadable', async (context) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'nesso-migration-backup-'))
   context.after(() => rm(directory, { recursive: true, force: true }))
@@ -134,7 +116,7 @@ test('migration backups omit confirmed replacements only while they are unreadab
   assert.deepEqual(await backups(), { document, preferences, 'plugin-storage': null })
 })
 
-test('migration backups preserve all original records and restore through the manual backup path', async (context) => {
+test('a document over 32 MiB upgrades and its original backup restores through the desktop path', async (context) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'nesso-migration-backup-'))
   context.after(() => rm(directory, { recursive: true, force: true }))
   const storage = createFileStorage(directory)
@@ -143,33 +125,20 @@ test('migration backups preserve all original records and restore through the ma
   const persistence = connectPersistence(host, storage, await loadPersistence(storage))
   assert.equal(await persistence.flush(), true)
   await persistence.dispose()
-  const document = (await storage.read('document')) as {
-    graph: { schemaVersion: number; '@graph': { '@id': string }[] }
+  const { view, ...document } = (await storage.read('document')) as {
+    graph: object
     workspace: Pick<WorkspaceState, 'maps'>
     view: Pick<WorkspaceState, 'activeMapId' | 'viewports'>
   }
-  const positions = new Map(
-    document.workspace.maps.flatMap(({ members }) =>
-      members.map(({ id, position }) => [id, position]),
-    ),
-  )
-  const { schemaVersion: _, ...legacyGraph } = document.graph
+  const [map, ...maps] = document.workspace.maps
+  const notes = 'x'.repeat(33 * 1024 * 1024)
   const legacy = {
-    version: 1,
-    graph: {
-      ...legacyGraph,
-      '@graph': document.graph['@graph'].map((node) =>
-        positions.has(node['@id']) ? { ...node, position: positions.get(node['@id']) } : node,
-      ),
-    },
+    ...document,
+    version: 11,
     workspace: {
-      activeViewId: document.view.activeMapId,
-      viewports: document.view.viewports,
-      savedViews: document.workspace.maps.map(({ members, ...map }) => ({
-        ...map,
-        pinned: false,
-        conceptIds: members.map(({ id }) => id),
-      })),
+      ...document.workspace,
+      ...view,
+      maps: [{ ...map, notes }, ...maps],
     },
   }
   await storage.write('document', legacy)
@@ -187,22 +156,19 @@ test('migration backups preserve all original records and restore through the ma
   assert.deepEqual(await storage.read('document'), legacy)
   const reopened = createNessoStore(loaded.graph!, loaded)
   const autosave = connectPersistence(reopened, storage, loaded)
+  reopened.store.setConceptLabel(loaded.graph!.concepts[0].id, 'Edited after upgrade')
   reopened.store.setLocale('en')
   assert.equal(await autosave.flush(), true)
   await autosave.dispose()
-  assert.deepEqual(await storage.read('document'), {
-    ...document,
-    documentId: loaded.documentId,
-  })
   const upgraded = await loadPersistence(storage)
   assert.equal(upgraded.upgrades, undefined)
   assert.equal(upgraded.documentId, loaded.documentId)
-  const nextAutosave = connectPersistence(reopened, storage, upgraded)
-  assert.equal(await nextAutosave.flush(), true)
-  await nextAutosave.dispose()
+  assert.equal(upgraded.graph?.concepts[0].label, 'Edited after upgrade')
+  assert.equal(upgraded.workspace?.maps[0].notes, notes)
   const files = (await readdir(directory)).filter((name) => automaticBackupName.test(name))
   assert.equal(files.length, 1)
   const file = path.join(directory, files[0])
+  assert.ok((await stat(file)).size > 32 * 1024 * 1024)
   const text = await readFile(file, 'utf8')
   const backup = JSON.parse(text) as Backup
   assert.deepEqual(backup.records, originals)

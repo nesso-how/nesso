@@ -18,7 +18,8 @@ export async function readChosenFile(
       throw new ElectronError([
         { path: 'files', message: 'File is unavailable or exceeds its budget' },
       ])
-    const chunks: Uint8Array[] = []
+    const decoder = new TextDecoder('utf-8', { fatal: true })
+    let text = ''
     let size = 0
     for await (const chunk of file.createReadStream({ autoClose: false, end: byteLimit })) {
       size += chunk.byteLength
@@ -26,13 +27,13 @@ export async function readChosenFile(
         throw new ElectronError([
           { path: 'files', message: 'File reading cancelled or limit exceeded' },
         ])
-      chunks.push(chunk)
+      text += decoder.decode(chunk, { stream: true })
     }
     if (!current()) throw new ElectronError([{ path: 'files', message: 'File reading cancelled' }])
     return {
       name: path.basename(filename),
       mediaType,
-      text: new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size)),
+      text: text + decoder.decode(),
     }
   } catch {
     throw new ElectronError([{ path: 'files', message: 'Could not read the chosen text file' }])
