@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
+import { setImmediate } from 'node:timers/promises'
 import type { Graph } from '@nesso-how/schema'
 import type {
   DeviceRecord,
@@ -285,7 +286,10 @@ test('a note being edited is published once the editing session ends', async (co
   const { a, b } = await pair(context)
   a.store.applyOperations([{ kind: 'concept.notes', id: 'urn:a', value: 'Draft' }])
   a.store.applyOperations([{ kind: 'concept.label', id: 'urn:b', value: 'Renamed' }])
-  await a.client.sync()
+  // The capture timer schedules sync without ending the active note session.
+  context.mock.timers.tick(1_000)
+  context.mock.timers.tick(1_000)
+  await setImmediate()
   await b.client.sync()
   const note = () => b.store.getState().graph.concepts.find(({ id }) => id === 'urn:a')?.notes
   assert.equal(label(b.store.getState(), 'urn:b'), 'Renamed')
