@@ -278,7 +278,7 @@ export default function App({
         </div>
         <PersistenceBanner persistence={persistence} />
       </SidebarProvider>
-      {!showSettings && <ToastsHost />}
+      <ToastsHost />
       {!compact && (
         <SearchDialog
           store={host.store}

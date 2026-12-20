@@ -94,6 +94,39 @@ const openAbout = (labels: Labels) => [
   click('button', labels.about),
 ]
 const desktopSettings = { platforms: ['desktop'], compact: false, fixture: () => [seen] } as const
+const mcpUndo: Scene = {
+  ...desktopSettings,
+  settings: {
+    mcpTools: [
+      {
+        type: 'tool',
+        id: 'add',
+        name: 'edit',
+        input: {
+          operations: [
+            { kind: 'concept.add', id: 'urn:nesso:snap:ai', position: { x: 190, y: 115 } },
+            { kind: 'concept.label', id: 'urn:nesso:snap:ai', value: 'AI' },
+          ],
+        },
+      },
+      {
+        type: 'tool',
+        id: 'link',
+        name: 'edit',
+        input: {
+          operations: [
+            {
+              kind: 'relation.connect',
+              source: 'urn:nesso:example:coffee',
+              target: 'urn:nesso:snap:ai',
+            },
+          ],
+        },
+      },
+    ],
+  },
+  steps: (labels) => [wait('heading', labels.mcpApplied)],
+}
 const mcpApprovalSettings: FixtureSettings = {
   mcpTools: [
     {
@@ -407,38 +440,14 @@ export const scenes: Record<string, Scene> = {
       wait('button', labels.mcpStart),
     ],
   },
-  'mcp-undo': {
-    ...desktopSettings,
-    settings: {
-      mcpTools: [
-        {
-          type: 'tool',
-          id: 'add',
-          name: 'edit',
-          input: {
-            operations: [
-              { kind: 'concept.add', id: 'urn:nesso:snap:ai', position: { x: 190, y: 115 } },
-              { kind: 'concept.label', id: 'urn:nesso:snap:ai', value: 'AI' },
-            ],
-          },
-        },
-        {
-          type: 'tool',
-          id: 'link',
-          name: 'edit',
-          input: {
-            operations: [
-              {
-                kind: 'relation.connect',
-                source: 'urn:nesso:example:coffee',
-                target: 'urn:nesso:snap:ai',
-              },
-            ],
-          },
-        },
-      ],
-    },
-    steps: (labels) => [wait('heading', labels.mcpApplied)],
+  'mcp-undo': mcpUndo,
+  'mcp-undo-settings': {
+    ...mcpUndo,
+    steps: (labels) => [
+      wait('heading', labels.mcpApplied),
+      click('button', labels.settings),
+      wait('heading', labels.mcpApplied),
+    ],
   },
   'mcp-approval': {
     ...desktopSettings,

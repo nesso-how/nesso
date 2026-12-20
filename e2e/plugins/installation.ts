@@ -649,22 +649,25 @@ async function verifyUseUndo(
       : 'You’re now using Test vocab for new relations. Existing relations are unchanged.',
   )
   await driver.click('Plugins', '.settings-sidebar')
-  assert.equal(
-    await driver.evaluate<boolean>(
-      `(() => { const card = [...document.querySelectorAll('[data-slot="toast"]:not([data-leaving])')].find(card => card.querySelector('.toast-title')?.textContent === ${JSON.stringify(title)}); const button = [...card.querySelectorAll('button')].find(button => button.textContent === 'Undo'); button.focus(); return document.activeElement === button && !!button.closest('.settings-popup') && !button.closest('[aria-hidden="true"], [inert]'); })()`,
-    ),
-    true,
-  )
   if (kind === 'theme') await verifyToastGeometry(driver, window)
-  await driver.evaluate(`new Promise(resolve => requestAnimationFrame(resolve))`)
+  const point = await driver.evaluate<{ x: number; y: number } | null>(`(() => {
+    const card = [...document.querySelectorAll('[data-slot="toast"]:not([data-leaving])')]
+      .find(card => card.querySelector('.toast-title')?.textContent === ${JSON.stringify(title)});
+    const button = [...card.querySelectorAll('button')].find(button => button.textContent === 'Undo');
+    const { left, top, width, height } = button.getBoundingClientRect();
+    const x = Math.round(left + width / 2);
+    const y = Math.round(top + height / 2);
+    return button.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+  })()`)
+  assert.ok(point, 'Undo is reachable by pointer while Settings is open')
+  for (const type of ['mouseDown', 'mouseUp'] as const) {
+    window.webContents.sendInputEvent({ type, ...point, button: 'left', clickCount: 1 })
+  }
+  await waitFor(preference, (id) => id === previous)
   assert.equal(
-    await driver.evaluate<boolean>(
-      `document.activeElement?.textContent === 'Undo' && !!document.querySelector('.settings-popup')`,
-    ),
+    await driver.evaluate(`!!document.querySelector('.settings-popup[data-open]')`),
     true,
   )
-  await driver.evaluate(`document.activeElement.click()`)
-  await waitFor(preference, (id) => id === previous)
   assert.deepEqual(state.saved.get('document'), document)
   await driver.click('Find on npm', '.plugin-tabs')
   await driver.open(`test-${kind}`)
@@ -687,21 +690,24 @@ async function verifyToastGeometry(driver: Driver, window: BrowserWindow) {
       await driver.evaluate<boolean>(`(() => {
       const viewport = document.querySelector('.toast-viewport');
       const rect = viewport.getBoundingClientRect();
-      const popup = document.querySelector('.settings-popup').getBoundingClientRect();
-      const button = document.activeElement;
-      const action = button.getBoundingClientRect();
-      return Math.abs(rect.bottom - (innerHeight - parseFloat(getComputedStyle(viewport).bottom))) < 2
-        && Math.abs(rect.left + rect.width / 2 - innerWidth / 2) < 2
-        && Math.abs(popup.left + popup.width / 2 - innerWidth / 2) < 2
-        && Math.abs(popup.top + popup.height / 2 - innerHeight / 2) < 2
-        && button.textContent === 'Undo'
-        && button.contains(document.elementFromPoint(action.left + action.width / 2, action.top + action.height / 2));
+      const { bottom, right } = getComputedStyle(viewport);
+      const announcement = viewport.querySelector('[aria-live="polite"]');
+      return viewport.parentElement === document.body
+        && document.querySelectorAll('.toast-viewport').length === 1
+        && !announcement.closest('[aria-hidden="true"], [inert]')
+        && announcement.textContent.includes('Info: Theme changed.')
+        && Math.abs(rect.bottom - (innerHeight - parseFloat(bottom))) < 2
+        && Math.abs(rect.right - (innerWidth - parseFloat(right))) < 2;
     })()`),
       true,
-      `Toasts remain window-positioned and interactive at ${width}×${height}`,
+      `The global toast viewport is aligned with the bottom right and accessible at ${width}×${height}`,
     )
   }
   window.setContentSize(originalSize[0], originalSize[1])
+  await waitFor(
+    () => driver.evaluate<number[]>(`[innerWidth, innerHeight]`),
+    ([width, height]) => width === originalSize[0] && height === originalSize[1],
+  )
 }
 
 async function verifyFirstInstall(driver: Driver, state: InstallState, window: BrowserWindow) {
