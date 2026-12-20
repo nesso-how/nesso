@@ -415,6 +415,12 @@ export function createSyncClient({
     return run
   }
 
+  const enqueueChange = (task: () => Promise<void>) =>
+    enqueue(async () => {
+      if (host.writesPaused()) fail('storageBusy')
+      await task()
+    })
+
   const deviceRecord = (): DeviceRecord => ({
     format: 'nesso-sync-device',
     version: syncFormatVersion,
@@ -861,7 +867,14 @@ export function createSyncClient({
   const sync = () =>
     enqueue(async () => {
       clearTimeout(syncTimer)
-      await guard(cycle)
+      if (!host.writesPaused()) await guard(cycle)
+    })
+
+  // The host has paused writes. Let in-flight sync finish and retry saving any version pause
+  // before a restore can mark the record and reload the window.
+  const prepareTransfer = () =>
+    enqueue(async () => {
+      if (blocked === 'unsupported') await save()
     })
 
   // Opens the saved local record, which also undoes a connection that failed halfway.
@@ -970,7 +983,7 @@ export function createSyncClient({
   }
 
   const connect = (candidate: SyncCandidate, keep: 'local' | 'folder') =>
-    enqueue(async () => {
+    enqueueChange(async () => {
       if (syncActive(status)) fail('syncConnected')
       const { folder, state } = candidate
       // Another device may have set up the folder since the user chose what to keep.
@@ -1038,7 +1051,7 @@ export function createSyncClient({
 
   // Pauses sync. The device stays registered, so another device removes it if it never returns.
   const disconnect = () =>
-    enqueue(async () => {
+    enqueueChange(async () => {
       if (!record || !engine || record.stopped) return
       endNote()
       capture()
@@ -1057,7 +1070,7 @@ export function createSyncClient({
 
   // Removes a copy on every device without changing the note.
   const discard = ({ target, versions }: SyncConflict) =>
-    enqueue(async () => {
+    enqueueChange(async () => {
       if (!engine || !record || record.stopped || suspended) return
       endNote()
       capture()
@@ -1066,7 +1079,7 @@ export function createSyncClient({
     }).then(sync)
 
   const remove = (device: string) =>
-    enqueue(async () => {
+    enqueueChange(async () => {
       if (!record || device === record.device) return
       record.removed = [...new Set([...record.removed, device])]
       await save()
@@ -1075,6 +1088,7 @@ export function createSyncClient({
   return {
     start,
     sync,
+    prepareTransfer,
     connect,
     disconnect,
     remove,

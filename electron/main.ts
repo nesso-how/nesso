@@ -175,7 +175,7 @@ app
     syncFolder = connectSync(
       trusted,
       () => location.directory(),
-      () => dataLocation.locked() || location.state().moving,
+      dataLocation.locked,
       dataLocation.generation,
     ).folder
     const connectPersistence = connectDesktopPersistence(

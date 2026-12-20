@@ -33,6 +33,7 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
   let nextFile: string | undefined
   let opened: string | undefined
   let saved = true
+  let prepare = async (_windowId: number) => saved
   let reloads = 0
   const windows = [1, 2].map((id) => ({
     webContents: Object.assign(new EventEmitter(), {
@@ -43,8 +44,8 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
       },
       send: (channel: string, value: unknown) => {
         if (channel === 'data-location:prepare')
-          queueMicrotask(() =>
-            bus.emit('data-location:prepared', { sender: { id }, trusted: true }, value, saved),
+          void prepare(id).then((ready) =>
+            bus.emit('data-location:prepared', { sender: { id }, trusted: true }, value, ready),
           )
       },
     }),
@@ -87,6 +88,7 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
   })
   const { connectDataLocation } = await import('./data-location/ipc.ts')
   const { connectDesktopPersistence } = await import('./persistence.ts')
+  const { connectSync } = await import('../sync/ipc.ts')
   const trusted = (event: unknown) => (event as Event).trusted
   const automatic = await createAutomaticBackups(directory, storage, app.getVersion(), location)
   const copies = automatic.state().directory
@@ -98,6 +100,7 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
     () => undefined,
   )
   connectDesktopPersistence(trusted, location, transfer.locked, transfer.generation)
+  connectSync(trusted, () => location.directory(), transfer.locked, transfer.generation)
   const event: Event = { sender: windows[0].webContents, trusted: true }
   const call = (channel: string, ...input: unknown[]) =>
     handlers.get(channel)!(event, ...input) as Promise<{
@@ -169,10 +172,19 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
     activity: 0,
   }
   await writeFile(path.join(directory, 'sync.json'), JSON.stringify(syncRecord))
+  assert.ok((await call('sync:load', 0)).value)
+  const pausedRecord = { ...syncRecord, paused: { folder: 1, operations: 1, snapshots: 1 } }
+  // The renderer must be able to save a pause after the transaction requests preparation.
+  prepare = async (windowId) => {
+    if (windowId !== event.sender.id) return true
+    const result = await call('sync:save', 0, pausedRecord)
+    return location.state().moving && result.value === null
+  }
   assert.equal((await call('backup:restore', candidate.id)).value, null)
+  prepare = async () => saved
   // The restored document replaces the shared one instead of merging into it.
   assert.deepEqual(JSON.parse(await readFile(path.join(directory, 'sync.json'), 'utf8')), {
-    ...syncRecord,
+    ...pausedRecord,
     replace: true,
   })
   // A failed restore keeps the mark of the earlier one, which the shared document is still missing.
@@ -193,7 +205,7 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
   await clearSyncReplacement(directory)
   assert.deepEqual(
     JSON.parse(await readFile(path.join(directory, 'sync.json'), 'utf8')),
-    syncRecord,
+    pausedRecord,
   )
   assert.equal(reloads, 2)
   assert.equal(transfer.generation(), 1)
@@ -232,5 +244,6 @@ test('native backup IPC coordinates windows, honors cancellation, validates befo
   )
   assert.ok((await call('storage:write', 'preferences', { stale: true }, 1)).issues)
   assert.ok((await call('storage:backup', [], 1)).issues)
+  assert.equal((await call('sync:save', 1, pausedRecord)).issues?.[0].message, 'storageBusy')
   assert.equal((await call('backup:default-directory')).issues?.[0].message, 'storageBusy')
 })

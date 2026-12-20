@@ -54,6 +54,7 @@ export const startAutosave = (
     prepareSave()
     viewport.pause(true)
     host.setWritesPaused(true)
+    await sync?.prepareTransfer()
     return persistence.flush()
   })
   const stopMoveState = window.nessoDataLocation?.subscribe((state) => {
