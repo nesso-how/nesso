@@ -12,7 +12,6 @@ const noSync = { subscribe: () => () => {}, status: () => undefined }
 const issueKeys = [
   'backupInvalid',
   'backupUnsupported',
-  'backupTooLarge',
   'backupFailed',
   'backupRestoreFailed',
   'backupRecoveryRequired',

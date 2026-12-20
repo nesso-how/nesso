@@ -310,7 +310,6 @@
   "backupRecoveryRequired": "恢复备份时被中断，且未能自动修复。请关闭并重新打开 Nesso，使数据回到一致状态。请勿移动或编辑数据文件。",
   "backupRecoveryTitle": "需要重新启动",
   "backupDestination": "请将备份保存到 Nesso 数据和配置文件夹之外。",
-  "backupTooLarge": "备份超过 32 MiB 的大小限制，未保存备份。",
   "mcp": "MCP 服务器",
   "mcpDescription": "当前视图中可见的修改可以立即生效，通知会提供撤销选项。其他修改需要你批准。",
   "mcpRunning": "正在本地运行",

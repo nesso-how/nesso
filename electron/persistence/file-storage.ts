@@ -1,10 +1,18 @@
 import { mkdir, readFile, rename } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
+import type { Backup } from '../../shared/backup.ts'
 import type { PersistenceSection, PersistenceStorage } from '../../shared/persistence.ts'
 import { createBackup } from '../../src/store/backup.ts'
 import { ElectronError } from '../errors.ts'
 import { syncDirectory, writeFileData } from '../file-system.ts'
+
+export async function writeLocalBackup(directory: string, backup: Backup) {
+  const file = path.join(directory, `nesso-backup-${randomUUID()}.json`)
+  await writeFileData(`${file}.tmp`, JSON.stringify(backup))
+  await rename(`${file}.tmp`, file)
+  await syncDirectory(directory)
+}
 
 export function createFileStorage(directory: string | (() => string)): PersistenceStorage {
   let queue = Promise.resolve()
@@ -25,17 +33,14 @@ export function createFileStorage(directory: string | (() => string)): Persisten
       return read(section)
     },
     backup: async (omittable = []) => {
-      const backup = queue.then(async () => {
+      const write = queue.then(async () => {
         const base = resolve()
         // The public reader would wait on the queue that this backup is holding.
-        const text = await createBackup({ read }, { omittable })
-        const file = path.join(base, `nesso-backup-${randomUUID()}.json`)
-        await writeFileData(`${file}.tmp`, text)
-        await rename(`${file}.tmp`, file)
-        await syncDirectory(base)
+        const backup = await createBackup({ read }, { omittable })
+        await writeLocalBackup(base, backup)
       })
-      queue = backup.catch(() => {})
-      await backup
+      queue = write.catch(() => {})
+      await write
     },
     write: async (section, value) => {
       try {

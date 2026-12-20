@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { NessoError } from '@nesso-how/errors'
-import { backupByteLimit, type Backup, type BackupCandidate } from '../../shared/backup.ts'
+import type { Backup, BackupCandidate } from '../../shared/backup.ts'
 import { createBackup, parseBackup } from '../../src/store/backup.ts'
 import { createFileStorage } from './file-storage.ts'
 import { readChosenFile, saveChosenFile } from '../files/access.ts'
@@ -13,7 +13,7 @@ export function createBackups(directory: () => string, appVersion: string) {
     },
     choose: async (owner: number, file: string): Promise<BackupCandidate> => {
       candidates.delete(owner)
-      const { text } = await readChosenFile(file, 'application/json', () => true, backupByteLimit)
+      const { text } = await readChosenFile(file, 'application/json', () => true, Infinity)
       let value: unknown
       try {
         value = JSON.parse(text)
@@ -33,10 +33,10 @@ export function createBackups(directory: () => string, appVersion: string) {
       return candidate.backup
     },
     save: async (file: string) => {
-      const text = await createBackup(createFileStorage(directory), { appVersion })
+      const backup = await createBackup(createFileStorage(directory), { appVersion })
       await saveChosenFile(
         file,
-        { name: 'nesso-backup.json', mediaType: 'application/json', text },
+        { name: 'nesso-backup.json', mediaType: 'application/json', text: JSON.stringify(backup) },
         () => true,
       )
     },

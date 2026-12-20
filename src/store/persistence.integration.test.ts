@@ -96,7 +96,7 @@ const memoryStorage = () => {
 const validatingBackup = (storage: ReturnType<typeof memoryStorage>, started?: Promise<void>) => {
   storage.backup = async (omittable: readonly PersistenceSection[] = []) => {
     await started
-    const { records } = JSON.parse(await createBackup(storage, { omittable })) as Backup
+    const { records } = await createBackup(storage, { omittable })
     storage.backups.push(new Map(Object.entries(records) as [PersistenceSection, unknown][]))
   }
 }
@@ -168,34 +168,6 @@ test('startup writes only missing records', async () => {
     assert.deepEqual(storage.backups, [])
     await persistence.dispose()
   }
-})
-
-test('a failed pre-migration backup protects every section and retries before saving the latest edits', async () => {
-  const storage = savedStorage()
-  storage.records.set('document', { version: 1, ...legacyDocument() })
-  const originals = structuredClone(storage.records)
-  const loaded = await loadPersistence(storage)
-  const host = registeredHost(loaded.graph!, loaded)
-  const backup = storage.backup
-  let denied = true
-  storage.backup = async () => {
-    if (denied) throw new Error('Backup failed')
-    await backup()
-  }
-  const persistence = connectPersistence(host, storage, loaded)
-  host.store.setLocale('en')
-  assert.equal(await persistence.flush(), false)
-  assert.deepEqual(storage.records, originals)
-  assert.deepEqual(storage.writes, [])
-  assert.match(host.store.getState().persistenceIssues[0].message, /Backup failed/)
-  denied = false
-  assert.equal(await persistence.flush(), true)
-  assert.equal(storage.backups.length, 1)
-  assert.deepEqual(storage.backups[0], originals)
-  const restored = await loadPersistence(storage)
-  assert.equal(restored.preferences?.locale, 'en')
-  assert.deepEqual(host.store.getState().persistenceIssues, [])
-  await persistence.dispose()
 })
 
 test('confirmed recovery omits an unreadable record from the migration backup that rejects it', async () => {
@@ -467,7 +439,7 @@ test('version 9 documents take map notes from the retired Notes plugin and keep 
   assert.deepEqual(unreadable.blocked, ['document', 'plugin-storage'])
   assert.equal(unreadable.issues[0].path, 'document.workspace.maps')
   const omittable = ['document', 'plugin-storage'] as const
-  const backup = JSON.parse(await createBackup(storage, { omittable })) as Backup
+  const backup = await createBackup(storage, { omittable })
   assert.equal((backup.records.document as { version: number }).version, 9)
   assert.equal(backup.records['plugin-storage'], null)
 })
@@ -1164,7 +1136,7 @@ type FakeRequest = {
   onerror?: (event: { preventDefault: () => void }) => void
 }
 
-// Implements only the IndexedDB calls that the storage makes; reads of `failing` raise an error.
+// Implements only the IndexedDB calls that storage makes, with injectable read and backup failures.
 const fakeIndexedDb = (records: Map<string, unknown>, failing: Set<string>) =>
   ({
     open: () => {
@@ -1178,7 +1150,7 @@ const fakeIndexedDb = (records: Map<string, unknown>, failing: Set<string>) =>
           return request
         }
         setTimeout(() => {
-          if (aborted) tx.error = new Error('Transaction aborted')
+          if (aborted) tx.error ??= new Error('Transaction aborted')
           ;(aborted ? tx.onabort : tx.oncomplete)?.()
         })
         return Object.assign(tx, {
@@ -1195,7 +1167,12 @@ const fakeIndexedDb = (records: Map<string, unknown>, failing: Set<string>) =>
                 aborted ||= !prevented
               }),
             put: (value: unknown, key: string) => request(() => records.set(key, value)),
-            add: (value: unknown, key: string) => request(() => records.set(key, value)),
+            add: (value: unknown, key: string) =>
+              request(() => {
+                if (!failing.has('backup')) return records.set(key, value)
+                tx.error = new DOMException('Backup quota exceeded', 'QuotaExceededError')
+                aborted = true
+              }),
           }),
         })
       }
@@ -1206,6 +1183,46 @@ const fakeIndexedDb = (records: Map<string, unknown>, failing: Set<string>) =>
       return opening
     },
   }) as unknown as IDBFactory
+
+test('IndexedDB migration preserves a large original when backup quota is exhausted and retries', async () => {
+  const initial = savedStorage()
+  const graph = fixture()
+  const notes = 'x'.repeat(33 * 1024 * 1024)
+  graph.concepts[0] = { ...graph.concepts[0], notes }
+  const original = { ...version11Document(initial), graph: serializeGraph(graph) }
+  const records = new Map<string, unknown>(initial.records)
+  records.set('document', original)
+  const originals = new Map(records)
+  const failing = new Set(['backup'])
+  const storage = createIndexedDbStorage(() => fakeIndexedDb(records, failing))
+  const loaded = await loadPersistence(storage)
+  const host = registeredHost(loaded.graph!, loaded)
+  const persistence = connectPersistence(host, storage, loaded)
+  host.store.setConceptLabel('urn:one', 'Edited after upgrade')
+  host.store.setLocale('en')
+  assert.equal(await persistence.flush(), false)
+  assert.deepEqual(records, originals)
+  assert.match(host.store.getState().persistenceIssues[0].message, /Backup quota exceeded/)
+
+  failing.clear()
+  assert.equal(await persistence.flush(), true)
+  const backups = [...records].filter(([key]) => key.startsWith('backup:'))
+  assert.equal(backups.length, 1)
+  assert.deepEqual((backups[0][1] as Backup).records, {
+    document: original,
+    preferences: originals.get('preferences'),
+    'plugin-storage': null,
+  })
+  const upgraded = await loadPersistence(storage)
+  assert.equal(upgraded.upgrades, undefined)
+  assert.deepEqual(upgraded.graph?.concepts[0], {
+    ...graph.concepts[0],
+    label: 'Edited after upgrade',
+  })
+  assert.equal(upgraded.preferences?.locale, 'en')
+  assert.deepEqual(host.store.getState().persistenceIssues, [])
+  await persistence.dispose()
+})
 
 test('IndexedDB backups omit a confirmed replacement that fails to read', async () => {
   const records = new Map<string, unknown>(savedStorage().records)

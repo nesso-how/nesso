@@ -25,8 +25,8 @@ export function connectFixtureStorage(settings: FixtureSettings = {}) {
     return { value: null }
   })
   ipcMain.handle('storage:backup', async () => {
-    const text = await createBackup({ read: async (section) => saved.get(section) })
-    saved.set(`backup:${crypto.randomUUID()}`, JSON.parse(text))
+    const backup = await createBackup({ read: async (section) => saved.get(section) })
+    saved.set(`backup:${crypto.randomUUID()}`, backup)
     return { value: null }
   })
   ipcMain.handle('data-location:state', () => ({
