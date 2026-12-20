@@ -8,11 +8,15 @@ import { syncDirectory, writeFileData } from '../file-system.ts'
 
 const recordName = 'sync.json'
 
-export async function readRecord(directory: string): Promise<unknown> {
+export async function readRecord(
+  directory: string,
+  { ignoreInvalidJson = false } = {},
+): Promise<unknown> {
   try {
     return JSON.parse(await readFile(path.join(directory, recordName), 'utf8'))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    if (ignoreInvalidJson && error instanceof SyntaxError) return null
     throw new ElectronError([{ path: 'sync', message: 'syncRecordUnreadable' }])
   }
 }
@@ -42,9 +46,11 @@ export async function markSyncReplacement(directory: string, setting: () => void
 }
 
 // Clears the mark of a restore that was rolled back, so the original document does not
-// replace the shared one. An unreadable record must not block startup recovery.
+// replace the shared one. A read failure preserves the journal so recovery can retry.
 export async function clearSyncReplacement(directory: string) {
-  const record = syncRecordSchema.safeParse(await readRecord(directory).catch(() => null))
+  const record = syncRecordSchema.safeParse(
+    await readRecord(directory, { ignoreInvalidJson: true }),
+  )
   if (!record.success || !record.data.replace) return
   const { replace: _replace, ...rest } = record.data
   await writeRecord(directory, rest)

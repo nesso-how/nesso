@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createRecordReplacement } from './record-replacement.ts'
 import { persistenceSections, type PersistenceSection } from '../../shared/persistence.ts'
+import { clearSyncReplacement } from '../sync/record.ts'
 
 test('partial replacement failures roll back every record and preserve originally missing records', async (context) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'nesso-replace-'))
@@ -31,6 +32,21 @@ test('partial replacement failures roll back every record and preserve originall
   )
   assert.equal((await readdir(directory)).includes('.nesso-restore.json'), false)
   await assert.rejects(readFile(path.join(directory, 'preferences.json')), { code: 'ENOENT' })
+
+  // Keep the journal if rollback cannot read the sync record to clear the restore marker.
+  const syncRecord = path.join(directory, 'sync.json')
+  const clearMarker = () => clearSyncReplacement(directory)
+  await mkdir(syncRecord)
+  await assert.rejects(
+    replacement.replace(records, { rolledBack: clearMarker }),
+    /backupRecoveryRequired/,
+  )
+  assert.ok((await readdir(directory)).includes('.nesso-restore.json'))
+  await rm(syncRecord, { recursive: true })
+  await writeFile(syncRecord, 'invalid JSON')
+  await replacement.recover(clearMarker)
+  assert.equal((await readdir(directory)).includes('.nesso-restore.json'), false)
+
   await writeFile(path.join(directory, 'preferences.json'), 'original preferences')
   await assert.rejects(replacement.replace(records), /backupRecoveryRequired/)
   const journal = JSON.parse(await readFile(path.join(directory, '.nesso-restore.json'), 'utf8'))
