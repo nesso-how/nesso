@@ -34,9 +34,11 @@ Once sync is on, the section shows the last sync, how many devices are registere
 
 When two computers change the same label, style, or position before they sync, the latest edit wins, and an edit made after seeing another always wins over it. Edits are ordered by each computer's clock, so keep clocks set automatically. Deleting a concept or map wins over a concurrent edit to it, and relations whose concepts are gone are dropped. Undo reverts only your own edits and never overwrites a later edit from another computer.
 
-Notes are the exception. When the same note changes on two computers before they sync, the latest version becomes the note and the other stays as a copy, so no text is lost. Typing counts as one edit until you leave the note, select something else, or stop for 5 seconds.
+Notes are the exception. When the same note changes on two computers before they sync, the latest version becomes the note and the losing edit can stay as a recoverable copy. Typing counts as one edit until you leave the note, select something else, or stop for 5 seconds.
 
 ### Review note conflicts
+
+If you edit your own draft again before receiving a conflicting edit that wins over it, the newer draft takes the place of the earlier one. If you receive the winning edit first and then edit the note, your earlier draft stays recoverable. Drafts from different computers are handled independently.
 
 **Manage sync** lists the notes with copies. **Review copy** shows the current note next to a copy, each with the device and time of its edit; with several copies, choose which one to compare. Reviewing changes nothing on its own:
 

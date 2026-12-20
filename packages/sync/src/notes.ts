@@ -1,7 +1,8 @@
 import { compareStamp, joinProgress, sees, sequenceAt, type Progress } from './clock.ts'
 import {
-  asNoteEdit,
   noteEditKey,
+  noteValue,
+  withNotes,
   type CopyRecord,
   type NoteEdit,
   type NoteIdentity,
@@ -41,6 +42,43 @@ export class Notes {
   private readonly discarded = new Map<string, NoteIdentity>()
   private readonly deletions = new Map<string, Map<string, NoteIdentity>>()
   private stable: Progress = {}
+
+  addSupersededDiscards(changes: Change[], device: string): void {
+    const discards = new Map(
+      changes.flatMap((change) =>
+        change.action === 'discard-copy' ? [[targetKey(change.target), change] as const] : [],
+      ),
+    )
+    const automatic: Change[] = []
+    for (const change of changes) {
+      const note = noteValue(withNotes(change))
+      if (!note) continue
+      const { target } = note
+      const key = targetKey(target)
+      const explicit = discards.get(key)
+      const versions = this.supersededDrafts(key, device, explicit?.versions ?? [])
+      if (!versions.length) continue
+      if (explicit) explicit.versions = [...explicit.versions, ...versions]
+      else automatic.push({ action: 'discard-copy', target, versions })
+    }
+    for (const discard of automatic) changes.push(discard)
+  }
+
+  private supersededDrafts(key: string, device: string, explicit: readonly NoteIdentity['dot'][]) {
+    const listed = new Set(
+      explicit.filter((dot) => dot.device === device).map((dot) => dot.sequence),
+    )
+    // Copies already lost a comparison the writer has seen. Stable drafts have finished all
+    // comparisons, so only pending drafts can still need an automatic discard.
+    return (this.pending.get(key)?.get(device) ?? []).flatMap((draft) => {
+      const version = noteEditKey(draft)
+      return this.copies.has(version) ||
+        this.discarded.has(version) ||
+        listed.has(draft.dot.sequence)
+        ? []
+        : [draft.dot]
+    })
+  }
 
   private copy({ target, dot, text, stamp }: CopyRecord) {
     const key = noteEditKey({ target, dot })
@@ -97,8 +135,8 @@ export class Notes {
       } else if (change.action === 'delete') {
         if (isNoteTarget(change.target)) this.delete({ target: change.target, dot: edit.dot })
       } else {
-        const note = asNoteEdit(change, edit)
-        if (note) this.insert(note)
+        const note = noteValue(change)
+        if (note) this.insert({ ...note, ...edit })
       }
     }
   }

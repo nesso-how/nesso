@@ -92,8 +92,10 @@ export class MergeEngine {
         changes,
       },
     })
+    this.notes.addSupersededDiscards(operation.payload.changes, this.device)
+    const result = parseOperation(operation)
     this.apply(operation)
-    return parseOperation(operation)
+    return result
   }
 
   receive(value: unknown): 'applied' | 'duplicate' | 'blocked' {
