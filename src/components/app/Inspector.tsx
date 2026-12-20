@@ -446,11 +446,11 @@ export function Inspector({
           />
         </section>
       )}
-      {concept && (
+      {conceptIds.length > 0 && (
         <Button
           variant="outline"
           className="w-full justify-start"
-          disabled={readonly || graph.concepts.length <= 1}
+          disabled={readonly || conceptIds.length >= graph.concepts.length}
           onClick={() => {
             const state = store.getState()
             if (deletionNeedsConfirmation(state)) setConfirming(true)
