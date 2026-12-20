@@ -82,6 +82,12 @@
   max-width: calc(100vw - 32px);
   transform: translateX(-50%);
 }
+/* Toasts sit in the bottom-right corner and move above the centered update bar and its hint
+   while it shows, since narrow windows leave no room beside it. */
+body:has(.update-position) .toast-viewport {
+  bottom: 96px;
+  max-height: calc(100% - 96px);
+}
 .update-bar {
   display: flex;
   align-items: center;

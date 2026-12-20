@@ -194,12 +194,8 @@ function ToastCard({
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
       }}
     >
-      <p className="sr-only" role={item.tone === 'warning' ? 'alert' : 'status'} aria-atomic="true">
-        {item.label}: {item.title}. {item.description} {details?.join('. ')}
-      </p>
       <Icon className="toast-icon" aria-hidden="true" />
       <div className="toast-content">
-        <span className="toast-label">{item.label}</span>
         <h2 className="toast-title">{item.title}</h2>
         {item.description && <p className="toast-description">{item.description}</p>}
         <ToastDetails details={item.details} />
@@ -272,16 +268,32 @@ export function ToastViewport({
   onDismiss: (id: string) => void
   onRestoreFocus: () => void
 }) {
-  if (items.length === 0) return null
+  const visible = items.slice(0, 3)
+  // Base UI keeps elements with aria-live exposed when a modal opens. Keep the viewport mounted
+  // even when empty, and announce only the summaries rather than changes to the interactive cards.
   return (
-    <section className="toast-viewport" aria-label={label}>
-      {items.length > 3 && (
-        <p className="toast-queue" role="status">
-          {queueLabel}
-        </p>
-      )}
+    <section
+      className="toast-viewport"
+      aria-label={visible.length ? label : undefined}
+      aria-live="off"
+    >
+      {(['polite', 'assertive'] as const).map((priority) => (
+        <div key={priority} className="sr-only" aria-live={priority}>
+          {visible
+            .filter(({ tone }) => (tone === 'warning') === (priority === 'assertive'))
+            .map(({ id, label, title, description, details }) => (
+              <p key={id} aria-atomic="true">
+                {label}: {title}. {description}{' '}
+                {details?.preview.map(({ text }) => text).join('. ')}
+              </p>
+            ))}
+        </div>
+      ))}
+      <p className="toast-queue" role="status">
+        {items.length > visible.length && queueLabel}
+      </p>
       <div className="toast-stack">
-        {items.slice(0, 3).map((item) => (
+        {visible.map((item) => (
           <ToastCard
             key={item.id}
             item={item}

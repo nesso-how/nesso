@@ -18,7 +18,6 @@ import { About } from './About'
 import { ShortcutSettings } from './ShortcutSettings'
 import { LocalDataSettings } from './LocalDataSettings'
 import { PluginSettings } from './PluginSettings'
-import { ToastsHost } from './Toasts'
 import { appearances } from '../../../shared/appearance'
 import type { SyncClient } from '@/sync/client'
 
@@ -248,7 +247,6 @@ export function SettingsDialog({
           )}
         </div>
       </div>
-      <ToastsHost />
     </DialogPopup>
   )
 }
