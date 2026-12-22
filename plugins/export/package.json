@@ -62,7 +62,7 @@
     }
   },
   "nesso": {
-    "apiVersion": "10.0",
+    "apiVersion": "10.2",
     "kind": "extension",
     "entry": "dist/index.js",
     "writes": [],

@@ -41,7 +41,7 @@
     }
   },
   "nesso": {
-    "apiVersion": "10.0",
+    "apiVersion": "10.2",
     "kind": "theme",
     "entry": "dist/definition.json",
     "writes": [],
