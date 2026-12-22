@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from 'node:child_process'
+import { execFile, execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -16,6 +16,15 @@ if (!executable || !existsSync(executable) || !updates.every((file) => existsSyn
       message: 'Expected a packaged app executable path and optional update artifact paths',
     },
   ])
+if (process.platform === 'darwin') {
+  const bundle = path.resolve(executable, '../../..')
+  const verify = spawnSync('codesign', ['--verify', '--deep', '--strict', bundle])
+  const details = spawnSync('codesign', ['-dv', bundle], { encoding: 'utf8' })
+  if (verify.status !== 0 && details.stderr.includes('Signature=adhoc')) {
+    execFileSync('codesign', ['--force', '--deep', '--sign', '-', bundle])
+    console.log(`Signed the unsigned local build ad hoc: ${bundle}`)
+  }
+}
 const profile = mkdtempSync(path.join(tmpdir(), 'nesso-desktop-startup-'))
 const marker = path.join(profile, 'startup-ready')
 

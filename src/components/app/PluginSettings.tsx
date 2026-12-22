@@ -1,12 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type Dispatch,
-  type RefObject,
-  type SetStateAction,
-} from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { defaultLocale, type Locale } from '@nesso-how/i18n'
 import { Button } from '@nesso-how/ui'
 import { RefreshCw } from 'lucide-react'
@@ -21,19 +13,22 @@ import { translate } from '@/i18n'
 import { pluginMetadata, useExternalPluginsAvailable, usePlugins } from '@/plugins'
 import { isLocalPlugin, type PluginEntry } from '@/plugins/registry'
 import { createPluginInstaller } from '@/plugins/installer'
+import { pluginBridge } from '@/plugins/bridge'
 import { checkPluginUpdates } from '@/plugins/updates'
 import { notifications } from '@/notifications'
 import { host, useNessoStore } from '@/store'
 import { PluginRow } from './PluginRow'
 import { PluginSearch } from './PluginSearch'
 import { PluginDetails } from './PluginDetails'
+import { pluginKindLabels, pluginStatusLabel } from './plugin-labels'
 
-const idle: ReturnType<ReturnType<typeof createPluginInstaller>['getSnapshot']> = { running: false }
-const idleSnapshot = () => idle
-const idleSubscribe = () => () => {}
 const currentLocale = () => host.store.getState().preferences.locale ?? defaultLocale
 
-function createInstallerNotify(setSelected: Dispatch<SetStateAction<NpmPlugin | undefined>>) {
+export const pluginDetailsPage = (pluginId: string) => `plugin:${pluginId}`
+
+type Select = (name: string, target?: NpmPlugin) => void
+
+function createInstallerNotify(select: Select) {
   return ({
     target,
     result,
@@ -56,29 +51,26 @@ function createInstallerNotify(setSelected: Dispatch<SetStateAction<NpmPlugin | 
             .slice(0, 1024),
         ].join('\n\n'),
       })
-    if (target.replacing && ('issues' in result || !result.value))
-      setSelected((current) => (current?.name === target.package.name ? undefined : current))
+    if (target.replacing && ('issues' in result || !result.value)) select(target.package.name)
   }
 }
 
 function usePluginInstaller(
-  bridge: Pick<PluginBridge, 'installNpm' | 'cancel' | 'subscribe'> | undefined,
-  setSelected: Dispatch<SetStateAction<NpmPlugin | undefined>>,
+  bridge: Pick<PluginBridge, 'installNpm' | 'cancel' | 'subscribe'>,
+  select: Select,
 ) {
   const [installer] = useState(() =>
-    bridge
-      ? createPluginInstaller(bridge, currentLocale, createInstallerNotify(setSelected))
-      : undefined,
+    createPluginInstaller(bridge, currentLocale, createInstallerNotify(select)),
   )
-  const installation = useSyncExternalStore(
-    installer?.subscribe ?? idleSubscribe,
-    installer?.getSnapshot ?? idleSnapshot,
-  )
+  const installation = useSyncExternalStore(installer.subscribe, installer.getSnapshot)
   useEffect(() => {
-    const stop = installer && bridge?.subscribe(installer.receive)
+    const stop = bridge.subscribe(installer.receive)
+    // A page restored from the back/forward cache must not resume an interrupted update queue.
+    window.addEventListener('pagehide', installer.cancel)
     return () => {
-      installer?.cancel()
-      stop?.()
+      window.removeEventListener('pagehide', installer.cancel)
+      installer.cancel()
+      stop()
     }
   }, [bridge, installer])
   return { installer, installation }
@@ -102,12 +94,12 @@ function buildUpdateQueue(plugins: readonly PluginEntry[], targets: readonly Npm
 }
 
 function usePluginUpdateCheck(
-  bridge: Pick<PluginBridge, 'latest'> | undefined,
+  bridge: Pick<PluginBridge, 'latest'>,
   externalAvailable: boolean,
   external: readonly PluginEntry[],
   plugins: readonly PluginEntry[],
   installation: { running: boolean },
-  setSelected: Dispatch<SetStateAction<NpmPlugin | undefined>>,
+  select: Select,
 ) {
   const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale)
   const t = translate(locale)
@@ -129,7 +121,7 @@ function usePluginUpdateCheck(
     ),
   )
   const checkUpdates = async (name?: string) => {
-    if (!bridge || !externalAvailable || checking || installation.running) return
+    if (!externalAvailable || checking || installation.running) return
     const entries = external.filter((entry) => !name || entry.id === name)
     if (!entries.length) return
     setChecking(true)
@@ -149,7 +141,7 @@ function usePluginUpdateCheck(
       ...targets,
     ])
     setChecking(false)
-    if (name) setSelected(targets[0])
+    if (name) select(name, targets[0])
     if (!targets.length && !failed)
       notifications.api.notify({
         tone: 'info',
@@ -163,65 +155,47 @@ function usePluginUpdateCheck(
 }
 
 function InstalledGroups({
-  external,
   plugins,
   updates,
-  showExternal,
   locale,
   onOpen,
 }: {
-  external: readonly PluginEntry[]
   plugins: readonly PluginEntry[]
   updates: readonly NpmPlugin[]
-  showExternal: boolean
   locale: Locale
-  onOpen: (name: string, from: string, target?: NpmPlugin) => void
+  onOpen: (name: string, target?: NpmPlugin) => void
 }) {
   const t = translate(locale)
   return (
-    <section className="plugin-installed">
-      {showExternal && (
-        <>
-          <h3 className="settings-section-title mt-6 mb-2">{t('pluginExternalPackages')}</h3>
-          {!external.length && <p className="plugin-empty">{t('pluginEmpty')}</p>}
-          {external.map((entry) => {
-            const update = updates.find(({ name }) => name === entry.id)
-            return (
-              <PluginRow
-                key={entry.id}
-                entry={{ ...entry, name: entry.id }}
-                locale={locale}
-                status={t(
-                  entry.incompatible
-                    ? 'pluginIncompatible'
-                    : entry.disabled
-                      ? 'pluginDisabled'
-                      : entry.error
-                        ? 'pluginUnavailable'
-                        : 'pluginEnabled',
-                )}
-                update={
-                  isLocalPlugin(entry) ? t('pluginLocal') : update && t('pluginUpdateAvailable')
-                }
-                onClick={() => onOpen(entry.id, 'plugins', update)}
-              />
-            )
-          })}
-        </>
-      )}
-      <h3 className="settings-section-title mt-6 mb-2">{t('pluginBuiltInPackages')}</h3>
-      {plugins
-        .filter((entry) => !entry.contentId)
-        .map((entry) => (
-          <PluginRow
-            key={entry.id}
-            entry={{ ...entry, name: entry.id }}
-            locale={locale}
-            status={t(entry.disabled ? 'pluginDisabled' : 'pluginEnabled')}
-            onClick={() => onOpen(entry.id, 'plugins')}
-          />
-        ))}
-    </section>
+    <div className="plugin-installed">
+      {Object.entries(pluginKindLabels).map(([kind, label]) => {
+        const entries = plugins.filter((entry) => entry.kind === kind)
+        if (!entries.length) return null
+        return (
+          <section key={kind} className="mt-6" aria-labelledby={`plugin-installed-${kind}`}>
+            <h3 id={`plugin-installed-${kind}`} className="settings-section-title mb-2">
+              {t(label)}
+            </h3>
+            {entries.map((entry) => {
+              const update = updates.find(({ name }) => name === entry.id)
+              return (
+                <PluginRow
+                  key={entry.id}
+                  entry={{ ...entry, name: entry.id }}
+                  locale={locale}
+                  badges={[
+                    t(entry.contentId ? 'pluginOriginExternal' : 'pluginOriginBuiltIn'),
+                    t(pluginStatusLabel(entry)),
+                    isLocalPlugin(entry) ? t('pluginLocal') : update && t('pluginUpdateAvailable'),
+                  ]}
+                  onClick={() => onOpen(entry.id, update)}
+                />
+              )
+            })}
+          </section>
+        )
+      })}
+    </div>
   )
 }
 
@@ -238,50 +212,79 @@ export function PluginSettings({
   const externalAvailable = useExternalPluginsAvailable()
   const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale)
   const t = translate(locale)
-  const bridge = window.nessoPlugins
+  const bridge = pluginBridge
   const [searchKey, setSearchKey] = useState(0)
-  const [selected, setSelected] = useState<NpmPlugin>()
-  const [back, setBack] = useState('plugins')
-  const { installer, installation } = usePluginInstaller(bridge, setSelected)
-  const external = plugins.filter((entry) => entry.contentId)
-  const published = external.filter((entry) => !isLocalPlugin(entry))
+  // Opened catalog results and source tabs by name, so browser history can return to any of them.
+  const [opened, setOpened] = useState<ReadonlyMap<string, NpmPlugin>>(new Map())
+  const [select] = useState(
+    (): Select => (name, target) =>
+      setOpened((current) => {
+        const next = new Map(current)
+        if (target) next.set(name, target)
+        else next.delete(name)
+        return next
+      }),
+  )
+  const [backs, setBacks] = useState<ReadonlyMap<string, string>>(new Map())
+  const { installer, installation } = usePluginInstaller(bridge, select)
+  const published = plugins.filter((entry) => entry.contentId && !isLocalPlugin(entry))
   const { updates, checking, checkUpdates } = usePluginUpdateCheck(
     bridge,
     externalAvailable,
     published,
     plugins,
     installation,
-    setSelected,
+    select,
   )
   const start = (targets: readonly NpmPlugin[]) => {
     if (!externalAvailable) return
-    void installer?.start(buildUpdateQueue(plugins, targets))
+    void installer.start(buildUpdateQueue(plugins, targets))
   }
   const open = (name: string, from: string, target?: NpmPlugin) => {
-    setSelected(target)
-    setBack(from)
-    onPageChange(`plugin:${name}`)
+    // Without a target, keep the result opened earlier; invalidation goes through `select`.
+    if (target) select(name, target)
+    setBacks((current) => new Map(current).set(name, from))
+    onPageChange(pluginDetailsPage(name))
   }
   const name = page.startsWith('plugin:') ? page.slice(7) : undefined
   const installed = plugins.find((entry) => entry.id === name)
+  const selected = name ? opened.get(name) : undefined
+  const back = (name && backs.get(name)) || 'plugins'
   const target =
     selected && selected.name === name && (!installed || gt(selected.version, installed.version))
       ? selected
       : undefined
   const detail = !!installed || !!target
   if (page !== 'plugins' && page !== 'plugin-find' && !name) return null
+  const title = (
+    <h2
+      ref={detail ? undefined : titleRef}
+      tabIndex={-1}
+      className="settings-page-title outline-none"
+    >
+      {t('plugins')}
+    </h2>
+  )
+  if (name && !detail)
+    return (
+      <div className="plugin-settings">
+        <div className="plugin-scroll nesso-scroll">
+          {title}
+          <p className="settings-page-description" role="status">
+            {t('missingPlugin')}
+          </p>
+          <Button className="mt-4" variant="outline" onClick={() => onPageChange('plugins')}>
+            {t('backToPlugins')}
+          </Button>
+        </div>
+      </div>
+    )
   return (
     <div className="plugin-settings">
       <div className="plugin-scroll nesso-scroll" hidden={detail}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2
-            ref={detail ? undefined : titleRef}
-            tabIndex={-1}
-            className="settings-page-title outline-none"
-          >
-            {t('plugins')}
-          </h2>
-          {bridge && externalAvailable && (
+        <div className="settings-page-header">
+          {title}
+          {externalAvailable && (
             <>
               {page === 'plugins' && (
                 <Button
@@ -317,36 +320,28 @@ export function PluginSettings({
           )}
         </div>
         <p className="settings-page-description">
-          {t(
-            page === 'plugin-find'
-              ? 'pluginFindDescription'
-              : bridge
-                ? 'pluginManageDescription'
-                : 'pluginManageWebDescription',
-          )}
+          {t(page === 'plugin-find' ? 'pluginFindDescription' : 'pluginManageDescription')}
         </p>
-        {bridge && (
-          <nav className="plugin-tabs" aria-label={t('plugins')}>
+        <nav className="plugin-tabs" aria-label={t('plugins')}>
+          <Button
+            variant="ghost"
+            aria-current={page === 'plugins' ? 'page' : undefined}
+            onClick={() => onPageChange('plugins')}
+          >
+            {t('pluginInstalled')}
+            <span className="text-[11px] text-muted-foreground tabular-nums">{plugins.length}</span>
+          </Button>
+          {externalAvailable && (
             <Button
               variant="ghost"
-              aria-current={page === 'plugins' ? 'page' : undefined}
-              onClick={() => onPageChange('plugins')}
+              aria-current={page === 'plugin-find' ? 'page' : undefined}
+              onClick={() => onPageChange('plugin-find')}
             >
-              {t('pluginInstalled')}
-              <span className="font-mono text-[10px] text-muted-foreground">{plugins.length}</span>
+              {t('pluginFind')}
             </Button>
-            {externalAvailable && (
-              <Button
-                variant="ghost"
-                aria-current={page === 'plugin-find' ? 'page' : undefined}
-                onClick={() => onPageChange('plugin-find')}
-              >
-                {t('pluginFind')}
-              </Button>
-            )}
-          </nav>
-        )}
-        {bridge && !externalAvailable && (
+          )}
+        </nav>
+        {!externalAvailable && (
           <p className="mt-5 rounded border p-3 text-xs leading-5" role="status">
             {t('pluginSessionSkipped')}
           </p>
@@ -361,7 +356,7 @@ export function PluginSettings({
             </ul>
           </div>
         )}
-        {bridge && externalAvailable && (
+        {externalAvailable && (
           <PluginSearch
             key={searchKey}
             bridge={bridge}
@@ -372,12 +367,10 @@ export function PluginSettings({
         )}
         <div hidden={page === 'plugin-find'}>
           <InstalledGroups
-            external={external}
             plugins={plugins}
             updates={updates}
-            showExternal={!!bridge}
             locale={locale}
-            onOpen={open}
+            onOpen={(name, update) => open(name, 'plugins', update)}
           />
         </div>
       </div>
@@ -396,9 +389,9 @@ export function PluginSettings({
           onBack={() => onPageChange(back)}
           onStart={(target) => start([target])}
           onCheck={() => void checkUpdates(name)}
-          onCancel={() => installer?.cancel()}
+          onCancel={() => installer.cancel()}
           onLifecycle={(action) => {
-            if (action === 'disable' || action === 'remove') setSelected(undefined)
+            if (name && (action === 'disable' || action === 'remove')) select(name)
             if (action === 'remove') onPageChange('plugins')
           }}
         />

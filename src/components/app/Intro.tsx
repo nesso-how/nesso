@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Button, useMediaQuery } from '@nesso-how/ui'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Button } from '@nesso-how/ui'
 import { resolveRelationTypeLabel } from '@nesso-how/core'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import {
@@ -11,44 +11,34 @@ import {
 import { useTranslation } from '@/i18n'
 import { defaultLocale } from '@nesso-how/i18n'
 import { useNessoStore } from '@/store'
-import { resolveInspector } from '@/store/settings'
-import { chat } from '@/ai'
+import { panelLimits } from '@/store/settings'
 import { AppSidebar } from './Sidebar'
 import { Inspector } from './Inspector'
 import { GraphWorkspace } from './GraphWorkspace'
-import { ViewHeader } from './ViewHeader'
-import { CompactIntro } from './CompactIntro'
+import { MapHeader } from './MapHeader'
 import { IntroDescription } from './IntroDescription'
-import notesPackage from '../../../plugins/notes/package.json'
 import reviewPackage from '../../../plugins/review/package.json'
 
 const chapters = [
   { title: 'introConceptTitle', description: 'introConceptDescription' },
   { title: 'introConnectionsTitle', description: 'introConnectionsDescription' },
-  { title: 'introViewsTitle', description: 'introViewsDescription' },
+  { title: 'introMapsTitle', description: 'introMapsDescription' },
   { title: 'introReviewTitle', description: 'introReviewDescription' },
 ] as const
 
 const lastStep = chapters.length - 1
 const introTabs = [
   {
-    id: 'notes',
-    key: 'intro-notes',
-    label: notesPackage.i18n.metadata.name,
-    icon: 'pencil',
-  },
-  {
     id: 'review',
     key: 'intro-review',
+    pluginId: reviewPackage.name,
     label: reviewPackage.i18n.metadata.name,
     icon: 'repeat',
-    badge: true,
   },
 ] as const
 
-export function Intro({ onFinish }: { onFinish: (keepExample: boolean) => void }) {
+function useExampleChoice() {
   const t = useTranslation()
-  const compact = useMediaQuery('(max-width: 767px)')
   const canDiscardExample = useNessoStore(canDiscardIntroExample)
   const [keepExample, setKeepExample] = useState(true)
   const exampleChoice = canDiscardExample && (
@@ -62,26 +52,15 @@ export function Intro({ onFinish }: { onFinish: (keepExample: boolean) => void }
       {t('introKeepExample')}
     </label>
   )
-  const finish = () => onFinish(keepExample)
-  return compact ? (
-    <CompactIntro onFinish={finish} exampleChoice={exampleChoice} />
-  ) : (
-    <DesktopIntro onFinish={finish} exampleChoice={exampleChoice} />
-  )
+  return { keepExample, exampleChoice }
 }
 
-function DesktopIntro({
-  onFinish,
-  exampleChoice,
-}: {
-  onFinish: () => void
-  exampleChoice: ReactNode
-}) {
+export function Intro({ onFinish }: { onFinish: (keepExample: boolean) => void }) {
+  const { keepExample, exampleChoice } = useExampleChoice()
   const t = useTranslation()
   const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale)
   const panels = useNessoStore((state) => state.preferences.panels)
   const vocab = useNessoStore((state) => state.vocabs.find(({ id }) => id === 'base-vocab')!)
-  const { width: inspectorWidth, minWidth: inspectorMinWidth } = resolveInspector(panels, false)
   const [step, setStep] = useState(0)
   const title = useRef<HTMLHeadingElement>(null)
   const store = useMemo(() => createIntroStore(locale, vocab), [locale, vocab])
@@ -119,8 +98,8 @@ function DesktopIntro({
       style={
         {
           '--intro-explorer-width': `${panels.explorerWidth}px`,
-          '--intro-inspector-width': `${inspectorWidth}px`,
-          '--intro-inspector-min-width': `${inspectorMinWidth}px`,
+          '--intro-inspector-width': `${panels.inspectorWidth}px`,
+          '--intro-inspector-min-width': `${panelLimits.inspectorWidth.min}px`,
         } as CSSProperties
       }
       onKeyDown={(event) => {
@@ -134,9 +113,7 @@ function DesktopIntro({
           return
         if (
           event.target instanceof Element &&
-          event.target.closest(
-            'input, textarea, a, aside, [role="tablist"], [role="tabpanel"], .react-flow__controls',
-          )
+          event.target.closest('input, textarea, a, aside, [role="tablist"], [role="tabpanel"]')
         )
           return
         if (event.key === 'ArrowRight' && step < lastStep) {
@@ -156,15 +133,13 @@ function DesktopIntro({
           inert={step < 2}
           aria-hidden={step < 2}
         >
-          <aside className="intro-explorer" aria-label={t('views')}>
+          <aside className="intro-explorer" aria-label={t('maps')}>
             <AppSidebar store={store} readonly bare />
           </aside>
         </div>
         <div className="intro-workspace flex min-h-0 min-w-0 flex-1">
           <div className="intro-canvas min-h-0 min-w-0 flex-1">
-            {step === lastStep && (
-              <ViewHeader store={store} readonly preview={{ tabs: introTabs, badgeCount: 3 }} />
-            )}
+            {step === lastStep && <MapHeader store={store} readonly previewTabs={introTabs} />}
             <div className="intro-graph min-h-0 flex-1">
               <GraphWorkspace
                 store={store}
@@ -191,14 +166,19 @@ function DesktopIntro({
                     {graph.concepts.find(({ id }) => id === introConnection.target)?.label}
                   </p>
                 )}
-                {step === lastStep && !!chat && (
-                  <p className="intro-desktop-note">{t('introChatNote')}</p>
+                {step === lastStep && window.nessoMcp && (
+                  <p className="intro-desktop-note">{t('introMcpNote')}</p>
                 )}
               </div>
               {step === lastStep && exampleChoice && <div className="mt-4">{exampleChoice}</div>}
               <nav className="intro-navigation" aria-label={t('introNavigation')}>
                 <span aria-label={t('introStep', progress)}>{t('introStepCount', progress)}</span>
-                <Button className="intro-skip" variant="ghost" size="sm" onClick={onFinish}>
+                <Button
+                  className="intro-skip"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onFinish(keepExample)}
+                >
                   {t('introSkip')}
                 </Button>
                 <Button
@@ -212,7 +192,7 @@ function DesktopIntro({
                 </Button>
                 <Button
                   size="sm"
-                  onClick={() => (step === lastStep ? onFinish() : setStep(step + 1))}
+                  onClick={() => (step === lastStep ? onFinish(keepExample) : setStep(step + 1))}
                 >
                   {t(step === lastStep ? 'introExplore' : 'introContinue')}
                   <ArrowRight aria-hidden="true" />

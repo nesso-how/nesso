@@ -3,10 +3,15 @@ import { cn } from 'cn'
 
 export { Combobox }
 
-export function ComboboxPopup({ className, children, ...props }: Combobox.Popup.Props) {
+export function ComboboxPopup({
+  className,
+  children,
+  anchor,
+  ...props
+}: Combobox.Popup.Props & Pick<Combobox.Positioner.Props, 'anchor'>) {
   return (
     <Combobox.Portal>
-      <Combobox.Positioner align="start" sideOffset={4} className="z-50">
+      <Combobox.Positioner anchor={anchor} align="start" sideOffset={4} className="z-50">
         <Combobox.Popup className={cn('nesso-popup w-(--anchor-width) p-1', className)} {...props}>
           {children}
         </Combobox.Popup>

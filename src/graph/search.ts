@@ -1,63 +1,36 @@
-import type { GraphSnapshot, SavedView } from '@nesso-how/core'
-import type { HostStore } from '../store/types.ts'
+import type { GraphSnapshot, WorkspaceMap } from '@nesso-how/core'
+import type { HostOperation, HostStore } from '../store/types.ts'
+import { normalizeSearchText, rankSearch } from './rank-search.ts'
 
-export type SearchResult = { readonly label: string } & (
-  | { readonly kind: 'view'; readonly id: string | null; readonly count: number }
-  | {
-      readonly kind: 'concept'
-      readonly id: string
-      readonly notes?: string
-      readonly color?: string
-    }
+export type SearchResult = { readonly label: string; readonly notes?: string } & (
+  | { readonly kind: 'map'; readonly id: string | null; readonly count: number }
+  | { readonly kind: 'concept'; readonly id: string; readonly color?: string }
 )
 
-const normalize = (value: string) =>
-  value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+const mapResult = ({ id, name, members }: WorkspaceMap): SearchResult => ({
+  kind: 'map',
+  id,
+  label: name,
+  count: members.length,
+})
 
 export function searchGraph(
   graph: GraphSnapshot,
-  views: readonly SavedView[],
+  maps: readonly WorkspaceMap[],
   query: string,
-  overview: string,
-  activeViewId: string | null = null,
+  graphLabel: string,
+  activeMapId: string | null = null,
 ): SearchResult[] {
   const colors = new Map(
-    views.find(({ id }) => id === activeViewId)?.members.map(({ id, color }) => [id, color]),
+    maps.find(({ id }) => id === activeMapId)?.members.map(({ id, color }) => [id, color]),
   )
-  const text = normalize(query)
-  const tokens = text.split(/\s+/)
-  const rank = (items: SearchResult[]) => {
-    if (!text) return items.slice(0, 3)
-    return items
-      .map((item) => {
-        const label = normalize(item.label)
-        const notes = normalize(item.kind === 'concept' ? (item.notes ?? '') : '')
-        const score = !tokens.every((token) => label.includes(token) || notes.includes(token))
-          ? 0
-          : label === text
-            ? 5
-            : label.startsWith(text)
-              ? 4
-              : label.includes(text)
-                ? 3
-                : tokens.every((token) => label.includes(token))
-                  ? 2
-                  : 1
-        return { item, score }
-      })
-      .filter(({ score }) => score > 0)
-      .sort((a, b) => b.score - a.score)
-      .map(({ item }) => item)
-  }
+  const hasQuery = normalizeSearchText(query) !== ''
+  const rank = (items: SearchResult[]) =>
+    hasQuery ? rankSearch(items, query, ({ label }) => label) : items.slice(0, 3)
   return [
     ...rank([
-      { kind: 'view', id: null, label: overview, count: graph.concepts.length },
-      ...views.map((view) => ({
-        kind: 'view' as const,
-        id: view.id,
-        label: view.name,
-        count: view.members.length,
-      })),
+      { kind: 'map', id: null, label: graphLabel, count: graph.concepts.length },
+      ...maps.map((map) => ({ ...mapResult(map), notes: map.notes })),
     ]),
     ...rank(
       graph.concepts.map((concept) => ({
@@ -71,35 +44,95 @@ export function searchGraph(
   ]
 }
 
-export function addToActiveView(
+export function withContainingMaps(
+  results: readonly SearchResult[],
+  maps: readonly WorkspaceMap[],
+): SearchResult[] {
+  const listed = new Set(results.flatMap((result) => (result.kind === 'map' ? [result.id] : [])))
+  const found = new Set(results.flatMap((result) => (result.kind === 'concept' ? [result.id] : [])))
+  return [
+    ...results,
+    ...maps
+      .filter((map) => !listed.has(map.id) && map.members.some(({ id }) => found.has(id)))
+      .map(mapResult),
+  ]
+}
+
+export function conceptHomes(maps: readonly WorkspaceMap[], conceptId: string) {
+  const homes = maps.filter(({ members }) => members.some(({ id }) => id === conceptId))
+  return { homes, color: homes[0]?.members.find(({ id }) => id === conceptId)?.color }
+}
+
+export function noteExcerpt(label: string, notes: string | undefined, query: string) {
+  const name = normalizeSearchText(label)
+  const token = normalizeSearchText(query)
+    .split(/\s+/)
+    .find((word) => word && !name.includes(word))
+  if (!token || !notes) return undefined
+  const markdown = notes.normalize('NFC').replace(/\s+/g, ' ').trim()
+  let text = markdown.replace(/[*_`#>[\]]/g, '').trim()
+  let index = normalizeSearchText(text).indexOf(token)
+  if (index < 0) {
+    text = markdown
+    index = normalizeSearchText(text).indexOf(token)
+  }
+  if (index < 0) return undefined
+
+  let start = 0
+  let end = 0
+  let foldedOffset = 0
+  for (const char of text) {
+    if (foldedOffset >= index + token.length + 56) break
+    if (foldedOffset <= index - 24) start = end
+    end += char.length
+    foldedOffset += char === ' ' ? 1 : normalizeSearchText(char).length
+  }
+  return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`
+}
+
+export function addToActiveMap(
   store: HostStore,
-  renderer: { readonly addToView: (id: string) => void } | null,
+  renderer: { readonly addToMap: (id: string) => void } | null,
   id: string,
 ): void {
   const { graph, workspace } = store.getState()
-  const viewId = workspace.activeViewId
-  if (viewId === null || !graph.concepts.some((concept) => concept.id === id)) return
-  if (renderer) renderer.addToView(id)
-  else store.applyOperations([{ kind: 'view.membership', viewId, conceptId: id, included: true }])
+  const mapId = workspace.activeMapId
+  if (mapId === null || !graph.concepts.some((concept) => concept.id === id)) return
+  if (renderer) renderer.addToMap(id)
+  else store.applyOperations([{ kind: 'map.membership', mapId, conceptId: id, included: true }])
   store.applyOperations([{ kind: 'selection.set', value: [{ kind: 'concept', id }] }])
 }
 
+export function openConcept(store: HostStore, id: string): void {
+  const state = store.getState()
+  const { graph, workspace } = state
+  if (!graph.concepts.some((concept) => concept.id === id)) return
+  const holds = (map: WorkspaceMap | undefined) => !!map?.members.some((member) => member.id === id)
+  const byId = (mapId: string | null) => workspace.maps.find((map) => map.id === mapId)
+  const mapId =
+    (holds(byId(workspace.activeMapId)) ? workspace.activeMapId : undefined) ??
+    workspace.maps.find(holds)?.id ??
+    null
+  store.applyOperations(showConceptOperations(id, mapId))
+}
+
+function showConceptOperations(id: string, mapId: string | null): HostOperation[] {
+  return [
+    { kind: 'map.activate', id: mapId },
+    { kind: 'selection.set', value: [{ kind: 'concept', id }] },
+  ]
+}
+
 export function openSearchResult(store: HostStore, result: SearchResult): void {
-  const { graph, workspace } = store.getState()
-  if (result.kind === 'view') {
-    if (result.id !== null && !workspace.savedViews.some(({ id }) => id === result.id)) return
-    store.setView(result.id)
+  const state = store.getState()
+  const { graph, workspace } = state
+  if (result.kind === 'map') {
+    if (result.id !== null && !workspace.maps.some(({ id }) => id === result.id)) return
+    store.setMap(result.id)
   } else {
     if (!graph.concepts.some(({ id }) => id === result.id)) return
-    const current = workspace.savedViews.find(({ id }) => id === workspace.activeViewId)
-    store.applyOperations([
-      {
-        kind: 'view.activate',
-        id: current?.members.some(({ id }) => id === result.id) ? current.id : null,
-      },
-      { kind: 'selection.set', value: [{ kind: 'concept', id: result.id }] },
-      { kind: 'preferences.section', id: 'inspector', open: true },
-      { kind: 'preferences.inspectorTab', value: 'details' },
-    ])
+    const current = workspace.maps.find(({ id }) => id === workspace.activeMapId)
+    const mapId = current?.members.some(({ id }) => id === result.id) ? current.id : null
+    store.applyOperations(showConceptOperations(result.id, mapId))
   }
 }

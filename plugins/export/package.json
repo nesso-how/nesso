@@ -1,6 +1,6 @@
 {
   "name": "@nesso-how/export",
-  "version": "1.0.0-beta.21",
+  "version": "1.0.0-beta.51",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -10,7 +10,6 @@
     "@nesso-how/schema": "workspace:*"
   },
   "devDependencies": {
-    "@nesso-how/core": "workspace:*",
     "@nesso-how/plugin": "workspace:*"
   },
   "peerDependencies": {
@@ -20,39 +19,25 @@
     "metadata": {
       "name": {
         "en": "Export",
-        "es": "Exportar",
+        "es": "Export",
         "it": "Export",
         "pt-BR": "Exportar",
         "zh-CN": "导出"
       },
       "description": {
-        "en": "Export your views as JSON-LD or PNG.",
-        "es": "Exporta tus vistas como JSON-LD o PNG.",
-        "it": "Esporta le tue viste in formato JSON-LD o PNG.",
-        "pt-BR": "Exporte suas visualizações como JSON-LD ou PNG.",
-        "zh-CN": "将视图导出为 JSON-LD 或 PNG。"
+        "en": "Export your maps as JSON-LD or PNG.",
+        "es": "Exporta tus mapas como JSON-LD o PNG.",
+        "it": "Esporta le tue mappe in formato JSON-LD o PNG.",
+        "pt-BR": "Exporte seus mapas como JSON-LD ou PNG.",
+        "zh-CN": "将导图导出为 JSON-LD 或 PNG。"
       },
       "documentation": {
-        "en": "Export saves the invoked view as JSON-LD, including its layout and styles, or as a high-resolution PNG with the current theme. Overview exports the complete graph as JSON-LD, without layout, or as a PNG of the overview map. PNG includes all concepts and internal relations, without canvas controls or selection.",
-        "es": "Exportar guarda la vista en la que se invoca como JSON-LD, con su disposición y estilos, o como un PNG de alta resolución con el tema actual. Desde la Vista general, exporta el grafo completo como JSON-LD, sin disposición, o como un PNG del mapa de la vista general. El PNG incluye todos los conceptos y las relaciones internas, sin los controles del lienzo ni la selección.",
-        "it": "Export salva la vista invocata in JSON-LD, con disposizione e stili, o come PNG ad alta risoluzione con il tema corrente. Panoramica esporta il grafo completo in JSON-LD, senza disposizione, o come PNG della mappa di panoramica. Il PNG include tutti i concetti e le relazioni interne, senza controlli o selezione.",
-        "pt-BR": "Exportar salva a visualização invocada como JSON-LD, incluindo o layout e os estilos, ou como um PNG em alta resolução com o tema atual. Na Visão geral, exporta o grafo completo como JSON-LD, sem layout, ou como um PNG do mapa da visão geral. O PNG inclui todos os conceitos e as relações internas, sem os controles da tela nem a seleção.",
-        "zh-CN": "将调用的视图保存为包含布局和样式的 JSON-LD，或使用当前主题的高分辨率 PNG。概览将完整图谱导出为不含布局的 JSON-LD，或导出为概览图的 PNG。PNG 包含所有概念和内部关系，不含画布控件或选中状态。"
+        "en": "Export saves the invoked map as JSON-LD, including its layout and styles, or as a high-resolution PNG with the current theme. The graph exports every concept as JSON-LD, without layout, or as a PNG of the graph canvas. PNG includes all concepts and internal relations, without canvas controls or selection.",
+        "es": "Exportar guarda el mapa en el que se invoca como JSON-LD, con su disposición y estilos, o como un PNG de alta resolución con el tema actual. El grafo exporta todos los conceptos como JSON-LD, sin disposición, o como un PNG del lienzo del grafo. El PNG incluye todos los conceptos y las relaciones internas, sin los controles del lienzo ni la selección.",
+        "it": "Export salva la mappa invocata in JSON-LD, con disposizione e stili, o come PNG ad alta risoluzione con il tema corrente. Il grafo esporta tutti i concetti in JSON-LD, senza disposizione, o come PNG del canvas del grafo. Il PNG include tutti i concetti e le relazioni interne, senza controlli o selezione.",
+        "pt-BR": "Exportar salva o mapa invocado como JSON-LD, incluindo o layout e os estilos, ou como um PNG em alta resolução com o tema atual. O grafo exporta todos os conceitos como JSON-LD, sem layout, ou como um PNG da tela do grafo. O PNG inclui todos os conceitos e as relações internas, sem os controles da tela nem a seleção.",
+        "zh-CN": "导出功能可将当前导图保存为包含布局和样式的 JSON-LD，或按当前主题导出为高分辨率 PNG。在图谱中，可将所有概念导出为不含布局的 JSON-LD，或将图谱画布导出为 PNG。PNG 包含所有概念和内部关系，不含画布控件或选中状态。"
       }
-    },
-    "label": {
-      "en": "Export json",
-      "es": "Exportar json",
-      "it": "Esporta json",
-      "pt-BR": "Exportar json",
-      "zh-CN": "导出 json"
-    },
-    "pngLabel": {
-      "en": "Export PNG",
-      "es": "Exportar PNG",
-      "it": "Esporta PNG",
-      "pt-BR": "Exportar PNG",
-      "zh-CN": "导出 PNG"
     },
     "pngExportedDescription": {
       "en": "PNG file saved or download requested.",
@@ -61,14 +46,14 @@
       "pt-BR": "Arquivo PNG salvo ou download solicitado.",
       "zh-CN": "PNG 文件已保存或下载已开始。"
     },
-    "viewExported": {
-      "en": "View exported",
-      "es": "Vista exportada",
-      "it": "Vista esportata",
-      "pt-BR": "Visualização exportada",
-      "zh-CN": "视图已导出"
+    "mapExported": {
+      "en": "Map exported",
+      "es": "Mapa exportado",
+      "it": "Mappa esportata",
+      "pt-BR": "Mapa exportado",
+      "zh-CN": "导图已导出"
     },
-    "viewExportedDescription": {
+    "mapExportedDescription": {
       "en": "JSON-LD file saved or download requested.",
       "es": "Archivo JSON-LD guardado o descarga solicitada.",
       "it": "File JSON-LD salvato o download avviato.",
@@ -77,14 +62,38 @@
     }
   },
   "nesso": {
-    "apiVersion": 4,
-    "kind": "actions",
+    "apiVersion": "10.0",
+    "kind": "extension",
     "entry": "dist/index.js",
     "writes": [],
     "capabilities": [
       "files",
       "images",
       "notifications"
+    ],
+    "commands": [
+      {
+        "id": "export",
+        "label": {
+          "en": "Export json",
+          "es": "Exportar json",
+          "it": "Esporta json",
+          "pt-BR": "Exportar json",
+          "zh-CN": "导出 json"
+        },
+        "icon": "download"
+      },
+      {
+        "id": "export-png",
+        "label": {
+          "en": "Export PNG",
+          "es": "Exportar PNG",
+          "it": "Esporta PNG",
+          "pt-BR": "Exportar PNG",
+          "zh-CN": "导出 PNG"
+        },
+        "icon": "download"
+      }
     ]
   }
 }

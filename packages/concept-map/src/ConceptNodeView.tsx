@@ -1,42 +1,22 @@
-import { Handle, Position, useStore, type NodeProps } from '@xyflow/react'
+import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { cn } from 'cn'
-import {
-  useEffect,
-  useRef,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
-} from 'react'
-import { contrastColor } from '@nesso-how/ui'
+import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from 'react'
+import { conceptColor } from '@nesso-how/ui'
 import { ConceptLabelEditor } from './ConceptLabelEditor'
 import type { ConceptNode } from './types'
 import { conceptNodeMinSize } from './adapters'
 import { useCanvasContext } from './store'
 import { useTranslation } from './i18n'
-
-const activateHandle = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-  if (event.key !== 'Enter' && event.key !== ' ') return
-  event.preventDefault()
-  event.stopPropagation()
-  const bounds = event.currentTarget.getBoundingClientRect()
-  event.currentTarget.dispatchEvent(
-    new MouseEvent('click', {
-      bubbles: true,
-      clientX: bounds.x + bounds.width / 2,
-      clientY: bounds.y + bounds.height / 2,
-    }),
-  )
-}
+import { activateHandle, useConnectionSource } from './handles'
+import { SourceHandle } from './SourceHandle'
 
 export function ConceptNodeView({ id, data, selected, isConnectable }: NodeProps<ConceptNode>) {
   const t = useTranslation()
   const { connection } = useCanvasContext()
   const canStart = selected && isConnectable && (!connection || connection.source === id)
+  const from = useConnectionSource()
   const canEnd = isConnectable && (!connection || connection.target === id)
-  const connecting = useStore((state) =>
-    state.connectionClickStartHandle
-      ? state.connectionClickStartHandle.nodeId !== id
-      : state.connection.inProgress && state.connection.fromNode.id !== id,
-  )
+  const connecting = from !== null && from !== id
   const editing = !!data.editable && !!data.editing
   const rootRef = useRef<HTMLDivElement>(null)
   const refocus = useRef(false)
@@ -62,14 +42,14 @@ export function ConceptNodeView({ id, data, selected, isConnectable }: NodeProps
       style={{
         minWidth: conceptNodeMinSize.width,
         height: conceptNodeMinSize.height,
-        ...(data.color ? { background: data.color, color: contrastColor(data.color) } : {}),
+        ...(data.color ? conceptColor(data.color) : {}),
       }}
       onClick={(event) => {
         if ((event.target as Element).closest('.react-flow__handle')) event.stopPropagation()
       }}
       onDoubleClick={startEditing}
       className={cn(
-        'concept-node flex items-center justify-center rounded-[calc(var(--radius-object)+2px)] border bg-card px-3 py-1 text-[14px] leading-[18px] transition-[border-color,box-shadow] duration-(--duration-state) ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-(--handle)',
+        'concept-node flex items-center justify-center rounded-(--radius-object) border bg-card px-3 py-1 text-[length:var(--nesso-concept-label-size,14px)] leading-[var(--nesso-concept-label-line-height,18px)] transition-[border-color,box-shadow] duration-(--duration-state) ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-(--handle)',
         data.bold ? 'font-semibold' : 'font-normal',
         data.italic && 'italic',
         selected
@@ -98,7 +78,9 @@ export function ConceptNodeView({ id, data, selected, isConnectable }: NodeProps
         aria-label={t('connectTo', { name: data.label })}
         aria-hidden={!connecting || !canEnd}
         tabIndex={connecting && canEnd ? 0 : -1}
-        onKeyDown={activateHandle}
+        onKeyDown={(event) =>
+          activateHandle(event, event.currentTarget.closest<HTMLElement>('.react-flow__node'))
+        }
         className={cn(
           'node-target !inset-0 !size-full !transform-none !border-0 opacity-0',
           !connecting && '!pointer-events-none',
@@ -114,23 +96,11 @@ export function ConceptNodeView({ id, data, selected, isConnectable }: NodeProps
           }}
         />
       ) : (
-        <span className="whitespace-nowrap text-center">{data.label}</span>
+        <span className={cn('whitespace-nowrap text-center', data.strikethrough && 'line-through')}>
+          {data.label}
+        </span>
       )}
-      <Handle
-        id="create"
-        type="source"
-        position={Position.Top}
-        isConnectable={canStart}
-        aria-label={t('connectFrom', { name: data.label })}
-        role="button"
-        aria-hidden={!canStart}
-        tabIndex={canStart ? 0 : -1}
-        onKeyDown={activateHandle}
-        className={cn(
-          'node-source !left-auto !right-0 !transform-none !translate-x-1/2 !-translate-y-1/2 !border-0 !bg-transparent',
-          !canStart && '!pointer-events-none opacity-0',
-        )}
-      />
+      <SourceHandle label={data.label} enabled={canStart} />
     </div>
   )
 }

@@ -1,5 +1,7 @@
 {
   "groupRelations": "组合关系",
+  "resetCurve": "重置曲线",
+  "bendInstructions": "拖动以弯曲。双击可恢复自动曲线。",
   "ungroupRelations": "取消关系组合",
   "fitView": "适应视图",
   "lockInteractions": "锁定交互",
@@ -16,9 +18,12 @@
   "paste": "粘贴",
   "bold": "粗体",
   "italic": "斜体",
+  "strikethrough": "删除线",
   "connectTo": "连接到 {{name}}",
   "connectFrom": "从 {{name}} 连接",
   "editConceptLabel": "编辑概念标签",
+  "labelCharactersRemaining_other": "还可输入 {{count}} 个字符",
+  "labelLengthLimitReached": "已达到标签字数上限（{{limit}} 个字符）。较长的文本请写在概念笔记中。",
   "nodeSelectionInstructions": "按 Enter 或空格键选择概念。按 Delete 删除，或按 Escape 清除选择。",
   "relationInstructions": "按 Enter 或空格键选择关系。按 Delete 删除，或按 Escape 清除选择。",
   "relationFromTo": "从 {{source}} 到 {{target}} 的关系",
@@ -28,9 +33,7 @@
   "shortcutRename": "重命名所选概念",
   "shortcutBold": "切换粗体",
   "shortcutItalic": "切换斜体",
+  "shortcutStrikethrough": "切换删除线",
   "shortcutFitView": "适应视图",
-  "rearrangeSelection": "重新排列所选内容",
-  "rearrangeView": "重新排列视图",
-  "shortcutRearrange": "重新排列所选内容或视图",
   "reuseConcept": "使用已有概念"
 }

@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { preparePluginPackage, verifyPluginPackage } from '../src/package.ts'
+import { pluginApiVersion } from '../src/runtime.ts'
 import themeFixture from './theme.json' with { type: 'json' }
 
 const manifest = {
   name: 'nesso-plugin-test',
   version: '1.0.0',
   nesso: {
-    apiVersion: 4,
-    kind: 'actions',
+    apiVersion: pluginApiVersion,
+    kind: 'extension',
     entry: 'index.js',
     writes: ['concept.label'],
     capabilities: [],
+    commands: [{ id: 'run', label: { en: 'Run' } }],
   },
   i18n: {
     metadata: { name: { en: 'Test' }, description: { en: 'Test' }, documentation: { en: 'Test' } },
@@ -32,7 +34,7 @@ test('package identity binds normalized metadata, declarations, paths and exact 
   })
   assert.match(prepared.contentId, /^[a-f0-9]{64}$/)
   assert.deepEqual(await verifyPluginPackage(prepared), prepared)
-  if (prepared.nesso.kind !== 'actions') assert.fail('Expected actions')
+  if (prepared.nesso.kind !== 'extension') assert.fail('Expected an extension')
   assert.equal(
     (
       await preparePluginPackage({
@@ -73,6 +75,32 @@ test('package identity binds normalized metadata, declarations, paths and exact 
   ])
     await assert.rejects(verifyPluginPackage(changed), { code: 'denied' })
   assert.deepEqual(prepared.i18n, manifest.i18n)
+})
+
+test('the normalized manifest must fit the package budget before verification', async () => {
+  const text = 'x'.repeat(16_384)
+  const localized = {
+    ...manifest.i18n,
+    body: { en: text, it: text, 'zh-CN': text },
+    extra: { en: '' },
+  }
+  const normalized = { ...manifest, nesso: { ...manifest.nesso, panels: [] }, i18n: localized }
+  const remaining = 64 * 1024 - Buffer.byteLength(JSON.stringify(normalized))
+  const atLimit = {
+    ...manifest,
+    i18n: { ...localized, extra: { en: 'x'.repeat(remaining) } },
+  }
+  const prepared = await preparePluginPackage({ manifest: atLimit, files })
+  assert.deepEqual(await verifyPluginPackage(prepared), prepared)
+
+  const overLimit = {
+    ...atLimit,
+    i18n: { ...localized, extra: { en: `${atLimit.i18n.extra.en}x` } },
+  }
+  await assert.rejects(preparePluginPackage({ manifest: overLimit, files }), {
+    code: 'invalid-input',
+    message: 'message: Message limit exceeded',
+  })
 })
 
 test('optional authors and GitHub repositories normalize to bounded display metadata bound to package identity', async () => {
@@ -247,7 +275,13 @@ test('definition packages bind only the JSON entry to approval without executing
   for (const kind of ['vocab', 'theme'] as const) {
     const source = {
       ...manifest,
-      nesso: { ...manifest.nesso, kind, entry: 'definition.json', writes: [], capabilities: [] },
+      nesso: {
+        apiVersion: manifest.nesso.apiVersion,
+        kind,
+        entry: 'definition.json',
+        writes: [],
+        capabilities: [],
+      },
     }
     const definition = kind === 'theme' ? { ...themeFixture, id: 'test-theme' } : vocab
     const entry = {

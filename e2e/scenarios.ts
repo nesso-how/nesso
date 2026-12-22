@@ -1,6 +1,5 @@
 import type { CheckContext } from './helpers.ts'
-
-export type Platform = 'desktop' | 'static-web'
+import type { Platform } from './shell.ts'
 
 type Scenario = {
   platforms: readonly Platform[]
@@ -23,15 +22,19 @@ export const scenarios: Record<string, Scenario> = {
     blank: true,
     load: () => import('./plugins/panel.ts').then(({ verifyPanel }) => verifyPanel),
   },
-  notes: {
-    platforms: all,
-    blank: true,
-    load: () => import('./plugins/notes.ts').then(({ verifyNotes }) => verifyNotes),
-  },
   'panel-workspace': {
     platforms: desktop,
     load: () =>
       import('./app/panel-workspace.ts').then(({ verifyPanelWorkspace }) => verifyPanelWorkspace),
+  },
+  'web-navigation': {
+    platforms: ['static-web'],
+    load: () =>
+      import('./app/web-navigation.ts').then(({ verifyWebNavigation }) => verifyWebNavigation),
+  },
+  'map-groups': {
+    platforms: desktop,
+    load: () => import('./app/map-groups.ts').then(({ verifyMapGroups }) => verifyMapGroups),
   },
   'busy-panel': {
     platforms: desktop,
@@ -58,6 +61,10 @@ export const scenarios: Record<string, Scenario> = {
     platforms: all,
     load: () => import('./app/creation.ts').then(({ verifyCreation }) => verifyCreation),
   },
+  bends: {
+    platforms: all,
+    load: () => import('./app/bends.ts').then(({ verifyBends }) => verifyBends),
+  },
   storage: {
     platforms: all,
     load: () => import('./app/storage.ts').then(({ verifyStorage }) => verifyStorage),
@@ -66,10 +73,25 @@ export const scenarios: Record<string, Scenario> = {
     platforms: desktop,
     load: () => import('./app/startup.ts').then(({ verifyStartup }) => verifyStartup),
   },
+  shortcuts: {
+    platforms: desktop,
+    load: () => import('./app/shortcuts.ts').then(({ verifyShortcuts }) => verifyShortcuts),
+  },
+  'whats-new': {
+    platforms: desktop,
+    load: () => import('./app/whats-new.ts').then(({ verifyWhatsNew }) => verifyWhatsNew),
+  },
   installation: {
     platforms: desktop,
     load: () =>
       import('./plugins/installation.ts').then(({ verifyInstallation }) => verifyInstallation),
+  },
+  'web-installation': {
+    platforms: ['static-web'],
+    load: () =>
+      import('./plugins/web-installation.ts').then(
+        ({ verifyWebInstallation }) => verifyWebInstallation,
+      ),
   },
   'safe-plugins': {
     platforms: desktop,

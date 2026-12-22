@@ -4,38 +4,44 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  nativeTheme,
   protocol,
   screen,
   session,
   shell,
   webContents,
-  type WebContents,
 } from 'electron'
 import electronUpdater from 'electron-updater'
 import path from 'node:path'
-import { ElectronError } from './errors.ts'
-import { connectUpdates } from './updates.ts'
-import { connectAi } from './ai.ts'
-import { connectMcp } from './mcp.ts'
-import { connectNotesLinks, connectExternalLinks } from './links.ts'
-import { connectDesktopPersistence } from './persistence.ts'
-import { appUrl, createTrustedRequest } from './ipc.ts'
-import { createDataLocation } from './data-location/index.ts'
-import { connectDataLocation } from './data-location/ipc.ts'
-import { serveAppAsset } from './asset-protocol.ts'
-import { connectFiles } from './files.ts'
-import { connectPlugins } from './plugins.ts'
-import { connectPluginTermination } from './plugin-termination.ts'
+import { connectLogs, logError } from './logs.ts'
+import { broadcastUpdateState, connectUpdateIpc, connectUpdates } from './updates.ts'
+import { connectMcp } from './mcp/mcp.ts'
+import { connectNotesLinks, connectExternalLinks } from './shell/links.ts'
+import { connectDesktopPersistence } from './persistence/persistence.ts'
+import { appUrl, createTrustedRequest, type TrustedRequest } from './ipc.ts'
+import { createDataLocation } from './persistence/data-location/index.ts'
+import { connectDataLocation } from './persistence/data-location/ipc.ts'
+import { connectSync } from './sync/ipc.ts'
+import { clearSyncReplacement } from './sync/record.ts'
+import { serveAppAsset } from './shell/asset-protocol.ts'
+import { connectFiles } from './files/files.ts'
+import { connectPlugins } from './plugins/plugins.ts'
+import { connectPluginTermination } from './plugins/termination.ts'
 import { connectStartupCheck } from './startup-check.ts'
-import { createWindowState } from './window-state.ts'
-import { connectWindowZoom } from './zoom.ts'
-import { createRecordReplacement } from './record-replacement.ts'
-import { connectMenu, connectTabShortcuts } from './menu.ts'
-import { createAutomaticBackups } from './automatic-backups.ts'
-import { createFileStorage } from './file-storage.ts'
+import { createWindowState } from './shell/window-state.ts'
+import { connectWindowZoom } from './shell/zoom.ts'
+import { connectAppearance } from './shell/appearance.ts'
+import { connectPermissions } from './shell/permissions.ts'
+import { createRecordReplacement } from './persistence/record-replacement.ts'
+import { connectMenu, connectTabShortcuts } from './shell/menu.ts'
+import { connectReleaseLaunch } from './shell/release-launch.ts'
+import { createAutomaticBackups } from './persistence/automatic-backups.ts'
+import { createFileStorage } from './persistence/file-storage.ts'
+import { removeChatData } from './persistence/chat-cleanup.ts'
 import { releasesUrl } from '../shared/link-policy.ts'
 
 const dev = !app.isPackaged && process.argv.includes('--dev')
+if (dev) nativeTheme.themeSource = 'light'
 const rendererUrl = appUrl(dev)
 const root = path.join(app.getAppPath(), 'dist')
 const startupCheckProfile = process.env.NESSO_STARTUP_CHECK_PROFILE
@@ -52,11 +58,7 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 const report = (error: unknown): void => {
-  console.error(
-    new ElectronError([
-      { path: 'desktop', message: error instanceof Error ? error.message : String(error) },
-    ]),
-  )
+  logError(error)
   if (!app.isReady()) return app.exit(1)
   const choice = dialog.showMessageBoxSync({
     type: 'error',
@@ -83,12 +85,33 @@ const report = (error: unknown): void => {
   )
 }
 
-const createWindow = async (connectPersistence: (window: BrowserWindow) => void): Promise<void> => {
+const connectDesktopUpdates = (
+  trusted: TrustedRequest,
+  canRestart: () => boolean,
+): (() => boolean) => {
+  if (!updatesEnabled) return () => false
+  if (updateFeed) electronUpdater.autoUpdater.setFeedURL({ provider: 'generic', url: updateFeed })
+  const updates = connectUpdates(
+    electronUpdater.autoUpdater,
+    process.platform === 'darwin' ? autoUpdater : undefined,
+    broadcastUpdateState(() => BrowserWindow.getAllWindows()),
+    installUpdatesOnQuit,
+  )
+  connectUpdateIpc(ipcMain, trusted, updates, canRestart)
+  return updates.installing
+}
+
+const createWindow = async (
+  connectPersistence: (window: BrowserWindow) => void,
+  dark: () => boolean,
+): Promise<void> => {
   const state = createWindowState(app.getPath('userData'), screen)
   const window = new BrowserWindow({
     ...state.bounds,
+    minWidth: 720,
+    minHeight: 480,
     show: false,
-    backgroundColor: '#ffffff',
+    backgroundColor: dark() ? '#1c1d20' : '#ffffff',
     icon: path.join(root, 'icon-512.png'),
     webPreferences: {
       preload: path.join(import.meta.dirname, 'preload.cjs'),
@@ -114,92 +137,60 @@ app
   .whenReady()
   .then(async () => {
     const trusted = createTrustedRequest(rendererUrl)
-    connectMenu(trusted, dev)
+    connectLogs(app, ipcMain, trusted)
+    const dark = connectAppearance(ipcMain, trusted, nativeTheme, app.getPath('userData'))
+    connectMenu(trusted, !app.isPackaged)
     connectNotesLinks(ipcMain, trusted, (url) => shell.openExternal(url))
     connectFiles(trusted)
     connectPlugins(trusted)
     connectPluginTermination(ipcMain, trusted, () => webContents.getAllWebContents())
     const location = await createDataLocation(app.getPath('userData'))
-    await createRecordReplacement(() => location.directory()).recover()
-    const ai = connectAi(trusted, location)
+    await createRecordReplacement(() => location.directory()).recover(() =>
+      clearSyncReplacement(location.directory()),
+    )
+    for (const error of await removeChatData(app.getPath('userData'), () => location.directory()))
+      logError(error)
+    connectReleaseLaunch(
+      ipcMain,
+      (event) => !dev && trusted(event),
+      app.getPath('userData'),
+      app.getVersion(),
+    )
     const mcp = connectMcp(trusted, location)
-    let installingUpdate = false
+    const installingUpdate = connectDesktopUpdates(trusted, () => !location.state().moving)
     const automatic = await createAutomaticBackups(
       app.getPath('userData'),
       createFileStorage(() => location.directory()),
       app.getVersion(),
       location,
     )
+    let syncFolder = (): string | undefined => undefined
     const dataLocation = connectDataLocation(
       trusted,
       location,
-      () => installingUpdate || ai.busy() || mcp.busy(),
+      () => installingUpdate() || mcp.busy(),
       automatic,
+      () => syncFolder(),
     )
+    syncFolder = connectSync(
+      trusted,
+      () => location.directory(),
+      dataLocation.locked,
+      dataLocation.generation,
+    ).folder
     const connectPersistence = connectDesktopPersistence(
       trusted,
       location,
       dataLocation.locked,
       dataLocation.generation,
-      automatic,
     )
-    const allowedPermissions = ['clipboard-read', 'clipboard-sanitized-write', 'fileSystem']
-    const canUsePermission = (
-      contents: WebContents | null,
-      permission: string,
-      details: { isMainFrame: boolean; requestingUrl?: string },
-    ): boolean =>
-      allowedPermissions.includes(permission) &&
-      details.isMainFrame &&
-      details.requestingUrl === rendererUrl &&
-      BrowserWindow.getAllWindows().some(
-        (window) =>
-          window.webContents === contents && contents.mainFrame.url === details.requestingUrl,
-      )
-    session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) =>
-      canUsePermission(contents, permission, details),
-    )
-    session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) =>
-      callback(canUsePermission(contents, permission, details)),
-    )
+    connectPermissions(session.defaultSession, rendererUrl, () => BrowserWindow.getAllWindows())
     protocol.handle('nesso', (request) => serveAppAsset(root, request))
-    if (updatesEnabled) {
-      if (updateFeed)
-        electronUpdater.autoUpdater.setFeedURL({ provider: 'generic', url: updateFeed })
-      const updates = connectUpdates(
-        electronUpdater.autoUpdater,
-        process.platform === 'darwin' ? autoUpdater : undefined,
-        (state) => {
-          installingUpdate = state?.status === 'saving' || state?.status === 'installing'
-          for (const window of BrowserWindow.getAllWindows()) {
-            window.webContents.send('update:state', state)
-            if (state?.status === 'saving') window.webContents.send('update:prepare')
-          }
-        },
-        installUpdatesOnQuit,
-      )
-      ipcMain.on('update:subscribe', (event) => {
-        if (trusted(event)) event.sender.send('update:state', updates.getState())
-      })
-      ipcMain.on('update:startup-complete', (event) => {
-        if (trusted(event)) updates.start()
-      })
-      ipcMain.on('update:restart', (event) => {
-        if (trusted(event) && !location.state().moving) updates.restart()
-      })
-      ipcMain.on('update:confirming', (event) => {
-        if (trusted(event)) updates.confirming()
-      })
-      ipcMain.on('update:install', (event, saved: unknown) => {
-        if (!trusted(event)) return
-        updates.install(saved === true)
-      })
-    }
-    await createWindow(connectPersistence)
+    await createWindow(connectPersistence, dark)
     app.on('activate', () => {
       if (location.state().moving || dataLocation.locked()) return
       if (BrowserWindow.getAllWindows().length === 0)
-        void createWindow(connectPersistence).catch(report)
+        void createWindow(connectPersistence, dark).catch(report)
     })
   })
   .catch(report)

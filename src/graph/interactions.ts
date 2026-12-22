@@ -7,18 +7,19 @@ import {
   type ComponentProps,
   type RefObject,
 } from 'react'
+import { matchesShortcut, type ShortcutAction } from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
 import type { Position } from '@nesso-how/schema'
 import type { HostStore } from '../store/types.ts'
 import { notifications } from '../notifications/index.ts'
-import { useNessoStore } from '../store/index.ts'
 import { translate } from '../i18n/index.ts'
 import {
+  canCutSelection,
   copyGraph,
   deleteOperations,
   deletionNeedsConfirmation,
-  graphSelection,
   pasteOperations,
+  selectAllInView,
   selectionCoversGraph,
 } from './commands.ts'
 
@@ -31,22 +32,21 @@ export function useGraphInteractions(
   {
     readOnly,
     preview,
-    onDeleteView,
+    onDeleteMap,
     onConfirmDelete,
     focusRef,
   }: {
     readOnly: boolean
     preview: boolean
-    onDeleteView?: () => void
+    onDeleteMap?: () => void
     onConfirmDelete?: () => void
     focusRef: RefObject<HTMLElement | null>
   },
 ) {
-  const epoch = useNessoStore((state) => state.documentEpoch, store)
   const canvas = useRef<HTMLDivElement>(null)
   const clipboardEpoch = useRef(0)
-  const pasted = useRef({ epoch, text: '', count: 0 })
-  const cutText = useRef({ epoch, text: '' })
+  const pasted = useRef({ text: '', count: 0 })
+  const cutText = useRef('')
   useLayoutEffect(
     () => () => {
       clipboardEpoch.current++
@@ -59,34 +59,17 @@ export function useGraphInteractions(
       tone: 'warning',
       title: translate(store.getState().preferences.locale ?? defaultLocale)(key),
     })
-  const canCut = () => {
-    const { selected, graph } = store.getState()
-    return (
-      selected.length > 0 &&
-      selected.filter(({ kind }) => kind === 'concept').length < graph.concepts.length
-    )
-  }
   const remove = () => {
     const state = store.getState()
     if (deletionNeedsConfirmation(state)) onConfirmDelete?.()
     else store.applyOperations(deleteOperations(state))
   }
-  const selectAll = useCallback(() => {
-    const { viewGraph } = store.getState()
-    store.setSelection(graphSelection(viewGraph))
-  }, [store])
+  const selectAll = useCallback(() => selectAllInView(store), [store])
   useEffect(() => {
     if (readOnly) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.altKey ||
-        event.shiftKey ||
-        !(event.metaKey || event.ctrlKey)
-      )
-        return
-      if (event.key.toLowerCase() !== 'a') return
+      if (event.defaultPrevented || event.isComposing) return
+      if (!matchesShortcut(event, store.getState().preferences.shortcuts, 'selectAll')) return
       if (document.querySelector('[data-data-transfer][data-open]')) return
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
       if (isEditableTarget(event.target)) return
@@ -98,14 +81,16 @@ export function useGraphInteractions(
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [readOnly, store, focusRef, selectAll])
   const commands = {
+    selectAll,
     deleteSelection: () => {
       if (readOnly) return
-      const { selected, viewGraph } = store.getState()
-      if (selectionCoversGraph(selected, viewGraph)) onDeleteView?.()
-      else if (canCut()) remove()
+      const state = store.getState()
+      if (selectionCoversGraph(state.selected, state.mapGraph)) onDeleteMap?.()
+      else if (canCutSelection(state)) remove()
     },
     copy: async (cut = false, event?: ClipboardEvent<HTMLDivElement>) => {
-      if (cut && (readOnly || !canCut())) return
+      const before = store.getState()
+      if (cut && (readOnly || !canCutSelection(before))) return
       if (
         event &&
         (event.defaultPrevented ||
@@ -113,10 +98,9 @@ export function useGraphInteractions(
           window.getSelection()?.isCollapsed === false)
       )
         return
-      const before = store.getState()
       const element = canvas.current
       const version = clipboardEpoch.current
-      const text = copyGraph(before.viewGraph, before.selected)
+      const text = copyGraph(before.mapGraph, before.selected)
       if (!text) return
       try {
         if (event) {
@@ -135,7 +119,7 @@ export function useGraphInteractions(
       )
         return
       if (cut) {
-        cutText.current = { epoch, text }
+        cutText.current = text
         remove()
       }
       focus()
@@ -160,19 +144,16 @@ export function useGraphInteractions(
         store.getState() !== before
       )
         return
-      const count =
-        pasted.current.epoch === epoch && pasted.current.text === text
-          ? pasted.current.count + 1
-          : 1
+      const count = pasted.current.text === text ? pasted.current.count + 1 : 1
       let operations: ReturnType<typeof pasteOperations>
       try {
         operations = pasteOperations(
           text,
           position,
           count * 40,
-          before.workspace.activeViewId !== null,
-          cutText.current.epoch === epoch && cutText.current.text === text
-            ? { graph: before.graph, viewId: before.workspace.activeViewId }
+          before.workspace.activeMapId !== null,
+          cutText.current === text
+            ? { graph: before.graph, mapId: before.workspace.activeMapId }
             : undefined,
         )
       } catch {
@@ -185,12 +166,11 @@ export function useGraphInteractions(
         notify('commandFailed')
         return
       }
-      pasted.current = { epoch, text, count }
+      pasted.current = { text, count }
       focus()
     },
   }
   return {
-    epoch,
     commands,
     surfaceProps: {
       ref: canvas,
@@ -198,28 +178,26 @@ export function useGraphInteractions(
         if (
           event.defaultPrevented ||
           event.nativeEvent.isComposing ||
-          event.altKey ||
-          event.shiftKey ||
           isEditableTarget(event.target)
         )
           return
         if (document.querySelector('[data-data-transfer][data-open]')) return
-        if (event.metaKey || event.ctrlKey) {
-          if (!readOnly && event.key === 'Enter') {
-            event.preventDefault()
-            if (event.repeat) return
-            try {
-              store.addConcept()
-            } catch {
-              notify('commandFailed')
-              return
-            }
-            focus()
+        const { shortcuts } = store.getState().preferences
+        const is = (action: ShortcutAction) => matchesShortcut(event.nativeEvent, shortcuts, action)
+        if (!readOnly && is('addConcept')) {
+          event.preventDefault()
+          if (event.repeat) return
+          try {
+            store.addConcept()
+          } catch {
+            notify('commandFailed')
+            return
           }
-        } else if (event.key === 'Escape' && (!readOnly || preview)) {
+          focus()
+        } else if ((!readOnly || preview) && is('clearSelection')) {
           event.preventDefault()
           store.setSelection([])
-        } else if (!readOnly && (event.key === 'Delete' || event.key === 'Backspace')) {
+        } else if (!readOnly && is('delete')) {
           event.preventDefault()
           commands.deleteSelection()
         }

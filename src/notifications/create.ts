@@ -1,6 +1,11 @@
 import type { Notification, NotificationAction, Notifications } from '@nesso-how/core'
+import type { ToastItem } from '@nesso-how/ui'
 
-type HostNotification = Notification & { readonly action?: NotificationAction }
+type HostNotification = Notification &
+  Pick<ToastItem, 'details' | 'revision'> & {
+    readonly action?: NotificationAction
+    readonly duration?: number
+  }
 
 export function createNotifications() {
   let items: readonly (HostNotification & { readonly id: string })[] = []
@@ -35,6 +40,18 @@ export function createNotifications() {
   } satisfies Notifications
   return {
     api,
+    update: (id: string, notification: HostNotification & { readonly tone: 'info' }) =>
+      publish(
+        items.map((item) =>
+          item.id === id
+            ? {
+                ...notification,
+                id,
+                ...(notification.action ? { action: { ...notification.action } } : {}),
+              }
+            : item,
+        ),
+      ),
     getSnapshot: () => items,
     subscribe: (listener: () => void) => {
       listeners.add(listener)

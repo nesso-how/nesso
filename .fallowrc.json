@@ -7,13 +7,21 @@
     "electron/preload.cts",
     "packages/plugin/src/guard.ts",
     "packages/plugin/src/worker.ts",
-    "packages/plugin/src/action-relay.ts",
+    "packages/plugin/src/command-relay.ts",
     "packages/plugin/src/panel.ts",
-    "packages/plugin/src/react.ts"
+    "packages/plugin/src/react.ts",
+    "packages/opencode-plugin/gui/app.cts",
+    "packages/opencode-plugin/gui/init.cts",
+    "packages/opencode-plugin/worker.mts"
   ],
   "ignorePatterns": ["dist-electron/**"],
   "workspaces": {
-    "patterns": ["packages/plugin/example"]
+    "patterns": ["packages/plugin/example"],
+    "settings": {
+      "packages/opencode-plugin": {
+        "ignoreDependencies": ["@opencode/plugin", "@opencode/ui"]
+      }
+    }
   },
   "ignoreDependencies": ["shadcn"],
   "rules": {
@@ -51,8 +59,24 @@
         "patterns": ["packages/errors/**"]
       },
       {
+        "name": "plugin-runtime",
+        "patterns": ["packages/plugin/src/{guard,worker,command-relay,panel,react}.ts"]
+      },
+      {
         "name": "sdk",
-        "patterns": ["packages/plugin/**", "packages/ui/**"]
+        "patterns": ["packages/plugin/**"]
+      },
+      {
+        "name": "ui",
+        "patterns": ["packages/ui/**"]
+      },
+      {
+        "name": "renderers",
+        "patterns": ["packages/concept-map/**", "packages/knowledge-graph/**"]
+      },
+      {
+        "name": "core-contract",
+        "patterns": ["packages/core/**"]
       },
       {
         "name": "shared",
@@ -62,11 +86,20 @@
     "rules": [
       {
         "from": "host",
-        "allow": ["app-shared", "schema", "errors", "sdk", "shared"]
+        "allow": [
+          "app-shared",
+          "schema",
+          "errors",
+          "sdk",
+          "ui",
+          "renderers",
+          "core-contract",
+          "shared"
+        ]
       },
       {
         "from": "app-shared",
-        "allow": ["schema", "errors", "sdk", "shared"]
+        "allow": ["schema", "errors", "sdk", "ui", "core-contract", "shared"]
       },
       {
         "from": "schema",
@@ -77,20 +110,37 @@
         "allow": []
       },
       {
+        "from": "plugin-runtime",
+        "allow": ["schema", "errors", "sdk", "core-contract", "shared"]
+      },
+      {
         "from": "sdk",
-        "allow": ["schema", "errors", "shared"]
+        "allow": ["schema", "errors", "core-contract", "shared"],
+        "allowTypeOnly": ["plugin-runtime"]
+      },
+      {
+        "from": "ui",
+        "allow": ["schema", "errors", "core-contract", "shared"]
+      },
+      {
+        "from": "renderers",
+        "allow": ["schema", "errors", "ui", "core-contract", "shared"]
       },
       {
         "from": "shared",
-        "allow": ["schema", "errors", "sdk"]
+        "allow": ["schema", "errors", "sdk", "ui", "core-contract"]
       },
       {
         "from": "plugins",
-        "allow": ["schema", "errors", "sdk"]
+        "allow": ["schema", "errors", "sdk", "ui", "core-contract"]
+      },
+      {
+        "from": "core-contract",
+        "allow": ["schema", "errors", "shared"]
       },
       {
         "from": "plugin-tests",
-        "allow": ["plugins", "schema", "errors", "sdk", "shared"]
+        "allow": ["plugins", "schema", "errors", "sdk", "ui", "core-contract", "shared"]
       }
     ],
     "coverage": {

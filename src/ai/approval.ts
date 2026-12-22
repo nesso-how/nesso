@@ -1,12 +1,14 @@
-import type { Notifications } from '@nesso-how/core'
-import { summarizeAiEffects, type AiEffects } from '@nesso-how/ai'
 import type { translate } from '../i18n/index.ts'
+import type { createNotifications } from '../notifications/create.ts'
+import { editDetails, type EditSummary } from './edit-summary.ts'
+
+type Notifications = ReturnType<typeof createNotifications>['api']
+type Message = Pick<Parameters<Notifications['notify']>[0], 'title' | 'description' | 'details'>
 
 const confirm = (
   notifications: Notifications,
   signal: AbortSignal,
-  title: string,
-  description: string,
+  message: Message,
   t: ReturnType<typeof translate>,
 ): Promise<boolean> =>
   new Promise((resolve) => {
@@ -26,8 +28,7 @@ const confirm = (
     const cancel = () => finish(false)
     id = notifications.notify({
       tone: 'confirmation',
-      title,
-      description,
+      ...message,
       action: { label: t('aiApply'), onClick: () => finish(true) },
       cancelAction: { label: t('cancel'), onClick: cancel },
     })
@@ -39,15 +40,17 @@ const confirm = (
 export function createAiApproval(
   notifications: Notifications,
   getTranslation: () => ReturnType<typeof translate>,
-  title: 'mcpApproval' | 'aiRemovalApproval',
 ) {
-  return (effects: AiEffects, signal: AbortSignal) => {
+  return (summary: EditSummary, signal: AbortSignal) => {
     const t = getTranslation()
     return confirm(
       notifications,
       signal,
-      t(title),
-      t('aiEditApproval', summarizeAiEffects(effects)),
+      {
+        title: t('mcpApproval'),
+        description: t('aiEditApproval'),
+        details: editDetails([summary], t),
+      },
       t,
     )
   }
@@ -62,8 +65,10 @@ export function createAiHistoryApproval(
     return confirm(
       notifications,
       signal,
-      t('mcpApproval'),
-      t(action === 'undo' ? 'mcpUndoApproval' : 'mcpRedoApproval'),
+      {
+        title: t('mcpApproval'),
+        description: t(action === 'undo' ? 'mcpUndoApproval' : 'mcpRedoApproval'),
+      },
       t,
     )
   }

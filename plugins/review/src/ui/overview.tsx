@@ -1,10 +1,33 @@
 import type { MouseEvent, RefObject } from 'react'
 import { Button, Kbd, PluginContent } from '@nesso-how/ui'
-import type { ActionState } from '@nesso-how/plugin'
+import type { ExtensionState } from '@nesso-how/plugin'
 import type { Review } from '../scheduler.ts'
-import { messages } from '../i18n.ts'
+import { messagesFor, type messages } from '../i18n.ts'
 import { ConceptDot } from './concept-dot.tsx'
 import { formatInterval } from './format.ts'
+
+export function UndoButton({
+  t,
+  disabled,
+  onClick,
+}: {
+  t: (typeof messages)[keyof typeof messages]
+  disabled: boolean
+  onClick: () => void
+}) {
+  return (
+    <Button
+      className="review-end"
+      variant="ghost"
+      disabled={disabled}
+      aria-keyshortcuts="Backspace"
+      onClick={onClick}
+    >
+      {t.undo}
+      <Kbd>{t.backspace}</Kbd>
+    </Button>
+  )
+}
 
 export function Overview({
   state,
@@ -14,24 +37,26 @@ export function Overview({
   title,
   heading,
   onStart,
+  onUndo,
 }: {
-  state: ActionState
+  state: ExtensionState
   review: Review
   snapshot: ReturnType<Review['getSnapshot']>
   time: Date
   title: string
   heading: RefObject<HTMLHeadingElement | null>
   onStart: (event: MouseEvent) => void
+  onUndo?: () => void
 }) {
   const { progress, outcome, busy, failed } = snapshot
-  const t = messages[state.locale]
+  const t = messagesFor(state.locale)
   const ready = new Set(
     review.due(
-      state.viewGraph.concepts.map(({ id }) => id),
+      state.mapGraph.concepts.map(({ id }) => id),
       time,
     ),
   )
-  const ordered = [...state.viewGraph.concepts].sort(
+  const ordered = [...state.mapGraph.concepts].sort(
     (a, b) =>
       Number(ready.has(b.id)) - Number(ready.has(a.id)) ||
       (progress.get(a.id)?.card.dueAt.getTime() ?? 0) -
@@ -59,19 +84,28 @@ export function Overview({
               </>
             )}
           </p>
-          {!ready.size && next && (
-            <p>
-              {t.next} {t.inTime} {formatInterval(next, time, t)}.
-            </p>
-          )}
+          {!ready.size && next && <p>{t.next.replace('{time}', formatInterval(next, time, t))}</p>}
         </div>
       ) : (
         <p className="review-intro">
-          {ready.size ? `${ready.size} ${ready.size === 1 ? t.readyOne : t.ready}` : t.nothingDue}
+          {!ordered.length
+            ? t.noConcepts
+            : ready.size
+              ? `${ready.size} ${ready.size === 1 ? t.readyOne : t.ready}`
+              : t.nothingDue}
         </p>
       )}
-      {ordered.length ? (
-        <ul className="review-list nesso-scroll" tabIndex={0} aria-label={t.concepts}>
+      {outcome && onUndo && (
+        <div className="review-session-actions">
+          <UndoButton t={t} disabled={busy || failed} onClick={onUndo} />
+        </div>
+      )}
+      {ordered.length > 0 && (
+        <ul
+          className="review-list nesso-scroll nesso-focus-inset"
+          tabIndex={0}
+          aria-label={t.concepts}
+        >
           {ordered.map((concept) => {
             const record = progress.get(concept.id)
             return (
@@ -83,14 +117,12 @@ export function Overview({
                     ? t.new
                     : ready.has(concept.id)
                       ? t.now
-                      : `${t.inTime} ${formatInterval(record.card.dueAt, time, t)}`}
+                      : t.inTime.replace('{time}', formatInterval(record.card.dueAt, time, t))}
                 </span>
               </li>
             )
           })}
         </ul>
-      ) : (
-        <p className="review-empty">{t.noConcepts}</p>
       )}
       {ready.size > 0 && (
         <div className="review-start">

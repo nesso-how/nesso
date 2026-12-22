@@ -44,7 +44,6 @@ const put = (
       kind: 'plugin-storage.set',
       pluginId: 'nesso-plugin-example',
       local: false,
-      documentId: host.store.getState().documentId,
       revision,
       record:
         conceptId === undefined
@@ -85,24 +84,23 @@ test('plugin progress round-trips independently of graph JSON-LD without rewriti
   await persistence.dispose()
 })
 
-test('startup and backups retain concept and view orphans without executing plugins or rewriting storage', async () => {
+test('startup and backups retain concept and map orphans without executing plugins or rewriting storage', async () => {
   const { storage, host, persistence } = await fixture()
   put(host, 'settings', { enabled: true })
   put(host, 'progress', 'live', 'urn:a')
   put(host, 'progress', 'deleted', 'urn:b')
-  const viewId = host.store.createView('Project', ['urn:a'])
-  const record = { key: 'notes', scope: { kind: 'view', id: viewId }, value: 'Keep me' } as const
+  const mapId = host.store.createMap('Project', ['urn:a'])
+  const record = { key: 'notes', scope: { kind: 'map', id: mapId }, value: 'Keep me' } as const
   host.store.applyOperations([
     {
       kind: 'plugin-storage.set',
       pluginId: 'nesso-plugin-example',
       local: false,
-      documentId: host.store.getState().documentId,
       revision: 3,
       record,
     },
   ])
-  host.store.deleteView(viewId)
+  host.store.deleteMap(mapId)
   host.store.removeConcept('urn:b')
   await persistence.dispose()
   const original = structuredClone(storage.records.get('plugin-storage'))
@@ -118,12 +116,12 @@ test('startup and backups retain concept and view orphans without executing plug
   const restored = await loadPersistence(storage)
   assert.deepEqual(
     restored.pluginStorage?.[0].records.map(({ scope }) => scope?.id),
-    [undefined, 'urn:a', 'urn:b', viewId],
+    [undefined, 'urn:a', 'urn:b', mapId],
   )
   assert.deepEqual(restored.pluginStorage?.[0].records[3], record)
   const backup = await parseBackup({
     format: 'nesso-backup',
-    version: 1,
+    version: 2,
     createdAt: new Date().toISOString(),
     appVersion: '1.0.0',
     records: Object.fromEntries(storage.records),
@@ -155,7 +153,7 @@ test('failed, missing or mismatched document/storage restoration never overwrite
     if (failure === 'future-version')
       storage.records.set('plugin-storage', {
         ...(storage.records.get('plugin-storage') as object),
-        version: 4,
+        version: 5,
       })
     const original = structuredClone(storage.records.get('plugin-storage'))
     const loaded = await loadPersistence(storage)
@@ -172,43 +170,6 @@ test('failed, missing or mismatched document/storage restoration never overwrite
     )
     await restoredPersistence.dispose()
   }
-})
-
-test('reset snapshots the old document before saving the new identity and plugin data', async () => {
-  const { storage, host, persistence } = await fixture()
-  let document = structuredClone(storage.records.get('document'))
-  let snapshots = 0
-  Object.assign(storage, {
-    snapshot: async () => {
-      assert.deepEqual(storage.records.get('document'), document)
-      snapshots++
-    },
-  })
-  put(host, 'settings', 'old')
-  host.store.setConceptLabel('urn:a', 'Edited')
-  await persistence.flush()
-  assert.equal(snapshots, 0)
-  document = structuredClone(storage.records.get('document'))
-  const original = structuredClone(storage.records.get('plugin-storage'))
-  const save = storage.write
-  storage.write = async (section, value) => {
-    if (section === 'document') throw new Error('Disk full')
-    await save(section, value)
-  }
-  host.store.resetGraph()
-  assert.equal(await persistence.flush(), false)
-  assert.equal(snapshots, 1)
-  assert.deepEqual(storage.records.get('plugin-storage'), original)
-  assert.ok(host.store.getState().persistenceIssues.some(({ section }) => section === 'document'))
-  storage.write = save
-  storage.writes.length = 0
-  assert.equal(await persistence.flush(), true)
-  assert.deepEqual(storage.writes, ['document', 'plugin-storage'])
-  const restored = await loadPersistence(storage)
-  assert.deepEqual(restored.blocked, [])
-  assert.equal(restored.documentId, host.store.getState().documentId)
-  assert.deepEqual(restored.pluginStorage, [])
-  await persistence.dispose()
 })
 
 const migrated = [
@@ -250,7 +211,7 @@ test('legacy storage migrates losslessly to published namespaces through startup
     })
     const backup = {
       format: 'nesso-backup',
-      version: 1,
+      version: 2,
       createdAt: new Date().toISOString(),
       appVersion: '1.0.0',
       records: Object.fromEntries([...originals]),
@@ -269,7 +230,7 @@ test('legacy storage migrates losslessly to published namespaces through startup
     backupFails = false
     assert.equal(await upgraded.flush(), true)
     assert.equal(backedUp, true)
-    assert.equal((storage.records.get('plugin-storage') as { version: number }).version, 3)
+    assert.equal((storage.records.get('plugin-storage') as { version: number }).version, 4)
     assert.equal((await loadPersistence(storage)).upgrades, undefined)
     await upgraded.dispose()
     const restored = await parseBackup(backup)

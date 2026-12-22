@@ -26,7 +26,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -69,6 +69,7 @@ jobs:
         run: |
           app=release/mac-universal/Nesso.app
           lipo "$app/Contents/MacOS/Nesso" -verify_arch arm64 x86_64
+          lipo "$app/Contents/Helpers/bin/nesso-mcp" -verify_arch arm64 x86_64
           codesign --verify --deep --strict --verbose=2 "$app"
           for attempt in 1 2 3 4 5; do
             if xcrun stapler validate "$app"; then break; fi
@@ -110,7 +111,7 @@ jobs:
               test -s "release/${CHANNEL}-linux.yml"
               ;;
           esac
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nesso-${{ matrix.platform }}
           if-no-files-found: error
@@ -132,7 +133,7 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -148,7 +149,7 @@ jobs:
       - name: Install example build dependencies
         run: npm install --no-save --package-lock=false "$RUNNER_TEMP/nesso-ui.tgz" "$RUNNER_TEMP/plugin-sdk.tgz"
         working-directory: ${{ runner.temp }}/plugin-example
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: nesso-*
           merge-multiple: true

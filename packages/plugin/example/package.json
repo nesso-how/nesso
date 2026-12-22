@@ -1,6 +1,6 @@
 {
   "name": "@nesso-how/plugin-example",
-  "version": "1.0.0-beta.21",
+  "version": "1.0.0-beta.51",
   "description": "Official example showing how to build Nesso plugins with the SDK and plugin APIs",
   "keywords": [
     "nesso-plugin"
@@ -28,12 +28,12 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "@nesso-how/ui": "1.0.0-beta.21",
+    "@nesso-how/ui": "1.0.0-beta.51",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
   },
   "devDependencies": {
-    "@nesso-how/plugin": "1.0.0-beta.21",
+    "@nesso-how/plugin": "1.0.0-beta.51",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "typescript": "~7.0.2",
@@ -49,20 +49,37 @@
         "en": "Learn how to build Nesso plugins with the SDK and plugin APIs."
       },
       "documentation": {
-        "en": "A reference plugin for developers, with practical examples of using Nesso's SDK and plugin APIs to define actions, interact with graph data, and build custom interfaces."
+        "en": "A reference plugin for developers, with practical examples of using Nesso's SDK and plugin APIs to define commands, interact with graph data, and build panels."
       }
     }
   },
   "nesso": {
-    "apiVersion": 4,
-    "kind": "actions",
+    "apiVersion": "10.0",
+    "kind": "extension",
     "entry": "dist/index.js",
     "writes": [
       "concept.label"
     ],
     "capabilities": [
-      "ui",
+      "panels",
       "storage"
+    ],
+    "commands": [
+      {
+        "id": "uppercase-labels",
+        "label": {
+          "en": "Uppercase labels"
+        }
+      }
+    ],
+    "panels": [
+      {
+        "id": "concept-quiz",
+        "label": {
+          "en": "Concept Quiz"
+        },
+        "icon": "play"
+      }
     ]
   }
 }

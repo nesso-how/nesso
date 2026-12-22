@@ -13,6 +13,9 @@ dist
 dist-ssr
 dist-electron
 release
+.nesso-dev
+.wrangler
+.snap
 *.local
 /public/plugin-runner/
 /public/preinstalled/

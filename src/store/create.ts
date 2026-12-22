@@ -13,21 +13,29 @@ import { createCommands } from './commands.ts'
 import { createHistory } from './history.ts'
 import {
   applyStateOperations,
-  checkGraph,
   materialize,
   newDocument,
   newWorkspace,
-  relationLabelIssues,
+  pruneCollapsedMapGroups,
+  reconcileSelection,
 } from './operations.ts'
+import { pruneGraphFilter, pruneGraphHighlight, pruneHoveredConcept } from './graph-filter.ts'
+import { checkGraph, checkWorkspace, relationLabelIssues } from './validation.ts'
 import {
   defaultCanvasTabOrder,
   defaultPanels,
   fail,
-  parseConversation,
   parsePreferences,
   parseWorkspace,
+  validReferences,
 } from './settings.ts'
-import type { HostState, HostStore, RendererDefinition, RestoredState } from './types.ts'
+import type {
+  HostState,
+  HostStore,
+  RendererDefinition,
+  RestoredState,
+  SharedState,
+} from './types.ts'
 import type { PersistenceIssue } from '../../shared/persistence.ts'
 import type { ConceptMapPresentation } from '@nesso-how/concept-map/presentation'
 import { parseDefinition } from '@nesso-how/plugin/runtime'
@@ -41,14 +49,11 @@ export const createNessoStore = (graph: Graph | null, restored: RestoredState = 
   if (!isAbsoluteIri(documentId)) fail('documentId', 'Expected an absolute document IRI')
   const pluginStorage =
     graph && restored.pluginStorage
-      ? parsePluginStorage({ version: 3, documentId, plugins: restored.pluginStorage }).plugins
+      ? parsePluginStorage({ version: 4, documentId, plugins: restored.pluginStorage }).plugins
       : []
   const workspace =
     fresh?.workspace ?? (restored.workspace ? parseWorkspace(restored.workspace) : newWorkspace())
-  const initialIds = new Set(initial.concepts.map((concept) => concept.id))
-  if (workspace.savedViews.some((view) => view.members.some(({ id }) => !initialIds.has(id)))) {
-    fail('workspace.savedViews', 'Unknown concept in view')
-  }
+  checkWorkspace(initial, workspace)
   const preferences: Preferences = restored.preferences
     ? parsePreferences(restored.preferences)
     : {
@@ -60,26 +65,37 @@ export const createNessoStore = (graph: Graph | null, restored: RestoredState = 
       }
   const store = createStore<HostState>()(() => ({
     graph: initial,
-    documentEpoch: 0,
     documentId,
     pluginStorage,
     workspace,
-    conversation: parseConversation({
-      version: 2,
-      messages: restored.conversation?.messages ?? [],
-    }),
     preferences: { ...preferences, activeVocabId: '', activeRendererId: '', activeThemeId: '' },
-    viewGraph: materialize(initial, workspace),
+    mapGraph: materialize(initial, workspace),
     selected: [],
     vocabs: [],
     persistenceIssues: [],
+    graphHighlight: null,
+    hoveredConceptId: null,
     history: { canUndo: false, canRedo: false },
   }))
 
   const history = createHistory(store.getState, (next) =>
     store.setState({ ...next, history: history.flags() }),
   )
+  let knowledgeGraphLayout: HostStore['knowledgeGraphLayout'] = { positions: new Map(), alpha: 0 }
   let writesPaused = false
+  let restoring = false
+
+  const previewOperations = (
+    state: Parameters<typeof applyStateOperations>[0],
+    operations: Parameters<typeof applyStateOperations>[1],
+    options?: Parameters<HostStore['applyOperations']>[1],
+  ) =>
+    applyStateOperations(
+      state,
+      operations,
+      { renderers, themes },
+      options?.useSelectionForNewConcepts,
+    )
 
   const applyOperations: HostStore['applyOperations'] = (operations, options) => {
     if (writesPaused && operations.length)
@@ -89,24 +105,26 @@ export const createNessoStore = (graph: Graph | null, restored: RestoredState = 
     )
     if (historyOperation) {
       if (operations.length !== 1) fail('operations', 'History operations must be applied alone')
-      if (historyOperation.kind === 'history.undo') history.undo()
-      else history.redo()
+      restoring = true
+      try {
+        if (historyOperation.kind === 'history.undo') history.undo()
+        else history.redo()
+      } finally {
+        restoring = false
+      }
       return
     }
     const state = store.getState()
-    const { next, delta, reset } = applyStateOperations(state, operations, { renderers, themes })
+    const { next, delta, reset } = previewOperations(state, operations, options)
     history.record(delta, options?.historyGroup, reset)
     const flags = history.flags()
     const historyState =
       flags.canUndo === state.history.canUndo && flags.canRedo === state.history.canRedo
         ? state.history
         : flags
-    if (next !== state || historyState !== state.history || reset)
-      store.setState({
-        ...next,
-        documentEpoch: state.documentEpoch + (reset ? 1 : 0),
-        history: historyState,
-      })
+    if (reset) knowledgeGraphLayout = { positions: new Map(), alpha: 0 }
+    if (next !== state || historyState !== state.history)
+      store.setState({ ...next, history: historyState })
   }
 
   const renderers = new Map<string, RendererDefinition>()
@@ -149,19 +167,17 @@ export const createNessoStore = (graph: Graph | null, restored: RestoredState = 
     setConceptMapPresentation: (value) => {
       conceptMapPresentation = value
     },
-    knowledgeGraphLayout: new Map(),
+    get knowledgeGraphLayout() {
+      return knowledgeGraphLayout
+    },
     getState: store.getState,
     subscribe: store.subscribe,
     ...createCommands(applyOperations),
     applyOperations,
-    setChatMessages: (value) => applyOperations([{ kind: 'conversation.messages', value }]),
-    appendChatText: (id, text) => applyOperations([{ kind: 'conversation.append', id, text }]),
-    clearChat: () => applyOperations([{ kind: 'conversation.clear' }]),
-    getViewGraph: (id) => {
+    getMapGraph: (id) => {
       const state = store.getState()
-      if (!state.workspace.savedViews.some((view) => view.id === id))
-        fail('view.id', 'Unknown view')
-      return materialize(state.graph, { ...state.workspace, activeViewId: id })
+      if (!state.workspace.maps.some((map) => map.id === id)) fail('map.id', 'Unknown map')
+      return materialize(state.graph, { ...state.workspace, activeMapId: id })
     },
   }
 
@@ -250,19 +266,77 @@ export const createNessoStore = (graph: Graph | null, restored: RestoredState = 
     }
   }
 
-  const previewOperations = (
-    state: Parameters<typeof applyStateOperations>[0],
-    operations: Parameters<typeof applyStateOperations>[1],
-  ) => applyStateOperations(state, operations, { renderers, themes })
-
   const setWritesPaused = (value: boolean) => {
     writesPaused = value
+  }
+
+  // Publishes merged shared state from other devices. It keeps local history, which skips
+  // indices that no longer match, and replaces it only with another document.
+  const applyRemote = (shared: SharedState, documentId?: string): void => {
+    if (writesPaused)
+      fail('storage', 'Local data is being moved; try again when the transfer completes')
+    const state = store.getState()
+    const replacing = documentId !== undefined && documentId !== state.documentId
+    if (
+      !replacing &&
+      shared.graph === state.graph &&
+      shared.pluginStorage === state.pluginStorage &&
+      shared.workspace.maps === state.workspace.maps &&
+      shared.workspace.pinnedMapIds === state.workspace.pinnedMapIds &&
+      shared.workspace.mapGroups === state.workspace.mapGroups
+    )
+      return
+    const graph = shared.graph
+    if (graph !== state.graph) checkGraph(graph)
+    const { maps, pinnedMapIds, mapGroups } = shared.workspace
+    const workspace = pruneGraphFilter(
+      pruneCollapsedMapGroups({
+        ...state.workspace,
+        maps,
+        pinnedMapIds,
+        mapGroups,
+        activeMapId: maps.some(({ id }) => id === state.workspace.activeMapId)
+          ? state.workspace.activeMapId
+          : null,
+      }),
+    )
+    if (!validReferences(workspace)) fail('workspace', 'Invalid workspace references')
+    checkWorkspace(graph, workspace)
+    const nextDocumentId = replacing ? documentId : state.documentId
+    if (!isAbsoluteIri(nextDocumentId)) fail('documentId', 'Expected an absolute document IRI')
+    const pluginStorage =
+      shared.pluginStorage === state.pluginStorage && !replacing
+        ? state.pluginStorage
+        : parsePluginStorage({
+            version: 4,
+            documentId: nextDocumentId,
+            plugins: shared.pluginStorage,
+          }).plugins
+    if (replacing) {
+      history.clear()
+      knowledgeGraphLayout = { positions: new Map(), alpha: 0 }
+    }
+    const mapGraph = materialize(graph, workspace)
+    store.setState({
+      graph,
+      workspace,
+      pluginStorage,
+      documentId: nextDocumentId,
+      mapGraph,
+      selected: reconcileSelection(mapGraph, state.selected),
+      graphHighlight: pruneGraphHighlight(workspace, state.graphHighlight),
+      hoveredConceptId: pruneHoveredConcept(graph, state.hoveredConceptId),
+      history: history.flags(),
+    })
   }
   return {
     store: nessoStore,
     previewOperations,
     setPersistenceIssues,
     setWritesPaused,
+    applyRemote,
+    isRestoring: () => restoring,
+    writesPaused: () => writesPaused,
     registerVocab,
     registerRenderer,
     getRenderer,

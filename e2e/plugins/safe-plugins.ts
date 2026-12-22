@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import { app } from 'electron'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
-import { connectPlugins } from '../../electron/plugins.ts'
-import { createPluginStorage } from '../../electron/plugin-storage/index.ts'
+import { viewportKey, type WorkspaceState } from '@nesso-how/core'
+import { connectPlugins } from '../../electron/plugins/plugins.ts'
+import { createPluginStorage } from '../../electron/plugins/storage/index.ts'
 import { appUrl, createTrustedRequest } from '../../electron/ipc.ts'
 import { preparePluginPackage } from '@nesso-how/plugin/package'
-import { openFixtureWorkspace, type CheckContext } from '../helpers.ts'
+import { openFixtureWorkspace, waitFor, type CheckContext } from '../helpers.ts'
+import { pluginApiVersion } from '@nesso-how/plugin/runtime'
 
 export async function verifySafePlugins({ window, url }: CheckContext) {
   assert.ok(process.argv.includes('--safe-plugins'))
@@ -16,7 +18,14 @@ export async function verifySafePlugins({ window, url }: CheckContext) {
     manifest: {
       name: 'test-safe-plugins',
       version: '1.0.0',
-      nesso: { apiVersion: 4, kind: 'actions', entry: 'index.js', writes: [], capabilities: [] },
+      nesso: {
+        apiVersion: pluginApiVersion,
+        kind: 'extension',
+        entry: 'index.js',
+        writes: [],
+        capabilities: [],
+        commands: [{ id: 'run', label: { en: 'Run' } }],
+      },
       i18n: {
         metadata: {
           name: { en: 'Safe mode probe' },
@@ -37,7 +46,14 @@ export async function verifySafePlugins({ window, url }: CheckContext) {
   const before = await readFile(filename, 'utf8')
   connectPlugins(createTrustedRequest(appUrl(false)))
   const { saved, evaluate } = await openFixtureWorkspace({ window, url })
-  const document = structuredClone(saved.get('document'))
+  const initialViewportKey = viewportKey('concept-map', 'coffee')
+  const document = structuredClone(
+    await waitFor(
+      async () =>
+        saved.get('document') as { view: Pick<WorkspaceState, 'viewports'> | null } | undefined,
+      (record) => Boolean(record?.view?.viewports[initialViewportKey]),
+    ),
+  )
   await evaluate(`document.querySelector('[data-settings-trigger]').click()`)
   await evaluate(
     `const plugins = [...document.querySelectorAll('.settings-sidebar button')].find(button => button.textContent.trim() === 'Plugins'); plugins.click()`,
@@ -48,7 +64,7 @@ export async function verifySafePlugins({ window, url }: CheckContext) {
     await evaluate<number>(
       `[...document.querySelectorAll('.plugin-row')].filter(row => row.getClientRects().length).length`,
     ),
-    8,
+    7,
   )
   assert.equal(
     await evaluate<boolean>(

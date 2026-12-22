@@ -17,5 +17,10 @@
     "urn:nesso:example:disrupts": "pode atrapalhar",
     "urn:nesso:example:supports": "favorece"
   },
-  "viewNames": { "coffee": "Café", "energy": "Energia", "rest": "Descanso" }
+  "mapNames": { "coffee": "Café", "energy": "Energia", "rest": "Descanso" },
+  "mapNotes": {
+    "coffee": "Uma visão geral de como um café pela manhã repercute ao longo do dia. Ele aumenta a energia, e a energia ajuda o foco, mas também pode atrapalhar o sono, do qual o foco também depende. Os outros dois mapas seguem cada caminho separadamente.",
+    "energy": "O caminho curto do café ao foco. O café aumenta a energia por algumas horas, e essa energia ajuda você a se manter na tarefa. É o efeito que você percebe na hora.",
+    "rest": "O caminho mais lento do café ao foco. Um café no fim do dia pode atrapalhar o sono, e é o sono que favorece o foco no dia seguinte. É o efeito que passa despercebido com mais facilidade."
+  }
 }

@@ -1,8 +1,10 @@
 import { CancellationToken } from 'builder-util-runtime'
 import type { AppUpdater } from 'electron-updater'
-import type { AutoUpdater } from 'electron'
+import type { AutoUpdater, IpcMain, WebContents } from 'electron'
 import { gt } from 'semver'
 import { ElectronError } from './errors.ts'
+import type { TrustedRequest } from './ipc.ts'
+import { logError, logInfo } from './logs.ts'
 
 export type UpdateState = {
   status: 'downloading' | 'ready' | 'saving' | 'installing'
@@ -10,14 +12,16 @@ export type UpdateState = {
   error?: 'download' | 'save' | 'install'
 } | null
 
+export type UpdateCheck = UpdateState | 'failed'
+
 export type UpdateBridge = {
   subscribe: (listener: (state: UpdateState) => void) => () => void
+  check: () => Promise<UpdateCheck>
   restart: () => void
   startupComplete: () => void
   beforeInstall: (save: () => Promise<boolean>, confirm: () => Promise<boolean>) => () => void
 }
 
-export const INSTALL_FEEDBACK_MS = 1_000
 export const INSTALL_TIMEOUT_MS = 30_000
 export const CONFIRM_TIMEOUT_MS = 10 * 60 * 1000
 export const STARTUP_CHECK_FALLBACK_MS = 60_000
@@ -29,7 +33,7 @@ export function connectUpdates(
   installOnQuit = false,
 ) {
   let state: UpdateState = null
-  let checking = false
+  let checking: Promise<boolean> | undefined
   let download: CancellationToken | undefined
   let progress = false
   let installTimer: ReturnType<typeof setTimeout> | undefined
@@ -37,13 +41,17 @@ export function connectUpdates(
   updater.autoInstallOnAppQuit = installOnQuit
   updater.allowDowngrade = false
 
-  const publish = (next: UpdateState) => {
+  const publish = (next: NonNullable<UpdateState>) => {
     state = next
+    logInfo('update', next)
     notify(state)
   }
   const idle = () => !state || state.status === 'ready' || state.error === 'download'
+  let failure: unknown
   const fail = (error: unknown) => {
-    console.error(
+    if (error === failure) return
+    failure = error
+    logError(
       new ElectronError([
         { path: 'update', message: error instanceof Error ? error.message : String(error) },
       ]),
@@ -92,16 +100,21 @@ export function connectUpdates(
       publish({ status: 'ready', version: state.version })
   })
 
-  const check = async () => {
-    if (!idle() || checking || download) return
-    checking = true
+  const run = async () => {
     try {
       await updater.checkForUpdates()
+      return true
     } catch (error) {
       fail(error)
-    } finally {
-      checking = false
+      return false
     }
+  }
+  const check = () => {
+    if (!idle() || download) return Promise.resolve(true)
+    checking ??= run().finally(() => {
+      checking = undefined
+    })
+    return checking
   }
   let started = false
   const start = () => {
@@ -125,7 +138,10 @@ export function connectUpdates(
 
   return {
     getState: () => state,
+    installing: () => state?.status === 'saving' || state?.status === 'installing',
     start,
+    check: async (): Promise<UpdateCheck> =>
+      state?.status === 'ready' || (await check()) ? state : 'failed',
     restart: () => {
       if (state?.status !== 'ready') return
       const { version } = state
@@ -140,18 +156,50 @@ export function connectUpdates(
       clearTimeout(installTimer)
       if (!saved) return publish({ ...state, status: 'ready', error: 'save' })
       publish({ ...state, status: 'installing' })
+      try {
+        updater.quitAndInstall()
+      } catch (error) {
+        return fail(error)
+      }
       installTimer = setTimeout(() => {
-        try {
-          updater.quitAndInstall()
-        } catch (error) {
-          return fail(error)
-        }
         if (state?.status === 'installing')
-          installTimer = setTimeout(
-            () => fail(new ElectronError([{ path: 'update', message: 'Update did not restart' }])),
-            INSTALL_TIMEOUT_MS,
-          )
-      }, INSTALL_FEEDBACK_MS)
+          fail(new ElectronError([{ path: 'update', message: 'Update did not restart' }]))
+      }, INSTALL_TIMEOUT_MS)
     },
   }
+}
+
+export function broadcastUpdateState(
+  windows: () => readonly { webContents: Pick<WebContents, 'send'> }[],
+): (state: UpdateState) => void {
+  return (state) => {
+    for (const { webContents } of windows()) {
+      webContents.send('update:state', state)
+      if (state?.status === 'saving') webContents.send('update:prepare')
+    }
+  }
+}
+
+export function connectUpdateIpc(
+  ipc: Pick<IpcMain, 'on' | 'handle'>,
+  trusted: TrustedRequest,
+  updates: ReturnType<typeof connectUpdates>,
+  canRestart: () => boolean,
+): void {
+  ipc.on('update:subscribe', (event) => {
+    if (trusted(event)) event.sender.send('update:state', updates.getState())
+  })
+  ipc.handle('update:check', (event) => (trusted(event) ? updates.check() : 'failed'))
+  ipc.on('update:startup-complete', (event) => {
+    if (trusted(event)) updates.start()
+  })
+  ipc.on('update:restart', (event) => {
+    if (trusted(event) && canRestart()) updates.restart()
+  })
+  ipc.on('update:confirming', (event) => {
+    if (trusted(event)) updates.confirming()
+  })
+  ipc.on('update:install', (event, saved: unknown) => {
+    if (trusted(event)) updates.install(saved === true)
+  })
 }

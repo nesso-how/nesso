@@ -1,4 +1,4 @@
-import type { Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { ArrowRight, BookOpen, ExternalLink, GitFork, Globe, MessageCircle } from 'lucide-react'
 import { useTranslation } from '@/i18n'
 import appPackage from '../../../package.json'
@@ -7,16 +7,26 @@ import { releasesUrl } from '../../../shared/link-policy.ts'
 export function About({
   titleRef,
   onDiscover,
+  whatsNew,
+  update,
 }: {
   titleRef: Ref<HTMLHeadingElement>
   onDiscover: () => void
+  whatsNew: ReactNode
+  update: ReactNode
 }) {
   const t = useTranslation()
   return (
     <div className="about">
-      <h2 ref={titleRef} tabIndex={-1} className="outline-none">
-        <img src="/logo.svg" width="148" height="32" alt="Nesso" />
-      </h2>
+      <div className="settings-page-header">
+        <h2 ref={titleRef} tabIndex={-1} className="outline-none">
+          <img src="/logo.svg" width="85" height="20" alt="Nesso" />
+        </h2>
+        {update}
+      </div>
+      <a className="about-version" href={releasesUrl} target="_blank" rel="noopener noreferrer">
+        v{appPackage.version} <ExternalLink size={12} aria-hidden="true" />
+      </a>
       <p className="about-description">{t('aboutDescription')}</p>
       <div className="about-links">
         <a href="https://nesso.how" target="_blank" rel="noopener noreferrer">
@@ -68,9 +78,7 @@ export function About({
         >
           {t('aboutLicense')}
         </a>
-        <a href={releasesUrl} target="_blank" rel="noopener noreferrer">
-          v{appPackage.version}
-        </a>
+        {whatsNew}
       </div>
     </div>
   )

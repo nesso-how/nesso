@@ -1,5 +1,7 @@
 {
   "groupRelations": "Group relations",
+  "resetCurve": "Reset curve",
+  "bendInstructions": "Drag to bend. Double-click restores the automatic curve.",
   "ungroupRelations": "Ungroup relations",
   "fitView": "Fit view",
   "lockInteractions": "Lock interactions",
@@ -16,9 +18,13 @@
   "paste": "Paste",
   "bold": "Bold",
   "italic": "Italic",
+  "strikethrough": "Strikethrough",
   "connectTo": "Connect to {{name}}",
   "connectFrom": "Connect from {{name}}",
   "editConceptLabel": "Edit concept label",
+  "labelCharactersRemaining_one": "{{count}} character left",
+  "labelCharactersRemaining_other": "{{count}} characters left",
+  "labelLengthLimitReached": "Label limit reached ({{limit}} characters). Use concept notes for longer text.",
   "nodeSelectionInstructions": "Press Enter or Space to select a concept. Press Delete to remove it or Escape to clear the selection.",
   "relationInstructions": "Press Enter or Space to select a relation. Press Delete to remove it or Escape to clear the selection.",
   "relationFromTo": "Relation from {{source}} to {{target}}",
@@ -28,9 +34,7 @@
   "shortcutRename": "Rename selected concept",
   "shortcutBold": "Toggle bold",
   "shortcutItalic": "Toggle italic",
+  "shortcutStrikethrough": "Toggle strikethrough",
   "shortcutFitView": "Fit view",
-  "rearrangeSelection": "Rearrange selection",
-  "rearrangeView": "Rearrange view",
-  "shortcutRearrange": "Rearrange selection or view",
   "reuseConcept": "Use an existing concept"
 }

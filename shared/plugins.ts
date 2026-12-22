@@ -17,13 +17,13 @@ export type InstalledPlugin = PreparedPlugin & {
 export type IncompatiblePlugin = Pick<
   InstalledPlugin,
   'name' | 'version' | 'author' | 'repository' | 'i18n' | 'contentId' | 'enabled' | 'npmIntegrity'
-> & { readonly kind: PluginManifest['kind']; readonly apiVersion: number }
+> & { readonly kind: PluginManifest['kind']; readonly apiVersion: string }
 export type NpmPlugin = Pick<
   PreparedPlugin,
   'name' | 'version' | 'author' | 'repository' | 'nesso' | 'i18n'
 >
 export type PluginAccess = Pick<
-  Extract<PluginManifest, { readonly kind: 'actions' }>,
+  Extract<PluginManifest, { readonly kind: 'extension' }>,
   'writes' | 'capabilities'
 >
 export type PluginApproval = {

@@ -1,11 +1,15 @@
-import { PluginError, type NessoOperation } from '@nesso-how/plugin'
-import type { ActionContribution } from '@nesso-how/plugin/runtime'
-import { newIri, parseGraph, type Concept, type Position } from '@nesso-how/schema'
+import {
+  createId,
+  PluginError,
+  type ExtensionContributions,
+  type PluginOperation,
+} from '@nesso-how/plugin'
+import { parseGraph, type Concept, type Position } from '@nesso-how/schema'
 import source from '../package.json' with { type: 'json' }
 
 const { i18n } = source
 
-export function deriveViewName(fileName: string): string {
+export function deriveMapName(fileName: string): string {
   const base = fileName.replace(/\.(jsonld|json)$/i, '')
   const stripped = base.toLowerCase().startsWith('nesso-') ? base.slice(6) : base
   const spaced = stripped.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -15,51 +19,67 @@ export function deriveViewName(fileName: string): string {
 }
 
 export function buildImportOperations(
-  { graph, views }: ReturnType<typeof parseGraph>,
-  activeViewId: string | null,
-  viewName: string,
-): NessoOperation[] {
+  { graph, maps }: ReturnType<typeof parseGraph>,
+  activeMapId: string | null,
+  mapName: string,
+): PluginOperation[] {
   if (graph.concepts.length === 0) return []
-  const ids = new Map(graph.concepts.map((concept) => [concept.id, newIri()]))
+  const ids = new Map(graph.concepts.map((concept) => [concept.id, createId()]))
   const concepts = new Map(graph.concepts.map((concept) => [concept.id, concept]))
-  const listed = new Set(views.flatMap(({ members }) => members.map(({ id }) => id)))
+  const listed = new Set(maps.flatMap(({ members }) => members.map(({ id }) => id)))
   const added = new Set<string>()
-  const operations: NessoOperation[] = []
+  const operations: PluginOperation[] = []
   const add = (concept: Concept, position?: Position) => {
     const id = ids.get(concept.id)!
     added.add(concept.id)
     operations.push(
-      { kind: 'selection.set', value: [] },
       { kind: 'concept.add', id, ...(position ? { position: { ...position } } : {}) },
       { kind: 'concept.label', id, value: concept.label },
     )
     if (concept.notes !== undefined)
       operations.push({ kind: 'concept.notes', id, value: concept.notes })
   }
+  const types = new Map(graph.relationTypes.map((type) => [type.id, type]))
+  const pending = new Set(graph.relations)
+  const connect = () => {
+    for (const relation of pending) {
+      if (!added.has(relation.source) || !added.has(relation.target)) continue
+      pending.delete(relation)
+      const type = types.get(relation.predicate)
+      if (type && relation.source !== relation.target)
+        operations.push({
+          kind: 'relation.connect',
+          source: ids.get(relation.source)!,
+          target: ids.get(relation.target)!,
+          type,
+        })
+    }
+  }
   for (const concept of graph.concepts) {
     if (listed.has(concept.id)) continue
     add(concept)
-    if (activeViewId !== null)
+    if (activeMapId !== null)
       operations.push({
-        kind: 'view.membership',
-        viewId: activeViewId,
+        kind: 'map.membership',
+        mapId: activeMapId,
         conceptId: ids.get(concept.id)!,
         included: false,
       })
   }
-  for (const view of views) {
-    const viewId = newIri()
+  for (const map of maps) {
+    const mapId = createId()
     operations.push({
-      kind: 'view.create',
-      id: viewId,
-      name: view.name.trim() || viewName,
+      kind: 'map.create',
+      id: mapId,
+      name: map.name.trim() || mapName,
       conceptIds: [],
     })
-    for (const member of view.members) {
+    if (map.notes) operations.push({ kind: 'map.notes', id: mapId, value: map.notes })
+    for (const member of map.members) {
       const id = ids.get(member.id)!
       if (added.has(member.id))
         operations.push(
-          { kind: 'view.membership', viewId, conceptId: id, included: true },
+          { kind: 'map.membership', mapId, conceptId: id, included: true },
           { kind: 'concept.position', id, value: { ...member.position } },
         )
       else add(concepts.get(member.id)!, member.position)
@@ -69,16 +89,23 @@ export function buildImportOperations(
         operations.push({ kind: 'concept.bold', id, value: member.bold })
       if (member.italic !== undefined)
         operations.push({ kind: 'concept.italic', id, value: member.italic })
+      if (member.strikethrough !== undefined)
+        operations.push({ kind: 'concept.strikethrough', id, value: member.strikethrough })
+    }
+    connect()
+    for (const relation of map.relationBends ?? []) {
+      const type = types.get(relation.predicate)
+      if (type)
+        operations.push({
+          kind: 'relation.connect',
+          source: ids.get(relation.source)!,
+          target: ids.get(relation.target)!,
+          type,
+          bend: relation.bend,
+        })
     }
   }
-  const types = new Map(graph.relationTypes.map((type) => [type.id, type]))
-  for (const relation of graph.relations) {
-    const source = ids.get(relation.source)
-    const target = ids.get(relation.target)
-    if (!source || !target || source === target) continue
-    const type = types.get(relation.predicate)
-    if (type) operations.push({ kind: 'relation.connect', source, target, type })
-  }
+  connect()
   operations.push({ kind: 'selection.set', value: [] })
   return operations
 }
@@ -90,29 +117,29 @@ class ImportError extends PluginError {
   }
 }
 
-export const create = (): readonly ActionContribution[] => [
-  {
-    id: 'import',
-    label: i18n.label,
-    icon: 'upload',
-    run: async ({ document, files }) => {
-      const file = await files.open({
-        extensions: ['jsonld', 'json'],
-        mimeTypes: ['application/ld+json', 'application/json'],
-      })
-      if (!file) return
-      const state = await document.refresh()
-      let operations: NessoOperation[]
-      try {
-        operations = buildImportOperations(
-          parseGraph(JSON.parse(file.text)),
-          state.workspace.activeViewId,
-          deriveViewName(file.name),
-        )
-      } catch {
-        throw new ImportError()
-      }
-      await document.applyOperations(operations)
+export const create = (): ExtensionContributions => ({
+  commands: [
+    {
+      id: 'import',
+      run: async ({ document, files }) => {
+        const file = await files.open({
+          extensions: ['jsonld', 'json'],
+          mimeTypes: ['application/ld+json', 'application/json'],
+        })
+        if (!file) return
+        const state = await document.refresh()
+        let operations: PluginOperation[]
+        try {
+          operations = buildImportOperations(
+            parseGraph(JSON.parse(file.text)),
+            state.workspace.activeMapId,
+            deriveMapName(file.name),
+          )
+        } catch {
+          throw new ImportError()
+        }
+        await document.applyOperations(operations)
+      },
     },
-  },
-]
+  ],
+})

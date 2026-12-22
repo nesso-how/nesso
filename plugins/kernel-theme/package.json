@@ -1,6 +1,6 @@
 {
   "name": "@nesso-how/kernel-theme",
-  "version": "1.0.0-beta.21",
+  "version": "1.0.0-beta.51",
   "license": "MIT",
   "files": [
     "dist/definition.json"
@@ -32,16 +32,16 @@
         "zh-CN": "通过 Kernel 主题呈现 Nesso 的视觉风格。"
       },
       "documentation": {
-        "en": "Kernel supplies the app's light theme tokens. It does not change your graph or views.",
-        "es": "Kernel proporciona los tokens del tema claro de la app. No modifica tu grafo ni tus vistas.",
-        "it": "Kernel fornisce i token del tema chiaro dell’app. Non modifica il grafo o le viste.",
-        "pt-BR": "Kernel fornece os tokens do tema claro do aplicativo. Ele não altera seu grafo nem suas visualizações.",
-        "zh-CN": "Kernel 提供应用的浅色主题设计变量，不会改变你的图谱或视图。"
+        "en": "Kernel supplies the app's light and dark theme tokens. It does not change your graph or maps.",
+        "es": "Kernel proporciona los tokens de los temas claro y oscuro de la app. No modifica tu grafo ni tus mapas.",
+        "it": "Kernel fornisce i token dei temi chiaro e scuro dell’app. Non modifica il grafo o le mappe.",
+        "pt-BR": "Kernel fornece os tokens dos temas claro e escuro do aplicativo. Ele não altera seu grafo nem seus mapas.",
+        "zh-CN": "Kernel 提供应用的浅色和深色主题设计变量，不会改变你的图谱或导图。"
       }
     }
   },
   "nesso": {
-    "apiVersion": 4,
+    "apiVersion": "10.0",
     "kind": "theme",
     "entry": "dist/definition.json",
     "writes": [],

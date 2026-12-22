@@ -2,7 +2,7 @@ import { newIri, relationKey, type RelationType } from '@nesso-how/schema'
 import { resolveRelationTypeLabel } from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
 import { maxConceptLabelLength, maxRelationLabelLength } from '@/store/settings'
-import { useMemo, useRef, useState, type RefObject } from 'react'
+import { useId, useMemo, useRef, useState, type RefObject } from 'react'
 import type { ConceptMapHandle } from '@nesso-how/concept-map'
 import {
   Autocomplete,
@@ -10,22 +10,23 @@ import {
   AutocompleteItem,
   AutocompletePopup,
   Button,
+  CharacterLimitHint,
   ContextLabel,
   Input,
   Label,
-  MarkdownInput,
 } from '@nesso-how/ui'
-import { ArrowUpDown, Trash2 } from 'lucide-react'
-import { ViewDetails } from './ViewDetails'
-import { ConceptViews } from './ConceptViews'
+import { ArrowUpDown, ChevronLeft, Trash2 } from 'lucide-react'
+import { MapDetails } from './MapDetails'
+import { ConceptMaps } from './ConceptMaps'
 import { ConceptConnections } from './ConceptConnections'
+import { ConnectionArrow } from './RelationPhrase'
+import { showConcept, useConceptTrail } from './concept-trail'
 import { ConceptColor } from './ConceptColor'
-import { InspectorSection } from './InspectorSection'
 import { DeleteConceptsDialog } from './DeleteConceptsDialog'
 import { nessoStore, useNessoStore } from '@/store'
 import type { HostStore } from '@/store/types'
 import { useTranslation } from '@/i18n'
-import { openNotesLink } from './notes-link'
+import { NotesField } from './NotesField'
 import { relationSelection, relationTypeOperations } from '@/graph/relation-selection'
 import { deleteOperations, deletionNeedsConfirmation } from '@/graph/commands'
 
@@ -51,6 +52,7 @@ function RelationInput({
   autoFocus?: boolean
 }) {
   const t = useTranslation()
+  const hintId = useId()
   const [value, setValue] = useState(label)
   const [open, setOpen] = useState(false)
   const [error, setError] = useState(false)
@@ -58,6 +60,17 @@ function RelationInput({
   const query = value.trim().toLowerCase()
   const visible = relationTypes.filter(
     (item) => item.id !== typeId && !taken.has(item.id) && item.label.toLowerCase().includes(query),
+  )
+  const suggesting = !readonly && open && visible.length > 0
+  const hint = !readonly && (
+    <CharacterLimitHint
+      id={hintId}
+      length={value.length}
+      maxLength={maxRelationLabelLength}
+      remainingText={(count) => t('labelCharactersRemaining', { count })}
+      limitText={t('relationLabelLengthLimitReached', { limit: maxRelationLabelLength })}
+      className={suggesting ? 'sticky top-0 z-10 bg-popover px-2.5 py-1.5' : undefined}
+    />
   )
   const choose = (id: string, next: string) => {
     if (taken.has(id)) {
@@ -94,13 +107,13 @@ function RelationInput({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor="relation-label">{t('relation')}</Label>
+      <Label htmlFor="relation-label">{t('name')}</Label>
       <Autocomplete.Root
         items={relationTypes}
         filteredItems={visible}
         itemToStringValue={(item) => item.label}
         value={value}
-        open={!readonly && open && visible.length > 0}
+        open={suggesting}
         onOpenChange={setOpen}
         onValueChange={(next, details) => {
           if (readonly) return
@@ -119,6 +132,7 @@ function RelationInput({
             autoFocus={autoFocus}
             readOnly={readonly}
             maxLength={maxRelationLabelLength}
+            aria-describedby={readonly ? undefined : hintId}
             aria-invalid={Boolean(error)}
             render={<Input className="pr-7" />}
             onBlur={(event) => save(event.currentTarget.value)}
@@ -130,6 +144,7 @@ function RelationInput({
           <AutocompleteClear disabled={readonly} aria-label={t('clearRelation')} />
         </div>
         <AutocompletePopup>
+          {suggesting && hint}
           <Autocomplete.List>
             {(item: Readonly<RelationType>) => (
               <AutocompleteItem
@@ -147,6 +162,7 @@ function RelationInput({
           </Autocomplete.List>
         </AutocompletePopup>
       </Autocomplete.Root>
+      {!suggesting && hint}
       {error && (
         <p role="alert" className="text-xs text-destructive">
           {t('ambiguousRelation')}
@@ -170,11 +186,12 @@ export function Inspector({
   renderer?: RefObject<ConceptMapHandle | null>
 }) {
   const t = useTranslation(store)
-  const textGroup = useRef<string | undefined>(undefined)
+  const conceptLabelHintId = useId()
+  const labelGroup = useRef<string | undefined>(undefined)
   const [confirming, setConfirming] = useState(false)
   const graph = useNessoStore((state) => state.graph, store)
   const selected = useNessoStore((state) => state.selected, store)
-  const viewGraph = useNessoStore((state) => state.viewGraph, store)
+  const mapGraph = useNessoStore((state) => state.mapGraph, store)
   const vocabs = useNessoStore((state) => state.vocabs, store)
   const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale, store)
   const activeVocabId = useNessoStore((state) => state.preferences.activeVocabId, store)
@@ -191,23 +208,29 @@ export function Inspector({
   const conceptIds = selected.filter((item) => item.kind === 'concept').map((item) => item.id)
   const relationCount = selected.length - conceptIds.length
   const visibleIds = useMemo(
-    () => new Set(viewGraph.concepts.map((concept) => concept.id)),
-    [viewGraph.concepts],
+    () => new Set(mapGraph.concepts.map((concept) => concept.id)),
+    [mapGraph.concepts],
   )
   const outsideCount = conceptIds.filter((id) => !visibleIds.has(id)).length
-  const styled = viewGraph.concepts.filter(
+  const styled = mapGraph.concepts.filter(
     (concept) => concept.position && conceptIds.includes(concept.id),
   )
   const concept =
     item?.kind === 'concept' ? graph.concepts.find((concept) => concept.id === item.id) : undefined
+  const activeMapId = useNessoStore((state) => state.workspace.activeMapId, store)
+  const trail = useConceptTrail(concept?.id, activeMapId)
+  const back = () => {
+    const id = trail.back()
+    if (id !== undefined) showConcept(store, id, renderer)
+  }
+  const previous =
+    trail.previous === undefined
+      ? undefined
+      : graph.concepts.find((concept) => concept.id === trail.previous)
   const selectedEdges = relationSelection(graph, selected)
   const selectedEdge = selectedEdges[0]
-  const labels = (ids: readonly string[]) =>
-    [...new Set(ids)]
-      .map((id) => graph.concepts.find((concept) => concept.id === id)?.label ?? '?')
-      .join(', ')
-  const sourceLabel = labels(selectedEdges.map(({ source }) => source))
-  const targetLabel = labels(selectedEdges.map(({ target }) => target))
+  const conceptName = (id: string) =>
+    graph.concepts.find((concept) => concept.id === id)?.label || t('concept')
   const selectedRelationId = selectedEdge?.predicate
   const selectedRelationLabel =
     selectedRelationId === activeVocab?.defaultTypeId
@@ -244,10 +267,27 @@ export function Inspector({
       className="nesso-scroll flex h-full flex-col gap-[26px] overflow-y-auto bg-background px-5 py-6 text-sm"
     >
       {selected.length > 0 && (
-        <ContextLabel>{t(selectedEdge ? 'relation' : item ? item.kind : 'selection')}</ContextLabel>
+        <div className="-my-2 flex min-h-8 items-center gap-2">
+          {previous ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ml-2 min-w-0 pl-1"
+              aria-label={t('backTo', { name: previous.label })}
+              onClick={back}
+            >
+              <ChevronLeft />
+              <span className="truncate">{previous.label}</span>
+            </Button>
+          ) : (
+            <ContextLabel>
+              {t(selectedEdge ? 'relation' : item ? item.kind : 'selection')}
+            </ContextLabel>
+          )}
+        </div>
       )}
       {selected.length === 0 ? (
-        <ViewDetails store={store} readonly={readonly} />
+        <MapDetails store={store} readonly={readonly} />
       ) : selected.length > 1 && !selectedEdge ? (
         <div className="flex flex-col gap-1.5">
           <p className="text-xs text-muted-foreground">
@@ -271,54 +311,57 @@ export function Inspector({
             <p className="text-xs text-muted-foreground">{t('outsideConcept')}</p>
           )}
           <div className="flex flex-col gap-1.5">
-            <Label>{t('label')}</Label>
+            <Label htmlFor="concept-label">{t('name')}</Label>
             <Input
               key={concept.id}
               id="concept-label"
+              className="h-9 text-[15px] font-medium"
               maxLength={maxConceptLabelLength}
+              aria-describedby={readonly ? undefined : conceptLabelHintId}
               data-document-edit
               value={concept.label}
               readOnly={readonly}
               onFocus={() => {
-                textGroup.current = newIri()
+                labelGroup.current = newIri()
               }}
               onBlur={() => {
-                textGroup.current = undefined
+                labelGroup.current = undefined
               }}
               onChange={(event) => {
                 if (!readonly)
                   store.setConceptLabel(
                     concept.id,
                     event.target.value,
-                    (textGroup.current ??= newIri()),
+                    (labelGroup.current ??= newIri()),
                   )
               }}
             />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="concept-notes">{t('notes')}</Label>
-            <MarkdownInput
-              key={concept.id}
-              id="concept-notes"
-              className="max-h-[50vh]"
-              aria-label={t('notes')}
-              placeholder={t('notesPlaceholder')}
-              value={concept.notes ?? ''}
-              readOnly={readonly}
-              history="focus"
-              onFocus={() => {
-                textGroup.current = newIri()
-              }}
-              onBlur={() => {
-                textGroup.current = undefined
-              }}
-              onOpenLink={(url) => openNotesLink(url, t('notesLinkOpenFailed'))}
-              onChange={(value) => {
-                if (!readonly)
-                  store.setConceptNotes(concept.id, value, (textGroup.current ??= newIri()))
-              }}
+            {!readonly && (
+              <CharacterLimitHint
+                id={conceptLabelHintId}
+                length={concept.label.length}
+                maxLength={maxConceptLabelLength}
+                remainingText={(count) => t('labelCharactersRemaining', { count })}
+                limitText={t('labelLengthLimitReached', { limit: maxConceptLabelLength })}
+              />
+            )}
+            <ConceptMaps
+              key={`maps:${concept.id}`}
+              store={store}
+              conceptIds={conceptIds}
+              readonly={readonly}
+              renderer={renderer}
             />
           </div>
+          <NotesField
+            key={concept.id}
+            store={store}
+            id="concept-notes"
+            value={concept.notes ?? ''}
+            placeholder={t('notesPlaceholder')}
+            readonly={readonly}
+            onChange={(value, group) => store.setConceptNotes(concept.id, value, group)}
+          />
         </section>
       ) : selectedEdge ? (
         <section className="flex flex-col gap-[26px]">
@@ -338,40 +381,39 @@ export function Inspector({
             readonly={readonly}
             autoFocus={focusRelation}
           />
-          <InspectorSection store={store} id="inspector.nodes" title={t('nodes')}>
-            <div className="mt-2 space-y-3">
-              <div className="flex flex-col gap-1">
-                <span className="font-mono text-[10px] leading-[14px] text-muted-foreground">
-                  {t('from')}
-                </span>
-                <span className="text-[13px] leading-[19px] break-words">{sourceLabel}</span>
-              </div>
-              <div className="flex flex-col gap-1">
-                <span className="font-mono text-[10px] leading-[14px] text-muted-foreground">
-                  {t('to')}
-                </span>
-                <span className="text-[13px] leading-[19px] break-words">{targetLabel}</span>
-              </div>
-              <Button
-                variant="outline"
-                className="w-full justify-start"
-                disabled={readonly || relationTypeOnly || invertedExists}
-                onClick={() => {
-                  store.applyOperations(
-                    selectedEdges.map((edge) => ({
-                      kind: 'relation.reconnect',
-                      id: relationKey(edge),
-                      source: edge.target,
-                      target: edge.source,
-                    })),
-                  )
-                }}
-              >
-                <ArrowUpDown />
-                {t('invertRelation')}
-              </Button>
-            </div>
-          </InspectorSection>
+          <div className="space-y-3">
+            <dl className="flex flex-col gap-1.5">
+              <dt className="text-xs leading-4 text-muted-foreground">{t('concepts')}</dt>
+              {selectedEdges.map((edge) => (
+                <dd
+                  key={relationKey(edge)}
+                  className="flex items-start gap-2 text-[13px] leading-[19px]"
+                >
+                  <span className="min-w-0 wrap-anywhere">{conceptName(edge.source)}</span>
+                  <ConnectionArrow outgoing label={t('to')} className="mt-[3.5px] size-3" />
+                  <span className="min-w-0 wrap-anywhere">{conceptName(edge.target)}</span>
+                </dd>
+              ))}
+            </dl>
+            <Button
+              variant="outline"
+              className="w-full justify-start"
+              disabled={readonly || relationTypeOnly || invertedExists}
+              onClick={() => {
+                store.applyOperations(
+                  selectedEdges.map((edge) => ({
+                    kind: 'relation.reconnect',
+                    id: relationKey(edge),
+                    source: edge.target,
+                    target: edge.source,
+                  })),
+                )
+              }}
+            >
+              <ArrowUpDown />
+              {t('invertRelation')}
+            </Button>
+          </div>
         </section>
       ) : null}
       {conceptIds.length > 0 && styled.length === conceptIds.length && (
@@ -387,24 +429,28 @@ export function Inspector({
           key={`connections:${concept.id}`}
           store={store}
           conceptId={concept.id}
-          defaultTypeId={activeVocab?.defaultTypeId}
           readonly={readonly}
           renderer={renderer}
+          onFollow={trail.follow}
         />
+      )}
+      {!concept && conceptIds.length > 0 && (
+        <section className="flex flex-col gap-1.5">
+          <ContextLabel>{t('maps')}</ContextLabel>
+          <ConceptMaps
+            key={JSON.stringify(conceptIds)}
+            store={store}
+            conceptIds={conceptIds}
+            readonly={readonly}
+            renderer={renderer}
+          />
+        </section>
       )}
       {conceptIds.length > 0 && (
-        <ConceptViews
-          key={JSON.stringify(conceptIds)}
-          store={store}
-          conceptIds={conceptIds}
-          readonly={readonly}
-        />
-      )}
-      {concept && (
         <Button
           variant="outline"
           className="w-full justify-start"
-          disabled={readonly || graph.concepts.length <= 1}
+          disabled={readonly || conceptIds.length >= graph.concepts.length}
           onClick={() => {
             const state = store.getState()
             if (deletionNeedsConfirmation(state)) setConfirming(true)

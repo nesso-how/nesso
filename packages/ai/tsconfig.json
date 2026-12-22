@@ -15,5 +15,5 @@
   },
   "include": ["src"],
   "exclude": ["src/**/*.test.ts"],
-  "references": [{ "path": "../i18n" }]
+  "references": [{ "path": "../core" }]
 }

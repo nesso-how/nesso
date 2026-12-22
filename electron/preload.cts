@@ -1,16 +1,12 @@
-import type { UpdateBridge, UpdateState } from './updates.js'
-import type { AiBridge } from './ai-bridge.js'
-import type { AiChatEvent } from '@nesso-how/ai'
-import type { McpBridge, McpEvent, McpState } from './mcp-bridge.js'
-import type { PersistenceBridge } from '../shared/persistence.js'
-import type { DataLocationBridge, DataLocationState } from '../shared/data-location.js'
-import type { FileBridge } from '../shared/files.js'
-import type { PluginBridge } from '../shared/plugins.js'
-import type { NotesLinkBridge } from '../shared/link-policy.js'
-import type { BackupBridge } from '../shared/backup.js'
-import type { MenuBridge, MenuCommand } from '../shared/menu.js'
+import type { DesktopBridges } from './bridges.js'
+import type { UpdateState } from './updates.js'
+import type { McpEvent, McpState } from './mcp/bridge.js'
+import type { DataLocationState } from '../shared/data-location.js'
+import type { MenuCommand } from '../shared/menu.js'
 
 const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron')
+const expose = <Name extends keyof DesktopBridges>(name: Name, bridge: DesktopBridges[Name]) =>
+  contextBridge.exposeInMainWorld(name, bridge)
 const beforeSave = (request: string, reply: string, save: () => Promise<boolean>) => {
   const prepare = async () => {
     const saved = await Promise.resolve()
@@ -36,7 +32,7 @@ const confirmSave =
     return confirm()
   }
 
-const updater: UpdateBridge = {
+expose('nessoUpdater', {
   subscribe: (listener) => {
     const receive = (_event: unknown, state: UpdateState) => listener(state)
     ipcRenderer.on('update:state', receive)
@@ -45,20 +41,29 @@ const updater: UpdateBridge = {
       ipcRenderer.removeListener('update:state', receive)
     }
   },
+  check: () => ipcRenderer.invoke('update:check'),
   restart: () => ipcRenderer.send('update:restart'),
   startupComplete: () => ipcRenderer.send('update:startup-complete'),
   beforeInstall: (save, confirm) =>
     beforeSave('update:prepare', 'update:install', confirmSave('update:confirming', save, confirm)),
-}
-contextBridge.exposeInMainWorld('nessoUpdater', updater)
+})
+let releaseStartup: ReturnType<DesktopBridges['nessoWhatsNew']['startup']> | undefined
+expose('nessoWhatsNew', {
+  startup: () => (releaseStartup ??= ipcRenderer.invoke('whats-new:startup')),
+})
+expose('nessoLog', {
+  error: (log) => ipcRenderer.send('logs:error', log),
+})
+expose('nessoAppearance', {
+  set: (value) => ipcRenderer.send('appearance:set', value),
+})
 let storageSession: Promise<number> | undefined
 const session = () => (storageSession ??= ipcRenderer.invoke('storage:session'))
-const persistence: PersistenceBridge = {
+expose('nessoPersistence', {
   read: async (section) => ipcRenderer.invoke('storage:read', section, await session()),
   write: async (section, value) =>
     ipcRenderer.invoke('storage:write', section, value, await session()),
-  backup: async () => ipcRenderer.invoke('storage:backup', await session()),
-  snapshot: async () => ipcRenderer.invoke('storage:snapshot', await session()),
+  backup: async (omittable) => ipcRenderer.invoke('storage:backup', omittable, await session()),
   beforeClose: (save, confirm) => {
     const stop = beforeSave(
       'storage:prepare',
@@ -68,9 +73,27 @@ const persistence: PersistenceBridge = {
     ipcRenderer.send('storage:ready')
     return stop
   },
-}
-contextBridge.exposeInMainWorld('nessoPersistence', persistence)
-const dataLocation: DataLocationBridge = {
+})
+expose('nessoSync', {
+  load: async () => ipcRenderer.invoke('sync:load', await session()),
+  save: async (record) => ipcRenderer.invoke('sync:save', await session(), record),
+  choose: async () => ipcRenderer.invoke('sync:choose', await session()),
+  open: async () => ipcRenderer.invoke('sync:open', await session()),
+  scan: async (folder, cursors) =>
+    ipcRenderer.invoke('sync:scan', await session(), folder, cursors),
+  readSnapshot: async (folder, device, sequence) =>
+    ipcRenderer.invoke('sync:read-snapshot', await session(), folder, device, sequence),
+  publish: async (publication) => ipcRenderer.invoke('sync:publish', await session(), publication),
+  backup: async (records) => ipcRenderer.invoke('sync:backup', await session(), records),
+  subscribe: (listener) => {
+    const receive = () => listener()
+    ipcRenderer.on('sync:changed', receive)
+    return () => {
+      ipcRenderer.removeListener('sync:changed', receive)
+    }
+  },
+})
+expose('nessoDataLocation', {
   getState: () => ipcRenderer.invoke('data-location:state'),
   choose: () => ipcRenderer.invoke('data-location:choose'),
   validate: (directory) => ipcRenderer.invoke('data-location:validate', directory),
@@ -96,9 +119,8 @@ const dataLocation: DataLocationBridge = {
       ipcRenderer.removeListener('data-location:prepare', prepare)
     }
   },
-}
-contextBridge.exposeInMainWorld('nessoDataLocation', dataLocation)
-const backups: BackupBridge = {
+})
+expose('nessoBackups', {
   automaticState: () => ipcRenderer.invoke('backup:automatic-state'),
   chooseDirectory: () => ipcRenderer.invoke('backup:directory'),
   useDefaultDirectory: () => ipcRenderer.invoke('backup:default-directory'),
@@ -107,19 +129,16 @@ const backups: BackupBridge = {
   choose: () => ipcRenderer.invoke('backup:choose'),
   restore: (id) => ipcRenderer.invoke('backup:restore', id),
   cancel: () => ipcRenderer.send('backup:cancel'),
-}
-contextBridge.exposeInMainWorld('nessoBackups', backups)
-const files: FileBridge = {
+})
+expose('nessoFiles', {
   open: (id, options) => ipcRenderer.invoke('files:open', id, options),
   save: (id, options) => ipcRenderer.invoke('files:save', id, options),
   cancel: (id) => ipcRenderer.send('files:cancel', id),
-}
-contextBridge.exposeInMainWorld('nessoFiles', files)
-const notesLinks: NotesLinkBridge = {
+})
+expose('nessoNotesLinks', {
   open: (url) => ipcRenderer.invoke('notes-link:open', url),
-}
-contextBridge.exposeInMainWorld('nessoNotesLinks', notesLinks)
-const menu: MenuBridge = {
+})
+expose('nessoMenu', {
   subscribe: (listener) => {
     const receive = (_event: unknown, command: MenuCommand) => listener(command)
     ipcRenderer.on('menu:command', receive)
@@ -136,10 +155,9 @@ const menu: MenuBridge = {
   },
   setState: (state) => ipcRenderer.send('menu:state', state),
   edit: (command) => ipcRenderer.send('menu:edit', command),
-}
-contextBridge.exposeInMainWorld('nessoMenu', menu)
+})
 let pluginSubscribers = 0
-const plugins: PluginBridge = {
+expose('nessoPlugins', {
   list: () => ipcRenderer.invoke('plugins:list'),
   search: (query, offset) => ipcRenderer.invoke('plugins:search', query, offset),
   latest: (name) => ipcRenderer.invoke('plugins:latest', name),
@@ -166,37 +184,12 @@ const plugins: PluginBridge = {
       if (runtime && --pluginSubscribers === 0) ipcRenderer.send('plugins:disconnect')
     }
   },
-}
-contextBridge.exposeInMainWorld('nessoPlugins', plugins)
-const ai: AiBridge = {
-  list: () => ipcRenderer.invoke('ai:list'),
-  save: (input) => ipcRenderer.invoke('ai:save', input),
-  remove: (id) => ipcRenderer.invoke('ai:remove', id),
-  activate: (id) => ipcRenderer.invoke('ai:activate', id),
-  verify: (input) => ipcRenderer.invoke('ai:verify', input),
-  models: (input) => ipcRenderer.invoke('ai:models', input),
-  signIn: (id) => ipcRenderer.invoke('ai:sign-in', id),
-  cancelSignIn: () => ipcRenderer.send('ai:cancel-sign-in'),
-  signOut: (id) => ipcRenderer.invoke('ai:signOut', id),
-  manageUsage: () => ipcRenderer.invoke('ai:manage-usage'),
-  chat: (input) => ipcRenderer.invoke('ai:chat', input),
-  stop: (id) => ipcRenderer.send('ai:stop', id),
-  reply: (input) => ipcRenderer.send('ai:reply', input),
-  subscribeChat: (listener) => {
-    const receive = (_event: unknown, event: AiChatEvent) => listener(event)
-    ipcRenderer.on('ai:chat-event', receive)
-    return () => {
-      ipcRenderer.removeListener('ai:chat-event', receive)
-    }
-  },
-}
-contextBridge.exposeInMainWorld('nessoAi', ai)
-const mcp: McpBridge = {
+})
+expose('nessoMcp', {
   getState: () => ipcRenderer.invoke('mcp:state'),
   setEnabled: (enabled) => ipcRenderer.invoke('mcp:enabled', enabled),
-  copyUrl: () => ipcRenderer.invoke('mcp:copy-url'),
-  copyToken: () => ipcRenderer.invoke('mcp:copy-token'),
-  regenerateAccess: () => ipcRenderer.invoke('mcp:regenerate'),
+  copyCommand: () => ipcRenderer.invoke('mcp:copy-command'),
+  connect: (client, configFile) => ipcRenderer.invoke('mcp:connect', client, configFile),
   subscribeState: (listener) => {
     const receive = (_event: unknown, state: McpState) => listener(state)
     ipcRenderer.on('mcp:state', receive)
@@ -214,5 +207,4 @@ const mcp: McpBridge = {
   },
   disconnect: () => ipcRenderer.send('mcp:disconnect'),
   reply: (id, result) => ipcRenderer.send('mcp:reply', id, result),
-}
-contextBridge.exposeInMainWorld('nessoMcp', mcp)
+})

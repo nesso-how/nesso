@@ -3,7 +3,7 @@ import type {
   NessoOperation,
   NessoState,
   Selection,
-  ViewGraphSnapshot,
+  MapGraphSnapshot,
 } from '@nesso-how/core'
 import {
   newIri,
@@ -12,12 +12,36 @@ import {
   SchemaError,
   serializeGraph,
   type Position,
+  type RelationBend,
 } from '@nesso-how/schema'
+import { graphOverlay } from '../store/graph-filter.ts'
+import type { HostStore } from '../store/types.ts'
 
-export const graphSelection = (graph: GraphSnapshot): Selection => [
-  ...graph.concepts.map(({ id }) => ({ kind: 'concept' as const, id })),
-  ...graph.relations.map((relation) => ({ kind: 'relation' as const, id: relationKey(relation) })),
-]
+export const selectAllInView = (store: Pick<HostStore, 'getState' | 'setSelection'>): void => {
+  const state = store.getState()
+  const { mapGraph, selected, workspace } = state
+  // In the Graph, hidden concepts stay out unless they are already selected and so drawn.
+  const hidden = workspace.activeMapId === null ? graphOverlay(state).hidden : new Set<string>()
+  const kept = new Set(selected.flatMap(({ kind, id }) => (kind === 'concept' ? [id] : [])))
+  const visible = (id: string) => !hidden.has(id) || kept.has(id)
+  store.setSelection([
+    ...mapGraph.concepts.flatMap(({ id }) =>
+      visible(id) ? [{ kind: 'concept' as const, id }] : [],
+    ),
+    ...mapGraph.relations.flatMap((relation) =>
+      visible(relation.source) && visible(relation.target)
+        ? [{ kind: 'relation' as const, id: relationKey(relation) }]
+        : [],
+    ),
+  ])
+}
+
+export const canCutSelection = ({
+  graph,
+  selected,
+}: Pick<NessoState, 'graph' | 'selected'>): boolean =>
+  selected.length > 0 &&
+  selected.filter(({ kind }) => kind === 'concept').length < graph.concepts.length
 
 export const selectionCoversGraph = (selected: Selection, graph: GraphSnapshot): boolean => {
   const concepts = new Set(
@@ -28,26 +52,22 @@ export const selectionCoversGraph = (selected: Selection, graph: GraphSnapshot):
 
 type DeletionState = Pick<NessoState, 'selected' | 'workspace'>
 
-const inOtherView = ({ workspace }: DeletionState, id: string) =>
-  workspace.savedViews.some(
-    (view) => view.id !== workspace.activeViewId && view.members.some((member) => member.id === id),
+const inOtherMap = ({ workspace }: DeletionState, id: string) =>
+  workspace.maps.some(
+    (map) => map.id !== workspace.activeMapId && map.members.some((member) => member.id === id),
   )
 
-export const deleteOperations = (state: DeletionState): NessoOperation[] => {
-  const viewId = state.workspace.activeViewId
-  return state.selected.map(({ kind, id }): NessoOperation => {
-    if (kind === 'relation') return { kind: 'relation.remove', id }
-    return viewId && inOtherView(state, id)
-      ? { kind: 'view.membership', viewId, conceptId: id, included: false }
-      : { kind: 'concept.remove', id }
-  })
-}
+export const deleteOperations = ({ selected }: Pick<DeletionState, 'selected'>): NessoOperation[] =>
+  selected.map(({ kind, id }) => ({
+    kind: kind === 'relation' ? 'relation.remove' : 'concept.delete',
+    id,
+  }))
 
 export const deletionNeedsConfirmation = (state: DeletionState): boolean =>
-  state.workspace.activeViewId === null &&
-  state.selected.some(({ kind, id }) => kind === 'concept' && inOtherView(state, id))
+  state.workspace.activeMapId === null &&
+  state.selected.some(({ kind, id }) => kind === 'concept' && inOtherMap(state, id))
 
-export function copyGraph(graph: ViewGraphSnapshot, selected: Selection): string | null {
+export function copyGraph(graph: MapGraphSnapshot, selected: Selection): string | null {
   const concepts = new Set(
     selected.filter((item) => item.kind === 'concept').map((item) => item.id),
   )
@@ -66,17 +86,24 @@ export function copyGraph(graph: ViewGraphSnapshot, selected: Selection): string
   const copied = graph.concepts.filter((concept) => concepts.has(concept.id))
   if (!copied.length) return null
   const types = new Set(relations.map((relation) => relation.predicate))
-  const members = copied.flatMap(({ id, position, color, bold, italic }) =>
-    position ? [{ id, position, color, bold, italic }] : [],
+  const members = copied.flatMap(({ id, position, color, bold, italic, strikethrough }) =>
+    position ? [{ id, position, color, bold, italic, strikethrough }] : [],
+  )
+  const relationBends = relations.flatMap(({ bend, ...relation }): RelationBend[] =>
+    bend ? [{ ...relation, bend }] : [],
   )
   return JSON.stringify(
     serializeGraph(
       {
         concepts: copied.map(({ id, label, notes }) => ({ id, label, notes })),
-        relations,
+        relations: relations.map(({ source, predicate, target }) => ({
+          source,
+          predicate,
+          target,
+        })),
         relationTypes: graph.relationTypes.filter((type) => types.has(type.id)),
       },
-      members.length ? [{ id: newIri(), name: '', members }] : [],
+      members.length ? [{ id: newIri(), name: '', members, relationBends }] : [],
     ),
   )
 }
@@ -85,8 +112,8 @@ export function pasteOperations(
   text: string,
   position?: Readonly<Position>,
   offset = 40,
-  inView = true,
-  reuse?: { readonly graph: GraphSnapshot; readonly viewId: string | null },
+  inMap = true,
+  reuse?: { readonly graph: GraphSnapshot; readonly mapId: string | null },
 ): NessoOperation[] {
   let document: unknown
   try {
@@ -94,7 +121,7 @@ export function pasteOperations(
   } catch {
     throw new SchemaError([{ path: 'clipboard', message: 'Expected a JSON-LD graph' }])
   }
-  const { graph, views } = parseGraph(document)
+  const { graph, maps } = parseGraph(document)
   if (!graph.concepts.length)
     throw new SchemaError([{ path: 'clipboard', message: 'Expected at least one concept' }])
   const kept = new Set(reuse?.graph.concepts.map(({ id }) => id))
@@ -102,7 +129,7 @@ export function pasteOperations(
   const ids = new Map(
     graph.concepts.map((concept) => [concept.id, kept.has(concept.id) ? concept.id : newIri()]),
   )
-  const members = inView ? (views[0]?.members ?? []) : []
+  const members = inMap ? (maps[0]?.members ?? []) : []
   const origin = members.reduce(
     (point, { position }) => ({
       x: Math.min(point.x, position.x),
@@ -144,6 +171,15 @@ export function pasteOperations(
         ...(concept.italic === undefined
           ? []
           : [{ kind: 'concept.italic' as const, id: concept.id, value: concept.italic }]),
+        ...(concept.strikethrough === undefined
+          ? []
+          : [
+              {
+                kind: 'concept.strikethrough' as const,
+                id: concept.id,
+                value: concept.strikethrough,
+              },
+            ]),
       ]
       if (!kept.has(concept.id))
         return [
@@ -155,9 +191,9 @@ export function pasteOperations(
             : [{ kind: 'concept.notes' as const, id: concept.id, value: concept.notes }]),
           ...style,
         ]
-      if (!reuse?.viewId) return []
+      if (!reuse?.mapId) return []
       return [
-        { kind: 'view.membership', viewId: reuse.viewId, conceptId: concept.id, included: true },
+        { kind: 'map.membership', mapId: reuse.mapId, conceptId: concept.id, included: true },
         ...(concept.position
           ? [{ kind: 'concept.position' as const, id: concept.id, value: concept.position }]
           : []),
@@ -172,6 +208,17 @@ export function pasteOperations(
         target: relation.target,
         type: graph.relationTypes.find((type) => type.id === relation.predicate)!,
       })),
+    ...(inMap
+      ? (maps[0]?.relationBends ?? []).map((relation): NessoOperation => ({
+          kind: 'relation.bend',
+          id: relationKey({
+            source: ids.get(relation.source)!,
+            predicate: relation.predicate,
+            target: ids.get(relation.target)!,
+          }),
+          value: relation.bend,
+        }))
+      : []),
     {
       kind: 'selection.set',
       value: [

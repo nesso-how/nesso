@@ -1,6 +1,6 @@
 {
   "name": "@nesso-how/paper-theme",
-  "version": "1.0.0-beta.21",
+  "version": "1.0.0-beta.51",
   "license": "MIT",
   "files": [
     "dist/definition.json"
@@ -25,23 +25,23 @@
         "zh-CN": "Paper"
       },
       "description": {
-        "en": "A warm light theme with ivory surfaces, ink text, and terracotta accents.",
-        "es": "Un tema claro y cálido con superficies marfil, texto tinta y acentos terracota.",
-        "it": "Un tema chiaro e caldo con superfici avorio, testo inchiostro e accenti terracotta.",
-        "pt-BR": "Um tema claro e quente, com superfícies cor de marfim, texto cor de tinta e detalhes em terracota.",
-        "zh-CN": "温暖的浅色主题，搭配象牙色界面、墨色文字和陶土色点缀。"
+        "en": "A warm theme with ivory surfaces, ink text, and terracotta accents, in light and dark.",
+        "es": "Un tema cálido con superficies marfil, texto tinta y acentos terracota, en claro y oscuro.",
+        "it": "Un tema caldo con superfici avorio, testo inchiostro e accenti terracotta, chiaro e scuro.",
+        "pt-BR": "Um tema quente, com superfícies cor de marfim, texto cor de tinta e detalhes em terracota, nos modos claro e escuro.",
+        "zh-CN": "暖色调主题，搭配象牙色界面、墨色文字和陶土色点缀，支持浅色和深色模式。"
       },
       "documentation": {
-        "en": "Paper brings an understated editorial palette to Nesso, with Geist and IBM Plex Mono fonts. It does not change your graph or views.",
-        "es": "Paper aporta a Nesso una paleta editorial sobria, con las fuentes Geist e IBM Plex Mono. No modifica tu grafo ni tus vistas.",
-        "it": "Paper porta in Nesso una palette editoriale sobria, con i font Geist e IBM Plex Mono. Non modifica il grafo o le viste.",
-        "pt-BR": "Paper traz ao Nesso uma paleta editorial discreta, com as fontes Geist e IBM Plex Mono. Ele não altera seu grafo nem suas visualizações.",
-        "zh-CN": "Paper 为 Nesso 带来简约的编辑风格配色，采用 Geist 和 IBM Plex Mono 字体，不会改变你的图谱或视图。"
+        "en": "Paper brings an understated editorial palette to Nesso, with Geist and IBM Plex Mono fonts. It does not change your graph or maps.",
+        "es": "Paper aporta a Nesso una paleta editorial sobria, con las fuentes Geist e IBM Plex Mono. No modifica tu grafo ni tus mapas.",
+        "it": "Paper porta in Nesso una palette editoriale sobria, con i font Geist e IBM Plex Mono. Non modifica il grafo o le mappe.",
+        "pt-BR": "Paper traz ao Nesso uma paleta editorial discreta, com as fontes Geist e IBM Plex Mono. Ele não altera seu grafo nem seus mapas.",
+        "zh-CN": "Paper 为 Nesso 带来简约的编辑风格配色，采用 Geist 和 IBM Plex Mono 字体，不会改变你的图谱或导图。"
       }
     }
   },
   "nesso": {
-    "apiVersion": 4,
+    "apiVersion": "10.0",
     "kind": "theme",
     "entry": "dist/definition.json",
     "writes": [],

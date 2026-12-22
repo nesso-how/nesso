@@ -1,84 +1,119 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useRef, useState, useEffect, type RefObject } from 'react'
+import { cn } from 'cn'
 import type { ConceptMapHandle } from '@nesso-how/concept-map'
-import type { SavedView } from '@nesso-how/core'
+import type { WorkspaceMap } from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
 import { Inspector } from '@/components/app/Inspector'
 import { ToastsHost } from '@/components/app/Toasts'
 import { PersistenceBanner } from '@/components/app/PersistenceBanner'
 import { AppSidebar } from '@/components/app/Sidebar'
+import { McpStatusButton } from '@/components/app/McpStatusButton'
 import { SettingsDialog } from '@/components/app/SettingsDialog'
+import { pluginDetailsPage } from '@/components/app/PluginSettings'
 import { Dialog, SidePanel, useMediaQuery } from '@nesso-how/ui'
 import { SidebarInset, SidebarProvider } from '@/components/app/SidebarLayout'
+import { usePanelRoom } from '@/components/app/panel-room'
 import { host, useNessoStore, type startAutosave } from '@/store'
-import { resolveInspector } from '@/store/settings'
+import { panelLimits } from '@/store/settings'
 import { translate } from '@/i18n'
-import { chat } from '@/ai'
-import { AssistantPanel } from '@/components/app/AssistantPanel'
 import { DataTransferDialog } from '@/components/app/LocalDataSettings'
 import { Intro } from '@/components/app/Intro'
 import { completeIntro } from '@/store/intro'
-import { DeleteViewDialog } from '@/components/app/DeleteViewDialog'
+import { DeleteMapDialog } from '@/components/app/DeleteMapDialog'
+import { UnavailableMapDialog } from '@/components/app/UnavailableMapDialog'
 import { DeleteConceptsDialog } from '@/components/app/DeleteConceptsDialog'
 import { GraphWorkspace } from '@/components/app/GraphWorkspace'
 import { useAppCommands } from '@/app-commands'
 import { PluginApprovalDialog } from '@/components/app/PluginApprovalDialog'
 import { UpdateBar } from '@/components/app/UpdateBar'
+import { useUpdateCheck } from '@/components/app/useUpdateCheck'
+import { AboutUpdate } from '@/components/app/AboutUpdate'
 import { PluginContent } from '@/components/app/PluginPanel'
 import { pluginPanel as activePluginPanel, openCanvasTabAt, usePluginPanel } from '@/plugins'
-import { ViewHeader } from '@/components/app/ViewHeader'
-import { CanvasTabBar, ViewSwitcher } from '@/components/app/CompactNavigation'
-import { ConceptSheet } from '@/components/app/ConceptSheet'
+import { pluginBridge } from '@/plugins/bridge'
+import { MapHeader } from '@/components/app/MapHeader'
 import { SearchDialog } from '@/components/app/SearchDialog'
-import { addToActiveView, openSearchResult } from '@/graph/search'
+import { addToActiveMap, openSearchResult } from '@/graph/search'
 import { usePluginInstallNotifications } from '@/components/app/usePluginInstallNotifications'
+import { WhatsNewBanner, WhatsNewDialog } from '@/components/app/WhatsNew'
+import { compactQuery } from '@/layout'
+import { useWhatsNew } from '@/whats-new'
+import { hasWebDeepLink, useWebNavigation } from '@/web-navigation'
 
-const compactQuery = '(max-width: 767px)'
+const CompactShell = lazy(() => import('@/compact/CompactShell'))
+const CompactIntro = lazy(() =>
+  import('@/compact/CompactIntro').then(({ CompactIntro }) => ({ default: CompactIntro })),
+)
 
 export default function App({
   persistence,
   loading,
+  renderer,
 }: {
   persistence: ReturnType<typeof startAutosave>
   loading: boolean
+  renderer: RefObject<ConceptMapHandle | null>
 }) {
   const locale = useNessoStore((state) => state.preferences.locale ?? defaultLocale)
   const t = translate(locale)
   const panels = useNessoStore((state) => state.preferences.panels)
-  const { width: inspectorWidth, minWidth: inspectorMinWidth } = resolveInspector(panels, !!chat)
-  const detailsOpen = useNessoStore(
-    (state) => !state.preferences.collapsedSections?.includes('inspector'),
-  )
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const inspectorWidth = panels.inspectorWidth
+  const room = usePanelRoom({ sidebar: panels.explorerWidth, inspector: inspectorWidth })
+  const detailsOpen = room.inspector.open
   const [actionsOpen, setActionsOpen] = useState(false)
-  const showPluginCommands = useCallback(() => {
-    setSettingsOpen(false)
-    setActionsOpen(true)
-  }, [setActionsOpen, setSettingsOpen])
-  usePluginInstallNotifications(showPluginCommands)
   const [searchOpen, setSearchOpen] = useState(false)
-  const openSearch = useCallback(() => setSearchOpen(true), [setSearchOpen])
-  const [introOpen, setIntroOpen] = useState(() => !host.store.getState().preferences.introSeen)
-  const [settingsPage, setSettingsPage] = useState('general')
-  const [deleting, setDeleting] = useState<SavedView | 'complete-graph' | null>(null)
+  const [searchScope, setSearchScope] = useState<'all' | 'here'>('all')
+  const showSearch = useCallback(
+    (scope: 'all' | 'here') => {
+      setSearchScope(scope)
+      setSearchOpen(true)
+    },
+    [setSearchOpen, setSearchScope],
+  )
+  const openSearch = useCallback(() => showSearch('all'), [showSearch])
+  const [introOpen, setIntroOpen] = useState(
+    () => !import.meta.env.DEV && !hasWebDeepLink() && !host.store.getState().preferences.introSeen,
+  )
+  const whatsNew = useWhatsNew(loading)
+  const updateCheck = useUpdateCheck(window.nessoUpdater)
+  const [deleting, setDeleting] = useState<WorkspaceMap | 'complete-graph' | null>(null)
   const [deletingConcepts, setDeletingConcepts] = useState(false)
   const canvas = useRef<HTMLDivElement>(null)
-  const renderer = useRef<ConceptMapHandle>(null)
+  const notesFocus = useRef<HTMLElement | null>(null)
+  const { openHistory } = whatsNew
+  const openWhatsNewFromMenu = useCallback(() => {
+    const active = document.activeElement
+    notesFocus.current = active instanceof HTMLElement && active !== document.body ? active : null
+    openHistory()
+  }, [openHistory])
   const pluginPanel = usePluginPanel()
+  const {
+    settingsPage,
+    openSettings: openSettingsPage,
+    closeSettings,
+    missingMap,
+    openGraph,
+    exploring,
+    setExploring,
+    visitWorkspace,
+  } = useWebNavigation(loading, introOpen, pluginPanel?.contributionId ?? null)
+  const showPluginCommands = useCallback(() => {
+    closeSettings()
+    setActionsOpen(true)
+  }, [closeSettings])
+  usePluginInstallNotifications(showPluginCommands)
   const compact = useMediaQuery(compactQuery)
-  const readonly = compact
-  const workspaceRef = useRef<HTMLDivElement>(null)
+  const showSettings = settingsPage !== null && (!compact || !window.nessoPersistence)
+  const notesDialog = { notes: whatsNew.openNotes, locale, onClose: whatsNew.close }
+  const workspace = useRef<HTMLDivElement>(null)
   const [sheetCover, setSheetCover] = useState(0)
-  const focusedConcept = useNessoStore((state) =>
-    compact && state.selected.length === 1 && state.selected[0].kind === 'concept'
-      ? state.selected[0].id
-      : null,
-  )
-  const deleteView = () => {
+  const [lastMapId, setLastMapId] = useState<string | null>(null)
+  const deleteMap = () => {
     const { workspace } = host.store.getState()
     setDeleting(
-      workspace.activeViewId === null
+      workspace.activeMapId === null
         ? 'complete-graph'
-        : (workspace.savedViews.find((view) => view.id === workspace.activeViewId) ?? null),
+        : (workspace.maps.find((map) => map.id === workspace.activeMapId) ?? null),
     )
   }
 
@@ -93,28 +128,20 @@ export default function App({
     query.addEventListener('change', clear)
     return () => query.removeEventListener('change', clear)
   }, [])
-  useEffect(() => {
-    if (focusedConcept && sheetCover > 0) renderer.current?.focusConcept(focusedConcept)
-  }, [focusedConcept, sheetCover])
-  const openSettingsPage = useCallback(
-    (page: string) => {
-      setSettingsPage(page)
-      setSettingsOpen(true)
-    },
-    [setSettingsPage, setSettingsOpen],
-  )
   useAppCommands({
     store: host.store,
-    readonly,
+    readonly: compact,
     introOpen: introOpen || loading,
     pluginPanel: !!pluginPanel,
     focusRef: canvas,
     openSettings: openSettingsPage,
     openSearch,
+    openWhatsNew: openWhatsNewFromMenu,
     openTab: openCanvasTabAt,
+    checkUpdates: updateCheck.check,
   })
-  const openSettings = () => openSettingsPage('general')
   const finishIntro = (keepExample: boolean) => {
+    activePluginPanel.close()
     completeIntro(host.store, { selectExample: !compact, keepExample })
     setIntroOpen(false)
     requestAnimationFrame(() => canvas.current?.focus())
@@ -122,26 +149,84 @@ export default function App({
 
   return (
     <>
-      <SidebarProvider>
-        {introOpen && <Intro onFinish={finishIntro} />}
+      <SidebarProvider open={room.sidebar.open} onOpenChange={room.sidebar.setOpen}>
+        {introOpen &&
+          (compact ? (
+            <Suspense>
+              <CompactIntro onFinish={() => finishIntro(true)} />
+            </Suspense>
+          ) : (
+            <Intro onFinish={finishIntro} />
+          ))}
         <div
           className="workspace-boot relative flex min-h-0 flex-1 overflow-hidden"
           style={{ display: introOpen ? 'none' : undefined }}
         >
-          {!compact && <AppSidebar onOpenSettings={openSettings} onOpenSearch={openSearch} />}
+          {!compact && (
+            <AppSidebar
+              onNavigate={visitWorkspace}
+              onOpenSettings={() => openSettingsPage('general')}
+              onOpenSearch={openSearch}
+              status={
+                window.nessoMcp && (
+                  <McpStatusButton bridge={window.nessoMcp} onOpen={() => openSettingsPage('ai')} />
+                )
+              }
+            />
+          )}
           <SidebarInset className="relative min-w-0 overflow-hidden">
             <div className="flex min-h-0 flex-1">
-              <div id="canvas" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+              <div
+                id="canvas"
+                className={cn(
+                  'relative flex min-h-0 min-w-0 flex-1 flex-col',
+                  compact && 'compact-workspace bg-canvas',
+                )}
+              >
                 {compact ? (
-                  <ViewSwitcher />
+                  <Suspense>
+                    <CompactShell
+                      introOpen={introOpen}
+                      exploring={exploring}
+                      onExploringChange={setExploring}
+                      workspace={workspace}
+                      renderer={renderer}
+                      canvas={canvas}
+                      search={{
+                        open: searchOpen,
+                        scope: searchScope,
+                        setOpen: setSearchOpen,
+                        show: showSearch,
+                      }}
+                      cover={sheetCover}
+                      onCover={setSheetCover}
+                      lastMapId={lastMapId}
+                      onLastMapChange={setLastMapId}
+                    />
+                  </Suspense>
                 ) : (
-                  <ViewHeader
-                    readonly={readonly}
+                  <MapHeader
                     actionsOpen={actionsOpen}
                     onActionsOpenChange={setActionsOpen}
+                    onPluginDetails={(id) => openSettingsPage(pluginDetailsPage(id))}
                   />
                 )}
-                <div ref={workspaceRef} className="relative min-h-0 flex-1">
+                <WhatsNewBanner
+                  visible={whatsNew.newNotes.length > 0 && !(compact && exploring)}
+                  onOpen={() => {
+                    notesFocus.current = null
+                    whatsNew.openLatest()
+                  }}
+                  onDismiss={() => {
+                    whatsNew.dismiss()
+                    canvas.current?.focus()
+                  }}
+                />
+                <div
+                  ref={workspace}
+                  className="relative min-h-0 flex-1"
+                  inert={compact && exploring}
+                >
                   <div
                     className="graph-surface h-full"
                     style={{
@@ -153,17 +238,19 @@ export default function App({
                     <GraphWorkspace
                       ref={renderer}
                       store={host.store}
-                      readOnly={readonly}
+                      readOnly={compact}
                       suspended={!!pluginPanel}
                       bottomInset={sheetCover}
-                      onDeleteView={deleteView}
+                      floatingControls={compact}
+                      showZoomLevel={!compact}
+                      tightFit={compact}
+                      onDeleteMap={deleteMap}
                       onConfirmDelete={() => setDeletingConcepts(true)}
                       focusRef={canvas}
                     />
                   </div>
                   <PluginContent panel={pluginPanel} />
                 </div>
-                {compact && <CanvasTabBar />}
               </div>
               {!compact && (
                 <SidePanel
@@ -171,9 +258,9 @@ export default function App({
                   side="right"
                   open={detailsOpen}
                   size={inspectorWidth}
-                  minSize={inspectorMinWidth}
+                  minSize={panelLimits.inspectorWidth.min}
                   maxSize="45%"
-                  onToggle={() => host.store.setSectionOpen('inspector', !detailsOpen)}
+                  onToggle={() => room.inspector.setOpen(!detailsOpen)}
                   onSizeChange={(inspectorWidth) =>
                     host.store.setPanelSizes({
                       ...host.store.getState().preferences.panels,
@@ -183,62 +270,78 @@ export default function App({
                   toggleLabel={t(detailsOpen ? 'collapseDetails' : 'expandDetails')}
                   resizeLabel={t('resizeInspector')}
                 >
-                  {chat ? (
-                    <AssistantPanel
-                      chat={chat}
-                      onClose={() => host.store.setSectionOpen('inspector', false)}
-                      onOpenSettings={() => {
-                        setSettingsPage('ai')
-                        setSettingsOpen(true)
-                      }}
-                      settingsOpen={settingsOpen}
-                      renderer={renderer}
-                    />
-                  ) : (
-                    <Inspector renderer={renderer} />
-                  )}
+                  <Inspector renderer={renderer} />
                 </SidePanel>
               )}
             </div>
           </SidebarInset>
         </div>
-        {compact && !introOpen && <ConceptSheet canvas={workspaceRef} onCover={setSheetCover} />}
         <PersistenceBanner persistence={persistence} />
       </SidebarProvider>
-      {(compact || !settingsOpen) && <ToastsHost />}
-      <SearchDialog
-        store={host.store}
-        open={!compact && !introOpen && searchOpen}
-        onOpenChange={setSearchOpen}
-        focusRef={canvas}
-        onSelect={(result) => {
-          activePluginPanel.close()
-          openSearchResult(host.store, result)
-          if (result.kind === 'concept') renderer.current?.focusConcept(result.id)
+      <ToastsHost />
+      {!compact && (
+        <SearchDialog
+          store={host.store}
+          open={!introOpen && searchOpen}
+          scope={searchScope}
+          onOpenChange={setSearchOpen}
+          focusRef={canvas}
+          onSelect={(result) => {
+            activePluginPanel.close()
+            openSearchResult(host.store, result)
+            if (result.kind === 'concept') {
+              room.inspector.setOpen(true)
+              renderer.current?.focusConcept(result.id)
+            } else visitWorkspace()
+          }}
+          onAdd={(id) => {
+            activePluginPanel.close()
+            addToActiveMap(host.store, renderer.current, id)
+            renderer.current?.focusConcept(id)
+          }}
+        />
+      )}
+      {window.nessoUpdater && !showSettings && <UpdateBar updater={window.nessoUpdater} />}
+      {!showSettings && (
+        <WhatsNewDialog
+          {...notesDialog}
+          finalFocus={() => {
+            const target = notesFocus.current
+            return target?.getClientRects().length && !target.matches(':disabled')
+              ? target
+              : canvas.current
+          }}
+        />
+      )}
+      <Dialog.Root
+        open={showSettings}
+        onOpenChange={(open) => {
+          if (!open) closeSettings()
         }}
-        onAdd={(id) => {
-          activePluginPanel.close()
-          addToActiveView(host.store, renderer.current, id)
-          renderer.current?.focusConcept(id)
-        }}
-      />
-      {window.nessoUpdater && <UpdateBar updater={window.nessoUpdater} />}
-      <Dialog.Root open={!compact && settingsOpen} onOpenChange={setSettingsOpen}>
-        {!compact && settingsOpen && (
+      >
+        {showSettings && (
           <SettingsDialog
+            sync={persistence.sync}
             page={settingsPage}
-            onPageChange={setSettingsPage}
+            onPageChange={openSettingsPage}
+            whatsNew={
+              window.nessoWhatsNew && <WhatsNewDialog {...notesDialog} onOpen={openHistory} />
+            }
+            update={
+              window.nessoUpdater && <AboutUpdate updater={window.nessoUpdater} {...updateCheck} />
+            }
             onDiscover={() => {
-              activePluginPanel.close()
-              setSettingsOpen(false)
+              if (window.nessoPersistence) activePluginPanel.close()
+              closeSettings()
               setIntroOpen(true)
             }}
           />
         )}
       </Dialog.Root>
-      {window.nessoPlugins && <PluginApprovalDialog bridge={window.nessoPlugins} />}
+      <UnavailableMapDialog open={missingMap} onOpenGraph={openGraph} />
+      <PluginApprovalDialog bridge={pluginBridge} />
       {window.nessoDataLocation && <DataTransferDialog bridge={window.nessoDataLocation} />}
-      <DeleteViewDialog
+      <DeleteMapDialog
         target={deleting}
         onClose={() => setDeleting(null)}
         finalFocus={() => canvas.current}

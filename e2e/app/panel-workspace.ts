@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { Menu } from 'electron'
 import source from '../../packages/plugin/example/package.json' with { type: 'json' }
-import { connectMenu, connectTabShortcuts } from '../../electron/menu.ts'
+import { connectMenu, connectTabShortcuts } from '../../electron/shell/menu.ts'
 import {
   chooseTab,
   listExamplePlugin,
@@ -20,7 +20,7 @@ export async function verifyPanelWorkspace(context: CheckContext) {
       context.window.webContents.mainFrame.framesInSubtree.filter(
         (frame) => frame?.url === 'about:srcdoc',
       ),
-    (frames) => frames.length === 2,
+    (frames) => frames.length === 1,
   )
   for (const frame of preloaded)
     assert.equal(await frame.executeJavaScript(`document.getElementById('root').textContent`), '')
@@ -59,8 +59,8 @@ export async function verifyPanelWorkspace(context: CheckContext) {
     )
   }
   await waitFor(
-    async () => saved.get('document') as { workspace: { viewports: Record<string, unknown> } },
-    (record) => Object.keys(record?.workspace.viewports ?? {}).length > 0,
+    async () => saved.get('document') as { view: { viewports: Record<string, unknown> } },
+    (record) => Object.keys(record?.view.viewports ?? {}).length > 0,
   )
   const before = structuredClone(saved.get('document'))
   const header = await evaluate<string>(
@@ -209,7 +209,7 @@ export async function verifyPanelWorkspace(context: CheckContext) {
     `Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:()=>new Promise(resolve=>{window.__resolvePaste=resolve})});document.querySelector('#canvas button[aria-label="Paste"]').click()`,
   )
   assert.equal(await evaluate(`typeof window.__resolvePaste`), 'function')
-  for (const tab of ['Notes', 'Review', 'Map']) {
+  for (const tab of ['Review', 'Map']) {
     await choose(tab)
     await waitFor(
       () =>
@@ -232,12 +232,7 @@ export async function verifyPanelWorkspace(context: CheckContext) {
       },
     )
     if (tab !== 'Map') {
-      const frame = await panelFrame(
-        context.window,
-        tab === 'Notes'
-          ? `!!document.querySelector('.notes-editor')`
-          : `!!document.querySelector('.review-start')`,
-      )
+      const frame = await panelFrame(context.window, `!!document.querySelector('.review-start')`)
       assert.ok(preloaded.includes(frame))
       await assertShortcutsSuspended()
     }
@@ -262,23 +257,19 @@ export async function verifyPanelWorkspace(context: CheckContext) {
   )
   assert.deepEqual(saved.get('document'), before)
   const order = await tabs()
-  assert.deepEqual([...order.visible, ...order.hidden], ['Map', 'Notes', 'Review', 'Concept Quiz'])
+  assert.deepEqual([...order.visible, ...order.hidden], ['Map', 'Review', 'Concept Quiz'])
   await waitFor(
     async () =>
       (saved.get('preferences') as { preferences: { canvasTabOrder?: string[] } } | undefined)
         ?.preferences.canvasTabOrder,
     (order) =>
       JSON.stringify(order) ===
-      JSON.stringify([
-        '@nesso-how/notes:notes',
-        '@nesso-how/review:review',
-        `${source.name}:concept-quiz`,
-      ]),
+      JSON.stringify(['@nesso-how/review:review', `${source.name}:concept-quiz`]),
   )
   connectTabShortcuts(context.window.webContents)
   for (const [digit, selected] of [
-    [4, 'Concept Quiz'],
-    [2, 'Notes'],
+    [3, 'Concept Quiz'],
+    [2, 'Review'],
     [1, 'Map'],
   ] as const) {
     await evaluate(`document.querySelector('[data-plugin-panel] iframe:not([hidden])')?.focus()`)
@@ -290,26 +281,26 @@ export async function verifyPanelWorkspace(context: CheckContext) {
     await waitFor(
       () =>
         evaluate<boolean>(
-          `document.querySelector('#canvas [role="tab"][aria-selected="true"]')?.textContent.trim()===${JSON.stringify(selected)} && ${selected === 'Map' ? `!document.querySelector('[data-plugin-panel]')` : `document.querySelector('[data-plugin-panel] iframe:not([hidden])')?.style.visibility==='visible'`}`,
+          `document.querySelector('#canvas [role="tab"][aria-selected="true"]')?.textContent.trim().startsWith(${JSON.stringify(selected)}) && ${selected === 'Map' ? `!document.querySelector('[data-plugin-panel]')` : `document.querySelector('[data-plugin-panel] iframe:not([hidden])')?.style.visibility==='visible'`}`,
         ),
       Boolean,
     )
   }
   await open()
   const reused = await panelFrame(context.window, `!!document.querySelector('.quiz')`)
-  assert.equal(await evaluate(`document.querySelectorAll('#canvas iframe').length`), 3)
+  assert.equal(await evaluate(`document.querySelectorAll('#canvas iframe').length`), 2)
   await evaluate(
     `window.__externalFrame=document.querySelector('[data-plugin-panel] iframe:not([hidden])')`,
   )
   await reused.executeJavaScript(`window.__retainedDocument=document`)
-  for (const view of ['Rest', 'Overview', 'Coffee']) {
+  for (const map of ['Rest', 'Graph', 'Coffee']) {
     await evaluate(
-      `[...document.querySelectorAll('button')].find(button=>button.textContent.trim().startsWith(${JSON.stringify(view)})).click()`,
+      `[...document.querySelectorAll('button')].find(button=>button.textContent.trim().startsWith(${JSON.stringify(map)})).click()`,
     )
     await waitFor(
       () =>
         evaluate<boolean>(
-          `document.querySelector('[data-plugin-panel] iframe:not([hidden])')?.style.visibility==='visible' && document.querySelector('#canvas .nesso-panel-actions button')?.getAttribute('aria-label')===${JSON.stringify(`Actions for ${view}`)}`,
+          `document.querySelector('[data-plugin-panel] iframe:not([hidden])')?.style.visibility==='visible' && document.querySelector('#canvas .nesso-panel-actions button')?.getAttribute('aria-label')===${JSON.stringify(`Actions for ${map}`)}`,
         ),
       Boolean,
     )
@@ -326,7 +317,7 @@ export async function verifyPanelWorkspace(context: CheckContext) {
       '',
     )
   }
-  await choose('Notes')
+  await choose('Review')
   await waitFor(
     () =>
       evaluate<boolean>(
@@ -343,16 +334,10 @@ export async function verifyPanelWorkspace(context: CheckContext) {
   )
   assert.ok(
     preloaded.includes(
-      await panelFrame(context.window, `!!document.querySelector('.notes-editor .cm-content')`),
-    ),
-  )
-  await choose('Review')
-  assert.ok(
-    preloaded.includes(
       await panelFrame(context.window, `!!document.querySelector('.review-start')`),
     ),
   )
-  assert.equal(await evaluate(`document.querySelectorAll('#canvas iframe').length`), 2)
+  assert.equal(await evaluate(`document.querySelectorAll('#canvas iframe').length`), 1)
   await graph()
   assert.equal(
     await evaluate(

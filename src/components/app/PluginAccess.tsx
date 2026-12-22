@@ -8,7 +8,7 @@ const icons = {
   images: Image,
   notifications: Bell,
   storage: Database,
-  ui: AppWindow,
+  panels: AppWindow,
 } as const
 
 export function PluginAccess({ access }: { access: Access }) {

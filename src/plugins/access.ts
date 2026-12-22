@@ -7,25 +7,28 @@ const writes = {
   'concept.color': 'pluginAccessColor',
   'concept.bold': 'pluginAccessEmphasis',
   'concept.italic': 'pluginAccessEmphasis',
+  'concept.strikethrough': 'pluginAccessEmphasis',
   'concept.position': 'pluginAccessPosition',
   'concept.positions': 'pluginAccessPositions',
   'concept.add': 'pluginAccessAdd',
-  'concept.remove': 'pluginAccessRemove',
+  'concept.delete': 'pluginAccessRemove',
   'relation.connect': 'pluginAccessConnect',
   'relation.reconnect': 'pluginAccessReconnect',
+  'relation.bend': 'pluginAccessBend',
   'relation.type': 'pluginAccessType',
   'relation.type.create': 'pluginAccessCreateType',
   'relation.remove': 'pluginAccessRemoveRelation',
   'selection.set': 'pluginAccessSelection',
-  'view.create': 'pluginAccessCreateView',
-  'view.membership': 'pluginAccessMembership',
+  'map.create': 'pluginAccessCreateMap',
+  'map.notes': 'pluginAccessMapNotes',
+  'map.membership': 'pluginAccessMembership',
 } as const
 const capabilities = {
   files: 'pluginAccessFiles',
   images: 'pluginAccessImages',
   notifications: 'pluginAccessNotify',
   storage: 'pluginAccessStorage',
-  ui: 'pluginAccessUI',
+  panels: 'pluginAccessPanels',
 } as const
 
 export const pluginAccessGroups = (

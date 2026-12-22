@@ -6,24 +6,30 @@ type Page<T> = {
   readonly total: number
   readonly nextOffset: number | null
 }
-type View = { readonly id: string | null; readonly name: string }
+type MapSummary = {
+  readonly id: string | null
+  readonly name: string
+  readonly groupId: string | null
+}
 
 export type AiEffects = {
   readonly concepts: Counts
   readonly relations: Counts
   readonly relationTypes: Counts
-  readonly views: Counts
+  readonly maps: Counts
+  readonly mapGroups: Counts
   readonly memberships: number
 }
 
 export type AiToolResults = {
   readonly read_docs: { readonly topic: keyof AiDocumentation; readonly content: string }
   readonly context: {
-    readonly activeView: View
+    readonly activeMap: MapSummary
     readonly counts: {
       readonly concepts: number
       readonly relations: number
-      readonly views: number
+      readonly maps: number
+      readonly mapGroups: number
     }
     readonly visible: { readonly concepts: number; readonly relations: number }
     readonly selection: readonly { readonly kind: 'concept' | 'relation'; readonly id: string }[]
@@ -39,16 +45,19 @@ export type AiToolResults = {
     readonly color?: string
     readonly bold?: boolean
     readonly italic?: boolean
+    readonly strikethrough?: boolean
   }>
   readonly relations: Page<{
     readonly id: string
     readonly source: string
     readonly predicate: string
     readonly target: string
+    readonly bend?: number
   }>
-  readonly views:
-    | Page<View & { readonly concepts: number; readonly pinned: boolean }>
-    | (View & { readonly members: Page<string> })
+  readonly maps:
+    | Page<MapSummary & { readonly concepts: number; readonly pinned: boolean }>
+    | (MapSummary & { readonly notes?: string; readonly members: Page<string> })
+  readonly map_groups: Page<{ readonly id: string; readonly name: string; readonly maps: number }>
   readonly relation_types: Page<{ readonly id: string; readonly label: string }>
   readonly selection: Page<{ readonly kind: 'concept' | 'relation'; readonly id: string }>
   readonly edit: AiEffects
@@ -57,12 +66,17 @@ export type AiToolResults = {
     readonly items: readonly {
       readonly name: string
       readonly version: string
-      readonly kind: 'actions' | 'theme' | 'vocab'
+      readonly kind: 'extension' | 'theme' | 'vocab'
       readonly local: boolean
       readonly enabled: boolean
       readonly loaded: boolean
       readonly contentId?: string
-      readonly lastError?: string
+      readonly lastError?: {
+        readonly contentId: string
+        readonly contributionId?: string
+        readonly phase: 'load' | 'mount' | 'runtime'
+        readonly message: string
+      }
     }[]
   }
   readonly propose_plugin:
@@ -78,3 +92,7 @@ export type AiToolResults = {
         readonly issues: readonly { readonly path: string; readonly message: string }[]
       }
 }
+
+export type AiResult<T> =
+  | { readonly value: T }
+  | { readonly issues: readonly { readonly path: string; readonly message: string }[] }

@@ -1,0 +1,22 @@
+{
+  "name": "@nesso-how/sync",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "browser": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@nesso-how/errors": "workspace:*",
+    "@nesso-how/schema": "workspace:*",
+    "zod": "^4.6.5"
+  }
+}

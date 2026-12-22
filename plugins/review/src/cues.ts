@@ -1,27 +1,29 @@
-import { resolveRelationTypeLabel, type ActionState } from '@nesso-how/plugin'
+import { resolveRelationTypeLabel, type ExtensionState } from '@nesso-how/plugin'
 
-type State = Pick<ActionState, 'viewGraph' | 'activeVocab' | 'locale'>
-
-export function relationTypeLabels({ viewGraph, activeVocab, locale }: State) {
+export function cues(
+  conceptId: string,
+  { mapGraph, activeVocab, locale }: Pick<ExtensionState, 'mapGraph' | 'activeVocab' | 'locale'>,
+) {
   const vocabs = activeVocab ? [activeVocab] : []
-  return new Map(
-    viewGraph.relationTypes.map((type) => [
-      type.id,
-      resolveRelationTypeLabel(type, vocabs, locale),
-    ]),
+  const types = new Map(
+    mapGraph.relationTypes.map((type) => [type.id, resolveRelationTypeLabel(type, vocabs, locale)]),
   )
-}
-
-export function cues(conceptId: string, state: State) {
-  const types = relationTypeLabels(state)
-  const seen = new Map<string, { outgoing: boolean; label: string }>()
-  for (const { source, predicate, target } of state.viewGraph.relations) {
+  const seen = new Map<string, { outgoing: boolean; label: string; others: Set<string> }>()
+  for (const { source, predicate, target } of mapGraph.relations) {
     if (source !== conceptId && target !== conceptId) continue
     const outgoing = source === conceptId
-    seen.set(JSON.stringify([outgoing, predicate]), {
+    const key = JSON.stringify([outgoing, predicate])
+    const cue = seen.get(key) ?? {
       outgoing,
       label: types.get(predicate) ?? predicate,
-    })
+      others: new Set(),
+    }
+    cue.others.add(outgoing ? target : source)
+    seen.set(key, cue)
   }
-  return [...seen.entries()].map(([key, cue]) => ({ key, ...cue }))
+  return [...seen.entries()].map(([key, { others, ...cue }]) => ({
+    key,
+    ...cue,
+    others: [...others],
+  }))
 }

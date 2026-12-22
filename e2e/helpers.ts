@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { ipcMain, type BrowserWindow } from 'electron'
-import { build } from 'vite'
 import { preparePluginPackage } from '@nesso-how/plugin/package'
 import example from '../packages/plugin/example/package.json' with { type: 'json' }
-import type { Platform } from './scenarios.ts'
-import { themeTokens, type ActionState } from '@nesso-how/plugin/runtime'
+import type { Platform } from './shell.ts'
+import { themeTokens, type ExtensionState } from '@nesso-how/plugin/runtime'
+import type { McpEvent, McpState } from '../electron/mcp/bridge.ts'
 import { createBackup } from '../src/store/backup.ts'
 
 export type CheckContext = {
@@ -14,7 +14,9 @@ export type CheckContext = {
   attempted: readonly string[]
 }
 
-export function connectFixtureStorage() {
+export type FixtureSettings = { readonly mcp?: McpState; readonly mcpTools?: readonly McpEvent[] }
+
+export function connectFixtureStorage(settings: FixtureSettings = {}) {
   const saved = new Map<string, unknown>()
   ipcMain.handle('storage:session', () => 0)
   ipcMain.handle('storage:read', (_event, section: string) => ({ value: saved.get(section) }))
@@ -23,8 +25,8 @@ export function connectFixtureStorage() {
     return { value: null }
   })
   ipcMain.handle('storage:backup', async () => {
-    const text = await createBackup({ read: async (section) => saved.get(section) })
-    saved.set(`backup:${crypto.randomUUID()}`, JSON.parse(text))
+    const backup = await createBackup({ read: async (section) => saved.get(section) })
+    saved.set(`backup:${crypto.randomUUID()}`, backup)
     return { value: null }
   })
   ipcMain.handle('data-location:state', () => ({
@@ -35,7 +37,39 @@ export function connectFixtureStorage() {
       cleanupPending: false,
     },
   }))
+  ipcMain.handle('backup:automatic-state', () => ({
+    value: {
+      directory: 'test-profile/backups',
+      defaultDirectory: 'test-profile/backups',
+      failed: false,
+      configurationFailed: false,
+    },
+  }))
+  let mcp = settings.mcp ?? {
+    command: 'nesso mcp',
+    running: false,
+    changing: false,
+    configFiles: { codex: '~/.codex/config.toml' },
+  }
+  ipcMain.handle('mcp:state', () => ({ value: mcp }))
+  ipcMain.handle('sync:load', () => ({ value: { record: null, name: 'Fixture' } }))
+  const tools = settings.mcpTools
+  if (tools)
+    ipcMain.once('mcp:ready', ({ sender }) => {
+      for (const event of tools) sender.send('mcp:tool', event)
+    })
+  if (settings.mcp)
+    ipcMain.handle('mcp:enabled', (_event, running: boolean) => {
+      mcp = { ...mcp, running }
+      return { value: mcp }
+    })
   return saved
+}
+
+export function listPlugins(packages: readonly unknown[] = []) {
+  ipcMain.handle('plugins:list', () => ({
+    value: { safeMode: false, packages, incompatible: [], issues: [] },
+  }))
 }
 
 export async function openFixtureWorkspace(
@@ -65,18 +99,21 @@ export async function countWorkers(window: BrowserWindow) {
   return targetInfos.filter((target: { type: string }) => target.type === 'worker').length as number
 }
 
-export const actionState = (): ActionState => ({
-  revision: 0,
-  contextId: 'probe',
+export const extensionState = (): ExtensionState => ({
   locale: 'en',
   theme: Object.fromEntries(themeTokens.map((token) => [token, ''])),
-  conceptPlacementOffset: { x: 160, y: 100 },
-  viewGraph: { concepts: [], relations: [], relationTypes: [] },
-  targetViewId: null,
-  workspace: { activeViewId: null, savedViews: [] },
+  colorScheme: 'light',
+  mapGraph: { concepts: [], relations: [], relationTypes: [] },
+  targetMapId: null,
+  workspace: { activeMapId: null, maps: [] },
   selected: [],
   activeVocab: null,
-  history: { canUndo: false, canRedo: false },
+})
+
+export const contributionInvocation = (state = extensionState(), contextId = 'probe') => ({
+  contextId,
+  revision: 0,
+  state,
 })
 
 export async function waitFor<T>(
@@ -90,10 +127,11 @@ export async function waitFor<T>(
     if (ready(value)) return value
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
-  assert.fail('Plugin runtime check timed out')
+  assert.fail(`Timed out after ${timeout} ms`)
 }
 
 export async function listExamplePlugin() {
+  const { build } = await import('vite')
   const output = await build({
     configFile: new URL('../packages/plugin/example/vite.config.ts', import.meta.url).pathname,
     logLevel: 'silent',
@@ -107,14 +145,7 @@ export async function listExamplePlugin() {
     manifest: example,
     files: [{ path: example.nesso.entry, bytes: new TextEncoder().encode(chunk.code) }],
   })
-  ipcMain.handle('plugins:list', () => ({
-    value: {
-      safeMode: false,
-      packages: [{ ...prepared, enabled: true }],
-      incompatible: [],
-      issues: [],
-    },
-  }))
+  listPlugins([{ ...prepared, enabled: true }])
 }
 
 export async function chooseTab(evaluate: <T>(script: string) => Promise<T>, name: string) {

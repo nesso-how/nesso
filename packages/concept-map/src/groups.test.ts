@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Concept, Graph as Snapshot, Presentation } from '@nesso-how/schema'
-import { groupRelations, keepGroups } from './groups.ts'
+import { groupRelations } from './groups.ts'
 
 type Graph = Omit<Snapshot, 'concepts'> & { concepts: (Concept & Presentation)[] }
 
@@ -34,6 +34,14 @@ test('groups fan-out and fan-in without changing positions or relations', () => 
   assert.deepEqual(out[0].members, ['urn:b', 'urn:c', 'urn:d'])
   assert.deepEqual(out[0].bounds, { x: -1012, y: -12, width: 364, height: 68 })
   assert.deepEqual(graph, original)
+  const bent = {
+    ...graph,
+    relations: graph.relations.map((relation, index) => ({
+      ...relation,
+      bend: index === 0 ? 0.2 : undefined,
+    })),
+  }
+  assert.deepEqual(groupRelations(bent)[0].members, ['urn:c', 'urn:d'])
   graph.relations = graph.relations.map(({ source, target, predicate }) => ({
     source: target,
     target: source,
@@ -51,23 +59,14 @@ test('partial clusters and distinct clusters retain unique identities', () => {
   const groups = groupRelations(graph)
   assert.equal(groups.length, 2)
   assert.notEqual(groups[0].key, groups[1].key)
-  assert.equal(keepGroups(groups).values().next().value!.length, 2)
 })
 
-test('hysteresis retains members to 48 px but returning members need 28 px', () => {
+test('members join at a gap of 28 and split at 29', () => {
   const graph = fixture()
-  let kept = keepGroups(groupRelations(graph))
-  graph.concepts[3].position.x = 268
-  assert.equal(groupRelations({ ...graph, kept })[0].members.length, 3)
-  assert.equal(groupRelations(graph)[0].members.length, 2)
-  graph.concepts[3].position.x = 269
-  const split = groupRelations({ ...graph, kept })
-  assert.equal(split[0].members.length, 2)
-  kept = keepGroups(split)
-  graph.concepts[3].position.x = 260
-  assert.equal(groupRelations({ ...graph, kept })[0].members.length, 2)
   graph.concepts[3].position.x = 248
-  assert.equal(groupRelations({ ...graph, kept })[0].members.length, 3)
+  assert.deepEqual(groupRelations(graph)[0].members, ['urn:b', 'urn:c', 'urn:d'])
+  graph.concepts[3].position.x = 249
+  assert.deepEqual(groupRelations(graph)[0].members, ['urn:b', 'urn:c'])
 })
 
 test('anchors and padded bounds are obstacles', () => {
@@ -76,21 +75,20 @@ test('anchors and padded bounds are obstacles', () => {
   assert.equal(groupRelations(graph).length, 0)
 })
 
-test('largest candidate wins, then a kept candidate, independently of relation order', () => {
+test('largest candidate wins, then the first by key, independently of input order', () => {
   const graph = fixture()
-  graph.concepts.push(concept('k', 500, -200))
-  graph.relations.push(relation('k', 'b', 'urn:q'), relation('k', 'c', 'urn:q'))
+  graph.concepts.push(concept('0', 500, -200))
+  graph.relations.push(relation('0', 'b', 'urn:q'), relation('0', 'c', 'urn:q'))
   assert.equal(groupRelations(graph)[0].anchor, 'urn:a')
   graph.relations = graph.relations.filter(({ target }) => target !== 'urn:d')
-  const onlyK = groupRelations({
-    ...graph,
-    relations: graph.relations.filter(({ source }) => source === 'urn:k'),
-  })
-  const kept = keepGroups(onlyK)
-  assert.equal(groupRelations({ ...graph, kept })[0].anchor, 'urn:k')
+  assert.equal(groupRelations(graph)[0].anchor, 'urn:0')
   assert.deepEqual(
-    groupRelations({ ...graph, relations: [...graph.relations].reverse(), kept }),
-    groupRelations({ ...graph, kept }),
+    groupRelations({
+      ...graph,
+      concepts: [...graph.concepts].reverse(),
+      relations: [...graph.relations].reverse(),
+    }),
+    groupRelations(graph),
   )
 })
 
@@ -105,6 +103,21 @@ test('members may anchor other groups, but each relation joins one group', () =>
   graph.concepts.push(concept('z', 120, -200))
   graph.relations = [relation('a', 'b'), relation('a', 'c'), relation('z', 'b')]
   assert.equal(groupRelations(graph).length, 1)
+})
+
+test('fan-out and fan-in over the same members share a frame', () => {
+  const graph = fixture()
+  graph.concepts.push(concept('z', 120, 200))
+  graph.relations.push(...['b', 'c', 'd'].map((id) => relation(id, 'z', 'urn:q')))
+  const groups = groupRelations(graph)
+  assert.deepEqual(
+    groups.map(({ direction, anchor }) => [direction, anchor]),
+    [
+      ['in', 'urn:z'],
+      ['out', 'urn:a'],
+    ],
+  )
+  assert.equal(groups[0].frame, groups[1].frame)
 })
 
 test('identical type labels do not combine predicates, and sizes affect closeness', () => {

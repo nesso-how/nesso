@@ -18,23 +18,30 @@ import {
   LockOpen,
   Group,
   Maximize,
-  Network,
   ClipboardPaste,
   Plus,
   Redo2,
+  RotateCcw,
   Scissors,
+  Strikethrough,
   Trash2,
   Undo2,
 } from 'lucide-react'
-import { viewportKey, type Selection } from '@nesso-how/core'
+import {
+  matchesShortcut,
+  shortcutDefaults,
+  viewportKey,
+  type Selection,
+  type ShortcutAction,
+} from '@nesso-how/core'
 import { defaultLocale } from '@nesso-how/i18n'
+import { shortcutText } from '@nesso-how/ui'
 import {
   Background,
   BackgroundVariant,
   ControlButton,
   Controls,
   ConnectionMode,
-  Panel,
   ReactFlow,
   getViewportForBounds,
   useNodesInitialized,
@@ -52,32 +59,41 @@ import './styles.css'
 import { newIri, relationKey } from '@nesso-how/schema'
 import { ConceptNodeView } from './ConceptNodeView'
 import { GroupNodeView } from './GroupNodeView'
-import { arrange, type LayoutBounds } from './layout'
-import { groupRelations, keepGroups } from './groups'
-import type { RelationGroup } from './groups'
+import { RelationEdgeView } from './RelationEdgeView'
+import { arrange, focusBounds, inViewport, type LayoutBounds } from './layout'
 import { ConnectionPreview } from './ConnectionPreview'
 import { GraphContextMenu } from './GraphContextMenu'
 import {
   createGraphElements,
   conceptBoxes,
   conceptNodeMinSize,
+  selectsGroup,
+  groupNodeId,
   estimatedSize,
   indexGraph,
   type ConceptNodeSizes,
 } from './adapters'
 import { presentedGraph, type ConceptNode, type RelationEdge } from './types'
 import { useNesso, useCanvasContext, type CanvasProps } from './store'
-import { selectionForContextMenu, selectionFromChanges } from './selection'
+import {
+  selectionForContextMenu,
+  selectionForFormedGroups,
+  selectionFromChanges,
+} from './selection'
 import { useTranslation } from './i18n'
 import { reconnectOperations, selectedRelations, type Reconnection } from './reconnection'
-import { canConnect } from './connection'
+import { connectOperations } from './connection'
 import { reuseConceptOperations } from './creation'
+import { compactRelations, noCompaction } from './presentation'
 
 const nodeTypes: NodeTypes = {
   concept: ConceptNodeView,
   relationGroup: GroupNodeView,
 }
-const fitViewOptions = { padding: 0.3, maxZoom: 1.2 }
+const edgeTypes = { relation: RelationEdgeView }
+const maxFitZoom = 1.2
+// A tight fit keeps a thin margin so labels stay as large as the map allows.
+const fitPadding = (tight: boolean) => (tight ? ('24px' as const) : 0.3)
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
 const multiSelectionKeys = ['Meta', 'Control', 'Shift']
 type ContextMenuTarget = Selection[number]['kind'] | 'pane' | 'selection'
@@ -96,13 +112,9 @@ function ZoomLevel({
   }, [target, zoom])
   if (!visible) return null
   return (
-    <Panel
-      position="bottom-right"
-      className="canvas-label pointer-events-none font-mono text-[10px] text-muted-foreground select-none"
-      aria-label={t('zoomLevel')}
-    >
+    <div role="group" className="nesso-canvas-zoom" aria-label={t('zoomLevel')}>
       {Math.round(zoom * 100)}%
-    </Panel>
+    </div>
   )
 }
 
@@ -112,6 +124,9 @@ export function Canvas({
   readOnly = false,
   preview = false,
   bottomInset = 0,
+  floatingControls = false,
+  showZoomLevel = true,
+  tightFit = false,
   conceptLabelMaxLength,
   restoreViewport = true,
   focusRef: canvas,
@@ -137,49 +152,62 @@ export function Canvas({
   )
   const indexed = useMemo(() => indexGraph(displayed, vocabs, locale), [displayed, vocabs, locale])
   const selected = useNesso((state) => state.selected)
-  const conceptCount = useNesso((state) => state.graph.concepts.length)
-  const view = useNesso((state) => state.workspace.activeViewId)
+  const map = useNesso((state) => state.workspace.activeMapId)
   const defaultTypeId = useNesso(
     (state) => state.vocabs.find(({ id }) => id === state.preferences.activeVocabId)?.defaultTypeId,
   )
-  const viewCount = graph.concepts.length
+  const visibleCount = graph.concepts.length
   const { store, commands, connection } = useCanvasContext()
   const write = store.applyOperations
-  const flow = useStoreApi()
+  const flow = useStoreApi<ConceptNode, RelationEdge>()
   const [locked, setLocked] = useState(false)
   const interactive = !readOnly && !locked
   const LockIcon = interactive ? LockOpen : Lock
   const [initialViewport] = useState(() =>
     restoreViewport && !preview
-      ? store.getState().workspace.viewports[viewportKey('concept-map', view)]
+      ? store.getState().workspace.viewports[viewportKey('concept-map', map)]
       : undefined,
   )
+  const overview = useRef(!initialViewport)
+  const canvasBounds = useRef<DOMRectReadOnly | null>(null)
+  const windowSize = useRef('')
+  const flushViewport = useRef<(() => void) | null>(null)
+  const viewportSavePaused = useRef(false)
+  const resizingViewport = useRef(false)
   const reconnecting = useRef<Reconnection | null>(null)
   const [reconnectDrag, setReconnectDrag] = useState<Reconnection | null>(null)
   const hasOverlay = preview
   const selectable = interactive || hasOverlay || readOnly
   const framed = useRef(false)
+  const framing = useRef<Promise<unknown> | null>(null)
   const framedGraph = useRef(graph)
   const width = useFlowStore((state) => state.width)
   const height = useFlowStore((state) => state.height)
   const nodesInitialized = useNodesInitialized()
   const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300
   const animatedFraming = useMemo(
-    () => ({ ...fitViewOptions, duration, ease: easeOut, interpolate: 'linear' as const }),
-    [duration],
+    () => ({
+      padding: fitPadding(tightFit),
+      maxZoom: maxFitZoom,
+      duration,
+      ease: easeOut,
+      interpolate: 'linear' as const,
+    }),
+    [tightFit, duration],
   )
-  const paneSelection = useRef<Selection>([])
+  const dismissing = useRef(false)
   const [editing, setEditing] = useState<{
     id: string
     historyGroup?: string
-    viewId: string | null
+    mapId: string | null
   } | null>(null)
   const changeEditing = useCallback(
     (id: string | null) =>
-      setEditing(id ? { id, viewId: store.getState().workspace.activeViewId } : null),
+      setEditing(id ? { id, mapId: store.getState().workspace.activeMapId } : null),
     [store],
   )
   const [focusTarget, setFocusTarget] = useState<string | null>(null)
+  const framingUntil = useRef(0)
   const [focusAfterReuse, setFocusAfterReuse] = useState(0)
   useLayoutEffect(() => {
     if (!focusAfterReuse) return
@@ -192,8 +220,13 @@ export function Canvas({
     getNodesBounds,
     setViewport,
     setCenter,
-    getZoom,
+    getViewport,
+    viewportInitialized,
   } = useReactFlow()
+  const fitMap = () => {
+    overview.current = true
+    void fitView(animatedFraming)
+  }
   const userSelecting = useFlowStore((state) => state.userSelectionActive)
   const [sizes, setSizes] = useState<ConceptNodeSizes>({})
   const [contextMenu, setContextMenu] = useState<{
@@ -202,11 +235,9 @@ export function Canvas({
     target: ContextMenuTarget
   } | null>(null)
   const grouping = useNesso((state) => state.preferences.relationGroups ?? true)
-  const [retained, setRetained] = useState({ view, grouping, groups: [] as RelationGroup[] })
-  const kept = useMemo(
-    () =>
-      keepGroups(retained.view === view && retained.grouping === grouping ? retained.groups : []),
-    [retained, view, grouping],
+  const measured = useMemo(
+    () => graph.concepts.every(({ id }) => sizes[id] !== undefined),
+    [graph.concepts, sizes],
   )
   const [adapt] = useState(createGraphElements)
   const selection = useCallback(
@@ -227,38 +258,27 @@ export function Canvas({
   )
 
   const singleSelection = selected.length === 1
-  const groups = useMemo(
+  const { groups, bundles } = useMemo(
     () =>
-      grouping
-        ? groupRelations({
-            concepts: displayed.concepts,
-            relations: displayed.relations,
-            sizes,
-            kept,
-          })
-        : [],
-    [grouping, displayed, sizes, kept],
+      grouping && measured
+        ? compactRelations({ graph: displayed, index: indexed, sizes, defaultTypeId })
+        : noCompaction,
+    [grouping, measured, displayed, indexed, sizes, defaultTypeId],
   )
-  if (
-    retained.view !== view ||
-    retained.grouping !== grouping ||
-    retained.groups.length !== groups.length ||
-    retained.groups.some((group, index) => group.key !== groups[index].key)
-  )
-    setRetained({ view, grouping, groups })
   useLayoutEffect(() => {
-    if (dragged) return
-    onPresentation?.({
-      graph,
-      viewId: view,
-      groups: groups.filter((group) => {
-        const count = group.relations.filter((id) =>
-          selected.some((item) => item.kind === 'relation' && item.id === id),
-        ).length
-        return count === 0 || count === group.relations.length
-      }),
-    })
-  }, [groups, dragged, onPresentation, graph, view, sizes, selected])
+    if (dragged || (grouping && !measured)) return
+    onPresentation?.({ graph, mapId: map, groups, bundles })
+  }, [groups, bundles, dragged, onPresentation, graph, map, grouping, measured])
+  const grouped = useRef<{ map: string | null; relations: Set<string> } | null>(null)
+  useLayoutEffect(() => {
+    if (dragged || (grouping && !measured)) return
+    const previous = grouped.current
+    grouped.current = { map, relations: new Set(groups.flatMap(({ relations }) => relations)) }
+    if (previous?.map !== map) return
+    const current = store.getState().selected
+    const next = selectionForFormedGroups(current, groups, previous.relations)
+    if (next !== current) selection(next)
+  }, [groups, dragged, grouping, measured, map, store, selection])
   const groupDrag = useRef<{
     pointerId: number
     members: readonly string[]
@@ -266,12 +286,21 @@ export function Canvas({
     moved: boolean
   } | null>(null)
   const selectGroup = useCallback(
-    (members: readonly string[]) => {
-      if (!selectable) return
-      selection(members.map((id) => ({ kind: 'concept', id })))
-    },
-    [selection, selectable],
+    (members: readonly string[]) => selection(members.map((id) => ({ kind: 'concept', id }))),
+    [selection],
   )
+  const groupMembers = (id: string) =>
+    groups.find(({ frame }) => groupNodeId(frame) === id)?.members
+  const endpoints = (id: string) =>
+    groupMembers(id) ??
+    (store.getState().graph.concepts.some((concept) => concept.id === id) ? [id] : undefined)
+  const connectionOperations = ({ source, target }: { source: string; target: string }) => {
+    const sources = endpoints(source)
+    const targets = endpoints(target)
+    return !sources || !targets || (connection && sources.length + targets.length > 2)
+      ? []
+      : connectOperations(store.getState().graph, sources, targets, defaultTypeId, connection)
+  }
   const moveGroup = useCallback(
     (members: readonly string[], delta: XYPosition, done: boolean) => {
       const positions = new Map(
@@ -331,8 +360,8 @@ export function Canvas({
   const addNear = useCallback(
     (id: string) => {
       const state = store.getState()
-      const viewId = state.workspace.activeViewId
-      if (!viewId) return
+      const mapId = state.workspace.activeMapId
+      if (!mapId) return
       const { concepts: members, relations: shown } = presentedGraph(state)
       const ids = new Set(members.map((concept) => concept.id))
       const links = state.graph.relations.filter(
@@ -349,7 +378,7 @@ export function Canvas({
               links: [...shown, ...links],
             }).get(id)!
       write([
-        { kind: 'view.membership', viewId, conceptId: id, included: true },
+        { kind: 'map.membership', mapId, conceptId: id, included: true },
         { kind: 'concept.position', id, value: position },
       ])
     },
@@ -359,9 +388,14 @@ export function Canvas({
     ref,
     () => ({
       focusConcept: setFocusTarget,
-      addToView: (id) => {
+      addToMap: (id) => {
         if (!presentedGraph(store.getState()).concepts.some((concept) => concept.id === id))
           addNear(id)
+      },
+      flushViewport: () => flushViewport.current?.(),
+      pauseViewportSave: (paused) => {
+        viewportSavePaused.current = paused
+        if (!paused) flushViewport.current?.()
       },
     }),
     [store, addNear],
@@ -369,7 +403,7 @@ export function Canvas({
   const reuseConcept = useCallback(
     (id: string) => {
       const state = store.getState()
-      if (!editing?.historyGroup || editing.viewId !== state.workspace.activeViewId) return
+      if (!editing?.historyGroup || editing.mapId !== state.workspace.activeMapId) return
       write(reuseConceptOperations(state, editing.id, id), { historyGroup: editing.historyGroup })
       setEditing(null)
       setFocusAfterReuse((request) => request + 1)
@@ -377,7 +411,9 @@ export function Canvas({
     [store, editing, write],
   )
   const elements = adapt({
+    interactive,
     groups,
+    bundles,
     preview: new Set(
       dragged
         ? groups
@@ -387,19 +423,19 @@ export function Canvas({
             .map(({ key }) => key)
         : [],
     ),
-    onGroupSelect: selectGroup,
+    onGroupSelect: selectable ? selectGroup : undefined,
     graph: displayed,
     indexed,
     selected,
     sizes,
     defaultTypeId,
     editing: {
-      id: editing?.viewId === view ? editing.id : null,
+      id: editing?.mapId === map ? editing.id : null,
       enabled: interactive,
       maxLength: conceptLabelMaxLength,
       onChange: changeEditing,
       historyGroup: editing?.historyGroup,
-      onReuse: editing?.historyGroup && view !== null ? reuseConcept : undefined,
+      onReuse: editing?.historyGroup && map !== null ? reuseConcept : undefined,
     },
     label: (relation) =>
       t('relationFromTo', {
@@ -412,7 +448,7 @@ export function Canvas({
     if (!reconnectDrag) return elements.edges
     const ids = new Set(reconnectDrag.relations.map(relationKey))
     return elements.edges.map((edge) =>
-      ids.has(edge.id) || edge.data?.relations?.some((id) => ids.has(id))
+      ids.has(edge.id) || edge.data?.relations?.every((id) => ids.has(id))
         ? { ...edge, className: 'graph-reconnecting-edge' }
         : edge,
     )
@@ -493,17 +529,19 @@ export function Canvas({
   useEffect(() => {
     flow.getState().cancelConnection()
     flow.setState({ connectionClickStartHandle: null })
-  }, [connection, view, flow])
+  }, [connection, map, flow])
 
   const canDelete = interactive && selected.length > 0
-  const canCut =
-    canDelete && selected.filter(({ kind }) => kind === 'concept').length < conceptCount
+  const canCutSelection = useNesso(commands.canCut)
+  const canCut = interactive && canCutSelection
   const selectedConcepts = graph.concepts.filter((concept) =>
     selected.some(({ kind, id }) => kind === 'concept' && id === concept.id),
   )
   const allBold = selectedConcepts.length > 0 && selectedConcepts.every((concept) => concept.bold)
   const allItalic =
     selectedConcepts.length > 0 && selectedConcepts.every((concept) => concept.italic)
+  const allStrikethrough =
+    selectedConcepts.length > 0 && selectedConcepts.every((concept) => concept.strikethrough)
   const canEmphasize = interactive && selectedConcepts.length > 0
   const toggleBold = () => {
     if (!canEmphasize) return
@@ -513,7 +551,28 @@ export function Canvas({
     if (!canEmphasize) return
     write(selectedConcepts.map(({ id }) => ({ kind: 'concept.italic', id, value: !allItalic })))
   }
-  const emphasizeModifier = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
+  const toggleStrikethrough = () => {
+    if (!canEmphasize) return
+    write(
+      selectedConcepts.map(({ id }) => ({
+        kind: 'concept.strikethrough',
+        id,
+        value: !allStrikethrough,
+      })),
+    )
+  }
+  const shortcuts = useNesso((state) => state.preferences.shortcuts)
+  const keyHint = (action: ShortcutAction) => {
+    const custom = shortcuts?.[action]
+    const { keys, aliases } = shortcutDefaults()[action]
+    const active = custom ? [custom] : [...keys, ...aliases]
+    return { text: shortcutText(active[0]), aria: active.join(' ') }
+  }
+  const fitHint = keyHint('mapFitView')
+  const groupHint = keyHint('mapGroupRelations')
+  const boldHint = keyHint('mapBold')
+  const italicHint = keyHint('mapItalic')
+  const strikethroughHint = keyHint('mapStrikethrough')
   const canUndo = useNesso((state) => state.history.canUndo)
   const canRedo = useNesso((state) => state.history.canRedo)
 
@@ -534,55 +593,33 @@ export function Canvas({
       )
     const id = newIri()
     write([{ kind: 'concept.add', id, position: placement() }], { historyGroup: id })
-    setEditing({ id, historyGroup: id, viewId: state.workspace.activeViewId })
+    setEditing({ id, historyGroup: id, mapId: state.workspace.activeMapId })
     requestAnimationFrame(() => {
       const current = store.getState()
       if (
         canvas.current === element &&
-        current.workspace.activeViewId === state.workspace.activeViewId &&
+        current.workspace.activeMapId === state.workspace.activeMapId &&
         current.graph.concepts.some((concept) => concept.id === id)
       )
         write([{ kind: 'concept.position', id, value: placement() }], { historyGroup: id })
     })
   }
 
-  const canRearrange = interactive && (selectedConcepts.length > 0 || viewCount > 1)
-  const rearrangeLabel = t(selectedConcepts.length > 0 ? 'rearrangeSelection' : 'rearrangeView')
-  const rearrange = () => {
-    const { concepts, relations } = presentedGraph(store.getState())
-    const chosen = new Set(selectedConcepts.map(({ id }) => id))
-    const moving = ({ id }: { id: string }) => chosen.size === 0 || chosen.has(id)
-    const boxes = conceptBoxes(concepts, sizes)
-    const positions = arrange({
-      fixed: boxes.filter((box) => !moving(box)),
-      free: boxes.filter(moving),
-      links: relations,
-    })
-    write([
-      {
-        kind: 'concept.positions',
-        updates: [...positions].map(([id, position]) => ({ id, position })),
-      },
-    ])
-  }
-
+  const bentRelations = graph.relations.filter(
+    (relation) =>
+      relation.bend &&
+      selected.some(({ kind, id }) => kind === 'relation' && id === relationKey(relation)),
+  )
   const handleDelete = () => {
     setContextMenu(null)
     commands.deleteSelection()
   }
 
-  const selectAll = () => {
-    const { viewGraph } = store.getState()
-    selection([
-      ...viewGraph.concepts.map(({ id }) => ({ kind: 'concept' as const, id })),
-      ...viewGraph.relations.map((relation) => ({
-        kind: 'relation' as const,
-        id: relationKey(relation),
-      })),
-    ])
-  }
-
-  const addConceptAt = (point: { x: number; y: number }, selection = store.getState().selected) => {
+  const addConceptAt = (
+    point: { x: number; y: number },
+    selection = store.getState().selected,
+    sources: readonly string[] = [],
+  ) => {
     const position = screenToFlowPosition(point)
     const id = newIri()
     write(
@@ -596,10 +633,14 @@ export function Canvas({
             y: position.y - conceptNodeMinSize.height / 2,
           },
         },
+        ...sources.map((source) => ({ kind: 'relation.connect' as const, source, target: id })),
+        ...(sources.length
+          ? [{ kind: 'selection.set' as const, value: [{ kind: 'concept' as const, id }] }]
+          : []),
       ],
       { historyGroup: id },
     )
-    setEditing({ id, historyGroup: id, viewId: store.getState().workspace.activeViewId })
+    setEditing({ id, historyGroup: id, mapId: store.getState().workspace.activeMapId })
   }
 
   const openContextMenu = useCallback(
@@ -640,6 +681,21 @@ export function Canvas({
           handleContextMenu(event, undefined, 'relation')
         } else handleContextMenu(event, { kind: 'relation', id: edge.id })
       },
+      onEdgeClick:
+        !readOnly || hasOverlay
+          ? (_event: ReactMouseEvent, edge: RelationEdge) => {
+              if (edge.data?.bundle?.id !== edge.id) return
+              const { addSelectedEdges, unselectNodesAndEdges, multiSelectionActive, edges } =
+                flow.getState()
+              const branches = edges.filter(
+                ({ id, data }) => id !== edge.id && data?.bundle?.id === edge.id,
+              )
+              flow.setState({ nodesSelectionActive: false })
+              if (multiSelectionActive && edge.selected)
+                unselectNodesAndEdges({ nodes: [], edges: branches })
+              else addSelectedEdges(branches.map(({ id }) => id))
+            }
+          : undefined,
       onReconnect: interactive
         ? (_edge: RelationEdge, connection: { source: string; target: string }) => {
             const reconnect = reconnecting.current
@@ -655,7 +711,7 @@ export function Canvas({
       onReconnectStart: (_event: unknown, _edge: RelationEdge, handleType: 'source' | 'target') => {
         const state = store.getState()
         reconnecting.current = {
-          relations: selectedRelations(state.viewGraph, state.selected),
+          relations: selectedRelations(state.mapGraph, state.selected),
           endpoint: handleType === 'source' ? 'target' : 'source',
         }
         setReconnectDrag(reconnecting.current)
@@ -665,11 +721,21 @@ export function Canvas({
         setReconnectDrag(null)
       },
     }),
-    [handleContextMenu, interactive, write, store, selection, selectGroup],
+    [
+      handleContextMenu,
+      interactive,
+      write,
+      store,
+      selection,
+      selectGroup,
+      readOnly,
+      hasOverlay,
+      flow,
+    ],
   )
 
   const handlePaneDoubleClick = (event: ReactMouseEvent) => {
-    if (!interactive) return
+    if (!interactive || dismissing.current) return
     const target = event.target as HTMLElement | null
     if (
       target?.closest?.(
@@ -677,7 +743,7 @@ export function Canvas({
       )
     )
       return
-    addConceptAt({ x: event.clientX, y: event.clientY }, paneSelection.current)
+    addConceptAt({ x: event.clientX, y: event.clientY })
   }
 
   useEffect(() => {
@@ -710,24 +776,70 @@ export function Canvas({
     return () => document.removeEventListener('selectstart', prevent)
   }, [userSelecting])
 
+  useLayoutEffect(() => {
+    if (readOnly) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let { viewports } = store.getState().workspace
+    const save = () => {
+      if (timer === undefined) return
+      clearTimeout(timer)
+      if (viewportSavePaused.current) return
+      timer = undefined
+      const { workspace } = store.getState()
+      if (workspace.viewports !== viewports) return
+      if (map !== null && !workspace.maps.some(({ id }) => id === map)) return
+      write([{ kind: 'viewport.set', rendererId: 'concept-map', mapId: map, value: getViewport() }])
+    }
+    const unsubscribe = flow.subscribe((state, previous) => {
+      if (!previous.panZoom || state.transform === previous.transform) return
+      const { workspace } = store.getState()
+      if (workspace.activeMapId !== map) return
+      viewports = workspace.viewports
+      clearTimeout(timer)
+      timer = setTimeout(save, 150)
+    })
+    flushViewport.current = save
+    return () => {
+      unsubscribe()
+      flushViewport.current = null
+      save()
+    }
+  }, [flow, getViewport, map, readOnly, store, write])
+
   useEffect(() => {
     if (!focusTarget || !nodesInitialized || !width || !height) return
     const frame = requestAnimationFrame(() => {
-      if (graph.concepts.some(({ id }) => id === focusTarget)) {
-        if (bottomInset > 0) {
-          const bounds = getNodesBounds([focusTarget])
-          const zoom = getZoom()
-          void setCenter(
-            bounds.x + bounds.width / 2,
-            bounds.y + bounds.height / 2 + bottomInset / 2 / zoom,
-            { zoom, duration, ease: easeOut, interpolate: 'linear' },
-          )
-        } else {
-          void fitView({ ...animatedFraming, nodes: [{ id: focusTarget }] })
-          canvas.current?.focus()
-        }
-      }
       setFocusTarget(null)
+      if (!graph.concepts.some(({ id }) => id === focusTarget)) return
+      const bounds = getNodesBounds([focusTarget])
+      if (bottomInset > 0) {
+        overview.current = false
+        const initial = framing.current
+        framing.current = null
+        const neighbors = graph.relations.flatMap(({ source, target }) =>
+          source === focusTarget ? [target] : target === focusTarget ? [source] : [],
+        )
+        const neighborhood = getNodesBounds([focusTarget, ...neighbors])
+        void (initial ?? Promise.resolve()).then(() => {
+          const { zoom } = getViewport()
+          const shown = focusBounds(bounds, neighborhood, zoom, {
+            width,
+            height: height - bottomInset,
+          })
+          void setCenter(
+            shown.x + shown.width / 2,
+            shown.y + shown.height / 2 + bottomInset / 2 / zoom,
+            initial ? { zoom } : { zoom, duration, ease: easeOut, interpolate: 'linear' },
+          )
+        })
+        return
+      }
+      const viewport = getViewport()
+      canvas.current?.focus()
+      if (settledInViewport(framingUntil.current, bounds, viewport, { width, height })) return
+      overview.current = false
+      framingUntil.current = performance.now() + duration
+      void fitView({ ...animatedFraming, nodes: [{ id: focusTarget }] })
     })
     return () => cancelAnimationFrame(frame)
   }, [
@@ -741,17 +853,70 @@ export function Canvas({
     canvas,
     bottomInset,
     getNodesBounds,
-    getZoom,
+    getViewport,
     setCenter,
     duration,
   ])
 
   useLayoutEffect(() => {
-    if (initialViewport || hasOverlay || framed.current || !nodesInitialized || !width || !height)
+    const element = canvas.current
+    if (hasOverlay || !viewportInitialized || !width || !height || !element) return
+    if (element.checkVisibility?.() === false) return
+    const previous = canvasBounds.current
+    const bounds = element.getBoundingClientRect()
+    canvasBounds.current = bounds
+    const previousWindow = windowSize.current
+    windowSize.current = `${innerWidth}x${innerHeight}`
+    if (!overview.current) {
+      if (!previous) return
+      // A window resize keeps the view centered; a panel resize keeps the content still.
+      const [dx, dy] =
+        previousWindow === windowSize.current
+          ? [previous.left - bounds.left, previous.top - bounds.top]
+          : [(bounds.width - previous.width) / 2, (bounds.height - previous.height) / 2]
+      if (!dx && !dy) return
+      const { x, y, zoom } = getViewport()
+      void setViewport({ x: x + dx, y: y + dy, zoom })
       return
+    }
+    const resized = previous?.width !== bounds.width || previous.height !== bounds.height
+    if (!nodesInitialized || (framed.current && !resized)) return
+    const visible = getNodes().filter(({ hidden }) => !hidden)
+    if (!visible.length) return
+    resizingViewport.current = true
+    const initial = setViewport(
+      getViewportForBounds(
+        getNodesBounds(visible),
+        bounds.width,
+        bounds.height,
+        flow.getState().minZoom,
+        maxFitZoom,
+        fitPadding(tightFit),
+      ),
+    )
+    resizingViewport.current = false
+    if (framed.current) return
     framed.current = true
-    void fitView(fitViewOptions)
-  }, [initialViewport, hasOverlay, nodesInitialized, width, height, fitView])
+    framing.current = initial
+    void initial.then(() =>
+      requestAnimationFrame(() => {
+        if (framing.current === initial) framing.current = null
+      }),
+    )
+  }, [
+    canvas,
+    flow,
+    getNodes,
+    getNodesBounds,
+    getViewport,
+    hasOverlay,
+    height,
+    nodesInitialized,
+    setViewport,
+    tightFit,
+    viewportInitialized,
+    width,
+  ])
 
   useEffect(() => {
     if (!hasOverlay || !nodesInitialized || !width || !height) return
@@ -801,13 +966,14 @@ export function Canvas({
           event.target instanceof Element &&
           event.target.closest('.relation-group')
         ) {
-          const id = event.target.closest('.react-flow__node')?.getAttribute('data-id')
-          const group = groups.find((group) => `#group:${group.key}` === id)
-          if (group) {
+          const members = groupMembers(
+            event.target.closest('.react-flow__node')?.getAttribute('data-id') ?? '',
+          )
+          if (members) {
             event.currentTarget.setPointerCapture(event.pointerId)
             groupDrag.current = {
               pointerId: event.pointerId,
-              members: group.members,
+              members,
               origin: screenToFlowPosition({ x: event.clientX, y: event.clientY }),
               moved: false,
             }
@@ -821,6 +987,10 @@ export function Canvas({
           )
         )
           window.getSelection()?.removeAllRanges()
+      }}
+      onMouseDownCapture={(event) => {
+        if (event.button === 0 && event.detail === 1)
+          dismissing.current = store.getState().selected.length > 0
       }}
       onPointerMove={(event) => {
         const drag = groupDrag.current
@@ -856,42 +1026,16 @@ export function Canvas({
           event.stopPropagation()
           return
         }
-        if (
-          !readOnly &&
-          !hasOverlay &&
-          !event.altKey &&
-          !event.ctrlKey &&
-          !event.metaKey &&
-          !event.shiftKey &&
-          event.key.toLowerCase() === 'g'
-        ) {
+        const shortcuts = store.getState().preferences.shortcuts
+        const is = (action: ShortcutAction) => matchesShortcut(event.nativeEvent, shortcuts, action)
+        if (!readOnly && !hasOverlay && is('mapGroupRelations')) {
           event.preventDefault()
           write([{ kind: 'preferences.relationGroups', value: !grouping }])
           return
         }
-        if (
-          canRearrange &&
-          !hasOverlay &&
-          !event.altKey &&
-          !event.ctrlKey &&
-          !event.metaKey &&
-          !event.shiftKey &&
-          event.key.toLowerCase() === 'l'
-        ) {
+        if (!hasOverlay && is('mapFitView')) {
           event.preventDefault()
-          if (!event.repeat) rearrange()
-          return
-        }
-        if (
-          !hasOverlay &&
-          !event.altKey &&
-          !event.ctrlKey &&
-          !event.metaKey &&
-          !event.shiftKey &&
-          event.key.toLowerCase() === 'f'
-        ) {
-          event.preventDefault()
-          void fitView(animatedFraming)
+          fitMap()
           return
         }
         if (event.key === 'Escape') {
@@ -906,22 +1050,23 @@ export function Canvas({
           }
         }
         if (readOnly) return
-        if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && !hasOverlay) {
-          const key = event.key.toLowerCase()
-          if (key === 'b' || key === 'i') {
-            if (!interactive || !canEmphasize || event.repeat) return
-            event.preventDefault()
-            if (key === 'b') toggleBold()
-            else toggleItalic()
-            return
-          }
+        const emphasis = hasOverlay
+          ? undefined
+          : is('mapBold')
+            ? toggleBold
+            : is('mapItalic')
+              ? toggleItalic
+              : is('mapStrikethrough')
+                ? toggleStrikethrough
+                : undefined
+        if (emphasis) {
+          if (!interactive || !canEmphasize || event.repeat) return
+          event.preventDefault()
+          emphasis()
+          return
         }
         if (
-          !event.altKey &&
-          !event.ctrlKey &&
-          !event.metaKey &&
-          !event.shiftKey &&
-          event.key === 'Enter' &&
+          is('mapRename') &&
           interactive &&
           !(event.target instanceof Element && event.target.closest('button'))
         ) {
@@ -938,11 +1083,18 @@ export function Canvas({
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         ariaLabelConfig={ariaLabelConfig}
         nodesDraggable={interactive}
         elementsSelectable={selectable}
         defaultEdgeOptions={{ selectable: !readOnly || hasOverlay }}
-        nodesConnectable={!!connection || (interactive && (singleSelection || !!reconnectDrag))}
+        nodesConnectable={
+          !!connection ||
+          (interactive &&
+            (singleSelection ||
+              !!reconnectDrag ||
+              groups.some(({ members }) => selectsGroup(selected, members))))
+        }
         edgesReconnectable={interactive}
         multiSelectionKeyCode={multiSelectionKeys}
         deleteKeyCode={null}
@@ -952,43 +1104,63 @@ export function Canvas({
           onObjectChanges(
             'relation',
             changes.flatMap((change) => {
-              const group =
-                'id' in change
-                  ? groups.find((group) => `#group:${group.key}` === change.id)
-                  : undefined
-              return group && change.type === 'select'
-                ? group.relations.map((id) => ({ ...change, id }))
-                : [change]
+              if (change.type !== 'select') return []
+              const data = flow.getState().edgeLookup.get(change.id)?.data
+              if (!data?.relations) return [change]
+              return data.bundle?.id === change.id
+                ? []
+                : data.relations.map((id) => ({ ...change, id }))
             }),
           )
         }
         onConnect={
           interactive || connection
-            ? ({ source, target }) => {
-                if (!canConnect(store.getState().graph, source, target, defaultTypeId, connection))
-                  return
-                write([{ kind: 'relation.connect', source, target }])
+            ? (value) => {
+                const operations = connectionOperations(value)
+                if (operations.length) write(operations)
               }
             : undefined
         }
+        onConnectEnd={(event, state) => {
+          if (
+            !interactive ||
+            connection ||
+            reconnecting.current ||
+            !flow.getState().connection.inProgress ||
+            state.isValid ||
+            state.toNode ||
+            !state.fromNode
+          )
+            return
+          const pointer = 'changedTouches' in event ? event.changedTouches[0] : event
+          if (!pointer) return
+          const target = document.elementFromPoint(pointer.clientX, pointer.clientY)
+          if (!target?.classList.contains('react-flow__pane') || !canvas.current?.contains(target))
+            return
+          const source = state.fromNode.id
+          const point = { x: pointer.clientX, y: pointer.clientY }
+          const members = groupMembers(source)
+          if (members) addConceptAt(point, [], members)
+          else if (presentedGraph(store.getState()).concepts.some(({ id }) => id === source))
+            addConceptAt(point, [{ kind: 'concept', id: source }])
+        }}
         {...objectHandlers}
         reconnectRadius={5}
         connectionMode={ConnectionMode.Loose}
         isValidConnection={({ source, target }) => {
-          const graph = store.getState().graph
           const reconnect = reconnecting.current
-          if (reconnect)
-            return (
-              reconnectOperations(
-                graph,
-                reconnect,
-                reconnect.endpoint === 'source' ? source : target,
-              ).length > 0
-            )
-          return canConnect(graph, source, target, defaultTypeId, connection)
+          return (
+            (reconnect
+              ? reconnectOperations(
+                  store.getState().graph,
+                  reconnect,
+                  reconnect.endpoint === 'source' ? source : target,
+                )
+              : connectionOperations({ source, target })
+            ).length > 0
+          )
         }}
-        onPaneClick={(event) => {
-          if (event.detail === 1) paneSelection.current = store.getState().selected
+        onPaneClick={() => {
           cancelConnection()
           selection([])
           canvas.current?.focus()
@@ -1003,15 +1175,19 @@ export function Canvas({
         elevateEdgesOnSelect
         proOptions={{ hideAttribution: true }}
         defaultViewport={initialViewport}
-        onMoveStart={() => setContextMenu(null)}
-        onMoveEnd={
-          readOnly
-            ? undefined
-            : (_event, value) => {
-                if (store.getState().workspace.activeViewId !== view) return
-                write([{ kind: 'viewport.set', rendererId: 'concept-map', viewId: view, value }])
-              }
-        }
+        onMove={(event) => {
+          if (!event) {
+            const { connection, userSelectionActive } = flow.getState()
+            if (
+              !resizingViewport.current &&
+              (dragPositions.current || connection.inProgress || userSelectionActive)
+            )
+              overview.current = false
+            return
+          }
+          overview.current = false
+          setContextMenu(null)
+        }}
         minZoom={0.2}
       >
         <Background
@@ -1022,6 +1198,8 @@ export function Canvas({
         />
         {!hasOverlay && (
           <Controls
+            position={floatingControls ? 'bottom-right' : 'bottom-left'}
+            className={floatingControls ? 'floating' : undefined}
             showZoom={false}
             showFitView={false}
             showInteractive={false}
@@ -1029,12 +1207,10 @@ export function Canvas({
           >
             <ControlButton
               className="react-flow__controls-fitview"
-              onClick={() => {
-                void fitView(animatedFraming)
-              }}
-              title={`${t('fitView')} (F)`}
+              onClick={fitMap}
+              title={`${t('fitView')} (${fitHint.text})`}
               aria-label={t('fitView')}
-              aria-keyshortcuts="f"
+              aria-keyshortcuts={fitHint.aria}
             >
               <Maximize aria-hidden="true" />
             </ControlButton>
@@ -1051,27 +1227,18 @@ export function Canvas({
                 </ControlButton>
                 <ControlButton
                   onClick={() => write([{ kind: 'preferences.relationGroups', value: !grouping }])}
-                  title={`${t(grouping ? 'ungroupRelations' : 'groupRelations')} (G)`}
+                  title={`${t(grouping ? 'ungroupRelations' : 'groupRelations')} (${groupHint.text})`}
                   aria-label={t(grouping ? 'ungroupRelations' : 'groupRelations')}
-                  aria-keyshortcuts="g"
+                  aria-keyshortcuts={groupHint.aria}
                   aria-pressed={grouping}
                 >
                   <Group aria-hidden="true" />
-                </ControlButton>
-                <ControlButton
-                  onClick={rearrange}
-                  disabled={!canRearrange}
-                  title={`${rearrangeLabel} (L)`}
-                  aria-label={rearrangeLabel}
-                  aria-keyshortcuts="l"
-                >
-                  <Network aria-hidden="true" />
                 </ControlButton>
               </>
             )}
           </Controls>
         )}
-        <ZoomLevel target={canvas} visible={!hasOverlay} />
+        <ZoomLevel target={canvas} visible={!hasOverlay && showZoomLevel} />
         {!readOnly && (
           <>
             <Controls
@@ -1143,9 +1310,9 @@ export function Canvas({
               <ControlButton
                 onClick={toggleBold}
                 disabled={!canEmphasize}
-                title={`${t('bold')} (${emphasizeModifier === '⌘' ? '⌘B' : 'Ctrl+B'})`}
+                title={`${t('bold')} (${boldHint.text})`}
                 aria-label={t('bold')}
-                aria-keyshortcuts="Control+b Meta+b"
+                aria-keyshortcuts={boldHint.aria}
                 aria-pressed={allBold}
               >
                 <Bold aria-hidden="true" />
@@ -1153,12 +1320,22 @@ export function Canvas({
               <ControlButton
                 onClick={toggleItalic}
                 disabled={!canEmphasize}
-                title={`${t('italic')} (${emphasizeModifier === '⌘' ? '⌘I' : 'Ctrl+I'})`}
+                title={`${t('italic')} (${italicHint.text})`}
                 aria-label={t('italic')}
-                aria-keyshortcuts="Control+i Meta+i"
+                aria-keyshortcuts={italicHint.aria}
                 aria-pressed={allItalic}
               >
                 <Italic aria-hidden="true" />
+              </ControlButton>
+              <ControlButton
+                onClick={toggleStrikethrough}
+                disabled={!canEmphasize}
+                title={`${t('strikethrough')} (${strikethroughHint.text})`}
+                aria-label={t('strikethrough')}
+                aria-keyshortcuts={strikethroughHint.aria}
+                aria-pressed={allStrikethrough}
+              >
+                <Strikethrough aria-hidden="true" />
               </ControlButton>
               <div
                 role="separator"
@@ -1237,14 +1414,20 @@ export function Canvas({
                 },
               ]
             : []),
-          ...(!readOnly &&
-          (contextMenu?.target === 'concept' || contextMenu?.target === 'selection')
+          ...(!readOnly && contextMenu?.target === 'relation'
             ? [
                 {
-                  label: t('rearrangeSelection'),
-                  icon: Network,
-                  onClick: rearrange,
-                  disabled: !interactive || selectedConcepts.length === 0,
+                  label: t('resetCurve'),
+                  icon: RotateCcw,
+                  onClick: () =>
+                    write(
+                      bentRelations.map((relation) => ({
+                        kind: 'relation.bend',
+                        id: relationKey(relation),
+                        value: 0,
+                      })),
+                    ),
+                  disabled: !interactive || bentRelations.length === 0,
                 },
               ]
             : []),
@@ -1254,18 +1437,20 @@ export function Canvas({
           {
             label: t('selectAll'),
             icon: ListChecks,
-            onClick: selectAll,
-            disabled: !interactive || viewCount === 0,
+            onClick: commands.selectAll,
+            disabled: !interactive || visibleCount === 0,
           },
           {
             label: t('fitView'),
             icon: Maximize,
-            onClick: () => {
-              void fitView(animatedFraming)
-            },
+            onClick: fitMap,
           },
         ]}
       />
     </div>
   )
+}
+
+function settledInViewport(framingUntil: number, ...view: Parameters<typeof inViewport>) {
+  return performance.now() >= framingUntil && inViewport(...view)
 }

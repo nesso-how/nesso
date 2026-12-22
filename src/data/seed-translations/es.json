@@ -17,5 +17,10 @@
     "urn:nesso:example:disrupts": "puede alterar",
     "urn:nesso:example:supports": "sostiene"
   },
-  "viewNames": { "coffee": "Café", "energy": "Energía", "rest": "Descanso" }
+  "mapNames": { "coffee": "Café", "energy": "Energía", "rest": "Descanso" },
+  "mapNotes": {
+    "coffee": "Una visión general de cómo un café por la mañana se hace sentir durante todo el día. Aumenta la energía, y la energía favorece la concentración, pero también puede alterar el sueño, del que a su vez depende la concentración. Los otros dos mapas siguen cada camino por separado.",
+    "energy": "El camino corto del café a la concentración. El café aumenta la energía durante unas horas, y esa energía te ayuda a mantenerte en lo que estás haciendo. Es el efecto que notas enseguida.",
+    "rest": "El camino lento del café a la concentración. Un café a última hora del día puede alterar el sueño, y es el sueño lo que sostiene la concentración del día siguiente. Es el efecto que más fácilmente pasa desapercibido."
+  }
 }

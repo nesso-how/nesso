@@ -43,9 +43,10 @@ function fixture(t: TestContext) {
     type: string,
     guard = new URL(element.src).hash.slice(1),
     source = element.contentWindow,
+    data: object = {},
   ) => {
     const event = new Event('message')
-    Object.assign(event, { source, data: { type, guard } })
+    Object.assign(event, { source, data: { ...data, type, guard } })
     window.dispatchEvent(event)
   }
   const load = () => container.load(connect, failed)
@@ -152,6 +153,25 @@ test('failed and cancelled preloads cannot connect late entries', async (t) => {
       assert.equal(f.connect.mock.callCount(), 0)
       assert.equal(f.element.src, 'about:blank')
       assert.equal(f.signal().aborted, true)
+    })
+})
+
+test('content failures carry a bounded plugin message or a generic fallback', async (t) => {
+  for (const [sent, expected] of [
+    ['TypeError: boom', 'TypeError: boom'],
+    ['x'.repeat(600), 'x'.repeat(512)],
+    [42, 'Plugin content failed'],
+  ] as const)
+    await t.test(String(sent).slice(0, 16), async (t) => {
+      const f = fixture(t)
+      const rejected = assert.rejects(f.container.ready, (error: unknown) => {
+        assert.ok(error instanceof PluginError)
+        assert.deepEqual(error.issues, [{ path: 'plugin', message: expected }])
+        return true
+      })
+      f.message('plugin-closed', undefined, undefined, { message: sent })
+      await rejected
+      assert.equal(f.discarded.mock.callCount(), 1)
     })
 })
 

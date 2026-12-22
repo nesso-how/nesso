@@ -1,6 +1,7 @@
 {
-  "overview": "Visão geral do grafo",
+  "graph": "Grafo",
   "fitView": "Ajustar à tela",
+  "zoomLevel": "Nível de zoom",
   "undo": "Desfazer",
   "redo": "Refazer"
 }

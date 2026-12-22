@@ -8,7 +8,7 @@
   --xy-controls-button-color-hover: var(--foreground);
   --xy-controls-button-border-color: var(--border);
   --xy-controls-box-shadow: none;
-  --xy-edge-label-background-color: var(--background);
+  --xy-edge-label-background-color: var(--canvas);
   --xy-selection-background-color: var(--selection-halo);
   --xy-selection-border: 1px solid var(--primary);
 }
@@ -55,13 +55,33 @@
   outline: none;
 }
 
-.react-flow .react-flow__nodesselection-rect {
-  display: none;
+.react-flow__edge.relation-bundle-shared {
+  cursor: pointer;
 }
 
-.react-flow .react-flow__panel.canvas-label {
-  z-index: 1;
-  user-select: none;
+.relation-bend-handle {
+  cursor: grab;
+  pointer-events: all;
+  touch-action: none;
+}
+
+.relation-bend-dot {
+  fill: var(--background);
+  stroke: var(--primary);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.relation-bend-handle circle {
+  scale: calc(1 / var(--graph-zoom, 1));
+}
+
+.relation-bend-handle:hover .relation-bend-dot {
+  fill: var(--primary);
+}
+
+.react-flow .react-flow__nodesselection-rect {
+  display: none;
 }
 
 .react-flow .react-flow__pane.selection,
@@ -80,24 +100,14 @@
   scale: calc(1 / var(--graph-zoom, 1));
 }
 
-.graph-source-left .react-flow__edgeupdater-source,
-.graph-target-left .react-flow__edgeupdater-target {
-  transform-origin: right;
+.react-flow__edgeupdater-source {
+  translate: var(--source-offset, 0 0);
+  transform-origin: var(--source-origin, center);
 }
 
-.graph-source-right .react-flow__edgeupdater-source,
-.graph-target-right .react-flow__edgeupdater-target {
-  transform-origin: left;
-}
-
-.graph-source-top .react-flow__edgeupdater-source,
-.graph-target-top .react-flow__edgeupdater-target {
-  transform-origin: bottom;
-}
-
-.graph-source-bottom .react-flow__edgeupdater-source,
-.graph-target-bottom .react-flow__edgeupdater-target {
-  transform-origin: top;
+.react-flow__edgeupdater-target {
+  translate: var(--target-offset, 0 0);
+  transform-origin: var(--target-origin, center);
 }
 
 .react-flow__edgeupdater:hover,
@@ -183,7 +193,25 @@
   background: var(--pressed);
 }
 
-.react-flow__controls-button:focus-visible,
+.react-flow__controls.floating {
+  margin: 0 16px calc(16px + env(safe-area-inset-bottom, 0px)) 0;
+  padding: 0;
+  border-radius: 999px;
+  box-shadow: 0 8px 24px var(--shadow);
+}
+
+.react-flow__controls.floating .react-flow__controls-button {
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  color: var(--foreground);
+}
+
+.react-flow__controls.floating .react-flow__controls-button svg {
+  width: 20px;
+  height: 20px;
+}
+
 .react-flow .node-source:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
@@ -224,6 +252,10 @@
 }
 .graph-group-selected .relation-group {
   border-color: var(--primary);
+}
+.graph-relation-group:has(.node-target.valid, .node-target:focus-visible) .relation-group {
+  border-color: var(--foreground);
+  box-shadow: 0 0 0 2px var(--selection-halo);
 }
 @keyframes relation-group-in {
   from {

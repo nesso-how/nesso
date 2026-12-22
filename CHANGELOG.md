@@ -1,5 +1,480 @@
 # Changelog
 
+## 1.0.0-beta.51 — 2026-12-20
+
+### Fixes
+
+- **sync:** Fit long device names and clarify copy actions (#573)
+- **sync:** Preserve sync state across backup restores (#574)
+- **inspector:** Allow deleting multiple concepts (#576)
+- **backup:** Keep large documents restorable during upgrades (#577)
+- **sync:** Drop superseded note drafts (#579)
+- **ui:** Show compact toasts above dialogs (#581)
+
+## 1.0.0-beta.50 — 2026-12-19
+
+### Documentation
+
+- **agents:** Note minor plugin API bumps in the PR body (#567)
+
+### Features
+
+- **compact:** Improve phone readability and layout (#566)
+- **sync:** Add desktop folder transport (#564)
+- **sync:** Add sync settings and pause on disconnect (#569)
+
+## 1.0.0-beta.49 — 2026-12-18
+
+### Breaking Changes
+
+- **plugins:** Declare extension contributions in manifests (#557)
+  Plugin API 10.0 requires extension commands and panels
+  to be declared in `nesso.commands` and `nesso.panels`. Factories return
+  matching IDs and handlers or components. Installed 9.x plugins and their
+  private data are retained, but the plugins cannot load until updated.
+
+### Documentation
+
+- **readme:** Reframe safe plugins as a diagnostic (#560)
+
+### Features
+
+- **sync:** Add deterministic merge engine (#544)
+- **store:** Keep device view state out of the workspace (#549)
+- **plugins:** Install npm plugins on the web (#550)
+- **store:** Request persistent storage on the web (#552)
+- **graph:** Hide maps from the graph filter (#559)
+
+### Fixes
+
+- **sync:** Let restored notes outrank concurrent edits (#553)
+
+### Performance
+
+- **plugins:** Load panels without blocking startup (#558)
+
+## 1.0.0-beta.48 — 2026-12-17
+
+### Fixes
+
+- **mcp:** Bridge macos clients through a native relay (#548)
+
+## 1.0.0-beta.47 — 2026-12-17
+
+### Features
+
+- **web:** Add deep links and browser history (#542)
+- **opencode:** Package the Nesso desktop plugin (#545)
+- **canvas:** Keep viewport stable when canvas resizes (#546)
+
+### Fixes
+
+- **deploy:** Enable cloudflare worker previews (#541)
+
+## 1.0.0-beta.46 — 2026-12-16
+
+### Features
+
+- **ai:** Show edit details in MCP notifications (#538)
+
+### Performance
+
+- **site:** Stabilize landing page loading and cache web assets (#534)
+
+## 1.0.0-beta.45 — 2026-12-15
+
+### Fixes
+
+- **graph:** Fit the viewport during layout and honor filters (#532)
+
+## 1.0.0-beta.44 — 2026-12-15
+
+### Features
+
+- **graph:** Group concepts by map (#531)
+
+## 1.0.0-beta.43 — 2026-12-14
+
+### Breaking Changes
+
+- **mcp:** Serve mcp over a local socket (#523)
+  The MCP server no longer accepts HTTP connections or
+  access tokens. After updating, press Connect again for each assistant in
+  Settings → AI, or replace a manual HTTP entry with the command shown
+  under Other clients.
+- **graph:** Filter and explore the graph from the inspector (#527)
+  filter and explore the graph from the inspector (#527)
+
+### Documentation
+
+- **dev:** Clarify local architecture checks (#524)
+
+### Features
+
+- **search:** Find map notes and share ranking with mcp (#525)
+- **mcp:** Connect opencode in one click (#526)
+
+## 1.0.0-beta.42 — 2026-12-12
+
+### Features
+
+- **mcp:** Connect LM Studio in one click (#520)
+
+### Fixes
+
+- **knowledge-graph:** Start new concept groups outside the layout (#515)
+- **concept-map:** Skip creation on double-click that clears selection (#516)
+- **concept-map:** Show relation groups formed by mcp edits at once (#517)
+- **concept-map:** Move focus off hidden connection targets (#518)
+
+## 1.0.0-beta.41 — 2026-12-11
+
+### Breaking Changes
+
+- **plugin:** Ship plugin API 9.0 (#495)
+  plugins must declare `nesso.apiVersion` as `"9.0"`,
+  `nesso.kind` as `"extension"` and the `panels` capability instead of
+  `ui`. `create()` returns `{ commands, panels }` instead of an array of
+  actions. `ActionContext`, `ActionState`, `ActionContribution` and
+  `ActionIconName` become `ExtensionContext`, `ExtensionState`,
+  `Command`/`Panel`/`ExtensionContributions` and `IconName`.
+  `NessoOperation` becomes `PluginOperation`. `GraphSnapshot` and
+  `WorkspaceMap` are replaced by `MapGraphSnapshot`, `MapSnapshot`,
+  `ConceptSnapshot`, `RelationSnapshot` and `RelationTypeSnapshot`.
+  Badges, `state.contextId`, `state.revision`,
+  `state.conceptPlacementOffset`, `state.history` and `context.mapId` are
+  removed, and `notifications.notify` resolves to undefined. The MCP
+  plugins result reports `lastError.contributionId` instead of `actionId`.
+  `removeConcept` and the `concept.remove` write are removed in favor of
+  `deleteConcept` and `concept.delete`, which follow the Delete key on the
+  invoked map. New concepts from plugins no longer link to the selected
+  concept, and without a position they go below and to the right of the
+  lowest concept on the map instead of next to the selected one, and
+  `setSelection` takes a `SelectionUpdate` limited to concepts and
+  relations.
+- **ai:** Remove built-in AI chat (#501)
+  the Inspector chat and its provider connections (API
+  keys, local models and ChatGPT sign-in) are removed. At startup Nesso
+  deletes the saved connections and the conversation, but it doesn't
+  revoke access remotely: if you signed in with ChatGPT, disconnect Nesso
+  in your ChatGPT settings. Connect an assistant through Settings → AI
+  instead. Backups, restore journals and the data-location configuration
+  move to version 2 and preferences to version 8, which earlier app
+  versions can't read.
+
+### Documentation
+
+- Clarify how to split implementation commits (#492)
+- **agents:** Update auto-merge PRs that fall behind main (#500)
+- **agents:** Drop trim step from pr command (#502)
+- Refresh the site and guides for current features (#514)
+
+### Features
+
+- **ai:** Let MCP read and set relation bends (#506)
+- **ai:** Apply visible MCP edits behind an undo toast (#508)
+- **concept-map:** Connect concepts to and from relation groups (#511)
+
+### Fixes
+
+- **e2e:** Stabilize notes selection and map actions focus (#489)
+- **settings:** Align app and plugin update buttons (#491)
+- **plugins:** Keep startup usable when bundled actions fail (#493)
+- **store:** Reject duplicate map ids in edit batches (#499)
+- **snap:** Avoid waiting on hidden frame paints (#507)
+- **e2e:** Wait for all keyboard group relations (#513)
+
+## 1.0.0-beta.40 — 2026-12-10
+
+### Features
+
+- **mcp:** Connect claude desktop and codex in one click (#486)
+
+### Fixes
+
+- **theme:** Keep the splash on the saved appearance (#485)
+
+## 1.0.0-beta.39 — 2026-12-09
+
+### Fixes
+
+- **theme:** Keep native ui on the system appearance (#483)
+
+## 1.0.0-beta.38 — 2026-12-09
+
+### Breaking Changes
+
+- **concept-map:** Remove rearrange command (#465)
+  the rearrange button, L shortcut and context menu item
+  are removed. Preferences move to format v6, which drops any saved
+  `mapRearrange` shortcut.
+- **shortcuts:** Merge canvas tab shortcuts into one row (#474)
+  preferences store one `canvasTabs` shortcut instead of
+  `canvasTab1`–`canvasTab9`; format v6 migrates saved values.
+
+### Documentation
+
+- **release:** Note npm registry delay when verifying (#464)
+
+### Features
+
+- **updates:** Add check for updates and redesign about (#473)
+- **scripts:** Add --help to pnpm issue (#479)
+- Manage plugins from the workspace tab bar (#472)
+- **plugins:** Open plugin details from workspace tabs (#480)
+
+### Fixes
+
+- **files:** Remember the last open folder per format (#468)
+- **scripts:** Skip branch name check for fork branches (#477)
+- **ui:** Keep notes selection valid after external changes (#481)
+- **theme:** Open the desktop window in the saved appearance (#482)
+
+## 1.0.0-beta.37 — 2026-12-04
+
+### Documentation
+
+- **site:** Drop notes plugin and update privacy and examples (#460)
+- **site:** Refresh landing screenshot without notes tab (#461)
+
+### Features
+
+- Make keyboard shortcuts editable in Settings (#459)
+
+### Fixes
+
+- **i18n:** Polish simplified chinese translations (#463)
+
+## 1.0.0-beta.36 — 2026-12-01
+
+### Breaking Changes
+
+- **plugins:** Debug local plugin panels through MCP (#454)
+  MCP `plugins` items report `lastError` as an object
+  with `contentId`, optional `actionId`, `phase` and `message` instead of
+  a string.
+- **map:** Edit map notes in the inspector (#456)
+  plugin API 8 adds `notes` to map snapshots and the
+  `map.notes` write; plugins must declare `apiVersion: 8`. The bundled
+  Notes plugin is removed and its map notes move into the document.
+
+### Documentation
+
+- Explain how nesso is built with ai (#444)
+- **architecture:** Explain when to use a plugin (#452)
+- **agents:** Run full e2e suite before opening a PR (#457)
+
+### Features
+
+- **review:** Reveal connections in place and fade between concepts (#446)
+- **ai:** Set relation type when connecting through edits (#449)
+- **ai:** Report applied changes in MCP edit results (#451)
+- **site:** Add privacy page and wrangler config (#453)
+- **ui:** Preserve formatting when copying and pasting notes (#455)
+
+### Fixes
+
+- **e2e:** Wait for the sidebar to settle before map drag (#445)
+
+## 1.0.0-beta.35 — 2026-11-30
+
+### Breaking Changes
+
+- **review:** Adopt FSRS-7 and rebuild FSRS-6 progress (#441)
+  Review progress records stay at version 2 but are saved
+  with the `FSRS-7` model, which adds `stabilityFast` to cards and allows
+  fractional `scheduledDays`. Earlier Review versions cannot read them.
+
+### Features
+
+- **concept-map:** Bundle relations sharing an anchor and type (#439)
+- **dev:** Add headless UI captures with pnpm snap (#442)
+
+### Fixes
+
+- **mcp:** Preserve approvals across unrelated edits (#438)
+
+## 1.0.0-beta.34 — 2026-11-30
+
+### Breaking Changes
+
+- **app:** Redesign the phone demo and concept inspector (#432)
+  preferences move to format v5, which drops the retired `inspector.connections`, `inspector.maps` and `inspector.nodes` section ids. Plugin `preferences.section` operations accept only `sidebar`, `sidebar.pinned-maps`, `sidebar.maps` and `inspector`.
+
+## 1.0.0-beta.33 — 2026-11-28
+
+### Fixes
+
+- **concept-map:** Share frames between groups with the same members (#425)
+- **inspector:** Focus the concept when switching maps (#427)
+
+## 1.0.0-beta.32 — 2026-11-27
+
+### Documentation
+
+- **agents:** Add self-improvement rules (#403)
+- Reorganize project docs and add guide topic (#415)
+- Allow cleanup when merged changes match (#419)
+
+### Features
+
+- **mcp:** Guide agents building plugins (#400)
+- **desktop:** Write errors to local log files (#406)
+- **perf:** Add graph-size benchmarks and app profiling (#412)
+
+### Fixes
+
+- **sidebar:** Show groups on pinned maps (#399)
+- **desktop:** Keep dev data out of the installed profile (#401)
+
+### Performance
+
+- **graph:** Settle the first graph open across frames (#417)
+- **store:** Validate only what a batch changes (#418)
+- **store:** Scale single-item edits with the active map (#423)
+
+## 1.0.0-beta.31 — 2026-11-26
+
+### Features
+
+- **ui:** Add a formatting toolbar to markdown notes (#398)
+
+## 1.0.0-beta.30 — 2026-11-24
+
+### Features
+
+- **graph:** Show or hide map groups in the overview (#390)
+- **mcp:** Show server status in the desktop sidebar (#391)
+- **graph:** Show or hide maps in the overview (#395)
+- **notes:** Find text in the current note (#396)
+
+### Fixes
+
+- **e2e:** Wait for the safe-mode viewport save (#394)
+
+## 1.0.0-beta.29 — 2026-11-23
+
+### Breaking Changes
+
+- **maps:** Reorder and move maps with drag and drop (#389)
+  document record 9 stores pin order in `pinnedMapIds`
+  and drops `WorkspaceMap.pinned`. Version 8 records migrate with pins in
+  their existing map order; older hosts cannot read version 9.
+
+### Features
+
+- **plugins:** Group installed packages by type
+
+## 1.0.0-beta.28 — 2026-11-21
+
+### Breaking Changes
+
+- **maps:** Group saved maps (#387)
+  document record 8 stores map groups and collapse state.
+  Version 7 records migrate with no groups; older hosts cannot read
+  version 8.
+
+## 1.0.0-beta.27 — 2026-11-20
+
+### Breaking Changes
+
+- **ai:** Require explicit links for new concepts (#386)
+  MCP concept creation no longer links to the current selection. Include an explicit relation.connect in the same edit batch to create a link.
+
+### Fixes
+
+- **concept-map:** Make relation grouping deterministic (#385)
+
+## 1.0.0-beta.26 — 2026-11-19
+
+### Features
+
+- **desktop:** Show what's new after upgrades (#384)
+
+## 1.0.0-beta.25 — 2026-11-19
+
+### Breaking Changes
+
+- Rename views to maps and the overview to graph (#382)
+  plugin API 7 renames view operations to `map.*`, the
+  `view.create`/`view.membership` permissions to `map.create`/
+  `map.membership`, `viewGraph` to `mapGraph`, `viewId`/`targetViewId` to
+  `mapId`/`targetMapId`, `images.renderView` to `images.renderCanvas`, and
+  the plugin storage scope kind `view` to `map`. API 6 plugins must update
+  their manifest and rebuild against the current SDK. JSON-LD profile 4
+  renames the `View` term and type to `Map`, keeping the same IRI. Document
+  record 7 renames `activeViewId`/`savedViews` to `activeMapId`/`maps`,
+  preferences 4 renames the view section IDs, and plugin storage 4 renames
+  view scopes. Older supported data migrates on read; older hosts cannot
+  read the new formats.
+
+### Fixes
+
+- **mcp:** Serve requests without sessions (#381)
+
+## 1.0.0-beta.24 — 2026-11-18
+
+### Breaking Changes
+
+- **concept-map:** Bend relations with a draggable handle (#361)
+  plugin API 6 adds view-local relation bends to
+  snapshots, the declared `relation.bend` write, and `setRelationBend`.
+  API 5 plugins must update their manifest and rebuild against the current
+  SDK; bend writes target only the active saved view. JSON-LD profile 3
+  and document record 6 preserve per-view bends and migrate older
+  supported data without manual curves. Older hosts cannot read the new
+  formats.
+
+### Documentation
+
+- **agents:** Clean up branch and worktree after merge (#372)
+
+### Fixes
+
+- **theme:** Apply color scheme before splash (#371)
+- **views:** Delete only concepts exclusive to the deleted view (#373)
+
+## 1.0.0-beta.23 — 2026-11-17
+
+### Features
+
+- **concept-map:** Spread relation endpoints along node sides (#367)
+- **review:** Add rating undo and streamline practice controls (#368)
+
+### Fixes
+
+- **ai:** Localize relation type labels in reads (#365)
+- **electron:** Keep native window chrome on the system appearance (#366)
+- **knowledge-graph:** Support pinch-to-zoom on touch screens (#369)
+- **labels:** Show character limit feedback (#370)
+
+## 1.0.0-beta.22 — 2026-11-16
+
+### Breaking Changes
+
+- **concept-map:** Add concept strikethrough (#353)
+  plugin API 5 adds concept.strikethrough and
+  setConceptStrikethrough; API 4 plugins must update their manifest and
+  rebuild against the current SDK.
+- **themes:** Support dark themes (#354)
+  themes must provide `colors.light` and `colors.dark`
+  palettes, each with the new `shadow` token. Plugin API 5 also exposes
+  the resolved `colorScheme` to plugins. Theme plugins must update their
+  definitions and rebuild against the current SDK.
+- **themes:** Adapt preset concept colors to the theme (#357)
+  adapt preset concept colors to the theme (#357)
+
+### Features
+
+- **concept-map:** Create linked concepts on empty canvas drops (#352)
+
+### Fixes
+
+- **concept-map:** Frame the initial map only once the canvas has a size (#347)
+- **ai:** Expose saved-view presentation edits (#351)
+- **e2e:** Wait for initial framing before image export (#356)
+- **e2e:** Await saved framing before corrupt records reload (#358)
+
 ## 1.0.0-beta.21 — 2026-11-13
 
 ### Features

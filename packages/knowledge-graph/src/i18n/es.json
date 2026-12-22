@@ -1,6 +1,7 @@
 {
-  "overview": "Vista general del grafo",
+  "graph": "Grafo",
   "fitView": "Ajustar a la vista",
+  "zoomLevel": "Nivel de zoom",
   "undo": "Deshacer",
   "redo": "Rehacer"
 }

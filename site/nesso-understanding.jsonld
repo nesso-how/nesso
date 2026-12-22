@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 4,
   "@context": {
     "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
     "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
@@ -10,43 +10,28 @@
       "@id": "urn:uuid:af4fb77d-c82c-5e04-bf5c-68588670d18b",
       "@type": "@json"
     },
-    "color": { "@id": "urn:uuid:c9d8a2c8-6ed8-5d10-83ee-fb11e19a4db1" },
-    "bold": { "@id": "urn:uuid:5d843456-1cae-4e78-9121-80dc1eaaec41" },
-    "italic": { "@id": "urn:uuid:a532a410-360e-4449-9750-9934b49b2d39" },
-    "View": "urn:uuid:266b403a-90c8-470f-b9e0-73c712ba2cf8",
-    "members": { "@id": "urn:uuid:ea405e81-beae-4cb7-a13c-3b31c1f2c82f" },
-    "concept": { "@id": "urn:uuid:011331b1-50a3-4d46-aa1a-9f87193f0844" },
-    "sparks": {
-      "@id": "urn:nesso:example:sparks",
-      "@type": "@id"
+    "color": {
+      "@id": "urn:uuid:c9d8a2c8-6ed8-5d10-83ee-fb11e19a4db1"
     },
-    "guide": {
-      "@id": "urn:nesso:example:guide",
-      "@type": "@id"
+    "bold": {
+      "@id": "urn:uuid:5d843456-1cae-4e78-9121-80dc1eaaec41"
     },
-    "reveals": {
-      "@id": "urn:nesso:example:reveals",
-      "@type": "@id"
+    "italic": {
+      "@id": "urn:uuid:a532a410-360e-4449-9750-9934b49b2d39"
     },
-    "deepen": {
-      "@id": "urn:nesso:example:deepen",
-      "@type": "@id"
+    "strikethrough": {
+      "@id": "urn:uuid:f65c7360-213f-4e93-8c93-ff2dbd395463"
     },
-    "strengthens": {
-      "@id": "urn:nesso:example:strengthens",
-      "@type": "@id"
+    "Map": "urn:uuid:266b403a-90c8-470f-b9e0-73c712ba2cf8",
+    "members": {
+      "@id": "urn:uuid:ea405e81-beae-4cb7-a13c-3b31c1f2c82f"
     },
-    "supports": {
-      "@id": "urn:nesso:example:supports",
-      "@type": "@id"
+    "concept": {
+      "@id": "urn:uuid:011331b1-50a3-4d46-aa1a-9f87193f0844"
     },
-    "refines": {
-      "@id": "urn:nesso:example:refines",
-      "@type": "@id"
-    },
-    "enables": {
-      "@id": "urn:nesso:example:enables",
-      "@type": "@id"
+    "relationBends": {
+      "@id": "urn:uuid:dab77135-0c36-448a-8b98-bc04b2cdb3b4",
+      "@type": "@json"
     }
   },
   "@graph": [
@@ -94,39 +79,47 @@
       "@id": "urn:nesso:example:curiosity",
       "rdfs:label": "Curiosity",
       "rdfs:comment": "The **pull** toward what we do not yet *know*.",
-      "sparks": {
-        "@id": "urn:nesso:example:questions"
-      }
+      "urn:nesso:example:sparks": [
+        {
+          "@id": "urn:nesso:example:questions"
+        }
+      ]
     },
     {
       "@id": "urn:nesso:example:questions",
       "rdfs:label": "Questions",
       "rdfs:comment": "Open **problems** that give attention a *direction*.",
-      "guide": {
-        "@id": "urn:nesso:example:exploration"
-      }
+      "urn:nesso:example:guide": [
+        {
+          "@id": "urn:nesso:example:exploration"
+        }
+      ]
     },
     {
       "@id": "urn:nesso:example:exploration",
       "rdfs:label": "Exploration",
       "rdfs:comment": "**Trying** ideas out, comparing sources and following *leads*.",
-      "reveals": {
-        "@id": "urn:nesso:example:connections"
-      }
+      "urn:nesso:example:reveals": [
+        {
+          "@id": "urn:nesso:example:connections"
+        }
+      ]
     },
     {
       "@id": "urn:nesso:example:connections",
       "rdfs:label": "Connections",
       "rdfs:comment": "Links between *new ideas* and what we already **know**.",
-      "deepen": {
-        "@id": "urn:nesso:example:understanding"
-      }
+      "urn:nesso:example:deepen": [
+        {
+          "@id": "urn:nesso:example:understanding"
+        }
+      ]
     },
     {
       "@id": "urn:nesso:example:understanding",
       "rdfs:label": "Understanding",
       "rdfs:comment": "Being able to **explain** how ideas relate, recognize patterns and apply them in new situations. It grows through exploration, practice and *feedback*.",
-      "enables": [
+      "urn:nesso:example:enables": [
         {
           "@id": "urn:nesso:example:explaining"
         },
@@ -142,41 +135,51 @@
       "@id": "urn:nesso:example:retrieval",
       "rdfs:label": "Retrieval practice",
       "rdfs:comment": "**Recalling** an idea from memory instead of *rereading* it.",
-      "strengthens": {
-        "@id": "urn:nesso:example:memory"
-      }
+      "urn:nesso:example:strengthens": [
+        {
+          "@id": "urn:nesso:example:memory"
+        }
+      ]
     },
     {
       "@id": "urn:nesso:example:spacing",
       "rdfs:label": "Spaced repetition",
       "rdfs:comment": "Reviewing at growing **intervals**, just before *forgetting*.",
-      "strengthens": {
-        "@id": "urn:nesso:example:memory"
-      }
+      "urn:nesso:example:strengthens": [
+        {
+          "@id": "urn:nesso:example:memory"
+        }
+      ]
     },
     {
       "@id": "urn:nesso:example:interleaving",
       "rdfs:label": "Interleaving",
       "rdfs:comment": "**Mixing** related topics so each one is easier to *tell apart*.",
-      "strengthens": {
-        "@id": "urn:nesso:example:memory"
-      }
+      "urn:nesso:example:strengthens": [
+        {
+          "@id": "urn:nesso:example:memory"
+        }
+      ]
     },
     {
       "@id": "urn:nesso:example:memory",
       "rdfs:label": "Long-term memory",
       "rdfs:comment": "Knowledge that stays *available* long after it was first **learned**.",
-      "supports": {
-        "@id": "urn:nesso:example:understanding"
-      }
+      "urn:nesso:example:supports": [
+        {
+          "@id": "urn:nesso:example:understanding"
+        }
+      ]
     },
     {
       "@id": "urn:nesso:example:feedback",
       "rdfs:label": "Feedback",
       "rdfs:comment": "Signals that show where an explanation **holds** and where it *breaks*.",
-      "refines": {
-        "@id": "urn:nesso:example:understanding"
-      }
+      "urn:nesso:example:refines": [
+        {
+          "@id": "urn:nesso:example:understanding"
+        }
+      ]
     },
     {
       "@id": "urn:nesso:example:explaining",
@@ -195,181 +198,321 @@
     },
     {
       "@id": "urn:nesso:example:view:learning",
-      "@type": "View",
+      "@type": "Map",
       "rdfs:label": "Learning",
       "members": [
         {
-          "concept": { "@id": "urn:nesso:example:curiosity" },
-          "position": { "x": 20, "y": 0 },
-          "color": "#F6E7D2"
+          "concept": {
+            "@id": "urn:nesso:example:curiosity"
+          },
+          "position": {
+            "x": 20,
+            "y": 0
+          },
+          "color": "#f6e7d2"
         },
         {
-          "concept": { "@id": "urn:nesso:example:questions" },
-          "position": { "x": 280, "y": 0 },
-          "color": "#F6E7D2"
+          "concept": {
+            "@id": "urn:nesso:example:questions"
+          },
+          "position": {
+            "x": 280,
+            "y": 0
+          },
+          "color": "#f6e7d2"
         },
         {
-          "concept": { "@id": "urn:nesso:example:exploration" },
-          "position": { "x": 280, "y": 120 },
-          "color": "#F6E7D2"
+          "concept": {
+            "@id": "urn:nesso:example:exploration"
+          },
+          "position": {
+            "x": 280,
+            "y": 120
+          },
+          "color": "#f6e7d2"
         },
         {
-          "concept": { "@id": "urn:nesso:example:connections" },
-          "position": { "x": 280, "y": 240 },
-          "color": "#DDEBD8"
+          "concept": {
+            "@id": "urn:nesso:example:connections"
+          },
+          "position": {
+            "x": 280,
+            "y": 240
+          },
+          "color": "#ddebd8"
         },
         {
-          "concept": { "@id": "urn:nesso:example:understanding" },
-          "position": { "x": 280, "y": 380 },
-          "color": "#DDEBD8",
+          "concept": {
+            "@id": "urn:nesso:example:understanding"
+          },
+          "position": {
+            "x": 280,
+            "y": 380
+          },
+          "color": "#ddebd8",
           "bold": true
         },
         {
-          "concept": { "@id": "urn:nesso:example:retrieval" },
-          "position": { "x": 0, "y": 500 },
-          "color": "#DCE7F3",
+          "concept": {
+            "@id": "urn:nesso:example:retrieval"
+          },
+          "position": {
+            "x": 0,
+            "y": 500
+          },
+          "color": "#dce7f3",
           "italic": true
         },
         {
-          "concept": { "@id": "urn:nesso:example:spacing" },
-          "position": { "x": 0, "y": 560 },
-          "color": "#DCE7F3",
+          "concept": {
+            "@id": "urn:nesso:example:spacing"
+          },
+          "position": {
+            "x": 0,
+            "y": 560
+          },
+          "color": "#dce7f3",
           "italic": true
         },
         {
-          "concept": { "@id": "urn:nesso:example:interleaving" },
-          "position": { "x": 0, "y": 620 },
-          "color": "#DCE7F3",
+          "concept": {
+            "@id": "urn:nesso:example:interleaving"
+          },
+          "position": {
+            "x": 0,
+            "y": 620
+          },
+          "color": "#dce7f3",
           "italic": true
         },
         {
-          "concept": { "@id": "urn:nesso:example:memory" },
-          "position": { "x": 0, "y": 380 },
-          "color": "#E5DFF3",
+          "concept": {
+            "@id": "urn:nesso:example:memory"
+          },
+          "position": {
+            "x": 0,
+            "y": 380
+          },
+          "color": "#e5dff3",
           "bold": true
         },
         {
-          "concept": { "@id": "urn:nesso:example:feedback" },
-          "position": { "x": 280, "y": 540 },
-          "color": "#F6DEDA"
+          "concept": {
+            "@id": "urn:nesso:example:feedback"
+          },
+          "position": {
+            "x": 280,
+            "y": 540
+          },
+          "color": "#f6deda"
         },
         {
-          "concept": { "@id": "urn:nesso:example:explaining" },
-          "position": { "x": 540, "y": 320 },
-          "color": "#F3EBC9"
+          "concept": {
+            "@id": "urn:nesso:example:explaining"
+          },
+          "position": {
+            "x": 540,
+            "y": 320
+          },
+          "color": "#f3ebc9"
         },
         {
-          "concept": { "@id": "urn:nesso:example:solving" },
-          "position": { "x": 540, "y": 380 },
-          "color": "#F3EBC9"
+          "concept": {
+            "@id": "urn:nesso:example:solving"
+          },
+          "position": {
+            "x": 540,
+            "y": 380
+          },
+          "color": "#f3ebc9"
         },
         {
-          "concept": { "@id": "urn:nesso:example:transfer" },
-          "position": { "x": 540, "y": 440 },
-          "color": "#F3EBC9"
+          "concept": {
+            "@id": "urn:nesso:example:transfer"
+          },
+          "position": {
+            "x": 540,
+            "y": 440
+          },
+          "color": "#f3ebc9"
         }
       ]
     },
     {
       "@id": "urn:nesso:example:view:curiosity",
-      "@type": "View",
+      "@type": "Map",
       "rdfs:label": "Curiosity loop",
       "members": [
         {
-          "concept": { "@id": "urn:nesso:example:curiosity" },
-          "position": { "x": 20, "y": 0 },
-          "color": "#F6E7D2"
+          "concept": {
+            "@id": "urn:nesso:example:curiosity"
+          },
+          "position": {
+            "x": 20,
+            "y": 0
+          },
+          "color": "#f6e7d2"
         },
         {
-          "concept": { "@id": "urn:nesso:example:questions" },
-          "position": { "x": 280, "y": 0 },
-          "color": "#F6E7D2"
+          "concept": {
+            "@id": "urn:nesso:example:questions"
+          },
+          "position": {
+            "x": 280,
+            "y": 0
+          },
+          "color": "#f6e7d2"
         },
         {
-          "concept": { "@id": "urn:nesso:example:exploration" },
-          "position": { "x": 280, "y": 120 },
-          "color": "#F6E7D2"
+          "concept": {
+            "@id": "urn:nesso:example:exploration"
+          },
+          "position": {
+            "x": 280,
+            "y": 120
+          },
+          "color": "#f6e7d2"
         },
         {
-          "concept": { "@id": "urn:nesso:example:connections" },
-          "position": { "x": 280, "y": 240 },
-          "color": "#DDEBD8"
+          "concept": {
+            "@id": "urn:nesso:example:connections"
+          },
+          "position": {
+            "x": 280,
+            "y": 240
+          },
+          "color": "#ddebd8"
         },
         {
-          "concept": { "@id": "urn:nesso:example:understanding" },
-          "position": { "x": 280, "y": 380 },
-          "color": "#DDEBD8",
+          "concept": {
+            "@id": "urn:nesso:example:understanding"
+          },
+          "position": {
+            "x": 280,
+            "y": 380
+          },
+          "color": "#ddebd8",
           "bold": true
         }
       ]
     },
     {
       "@id": "urn:nesso:example:view:study",
-      "@type": "View",
+      "@type": "Map",
       "rdfs:label": "Study habits",
       "members": [
         {
-          "concept": { "@id": "urn:nesso:example:understanding" },
-          "position": { "x": 280, "y": 380 },
-          "color": "#DDEBD8",
+          "concept": {
+            "@id": "urn:nesso:example:understanding"
+          },
+          "position": {
+            "x": 280,
+            "y": 380
+          },
+          "color": "#ddebd8",
           "bold": true
         },
         {
-          "concept": { "@id": "urn:nesso:example:retrieval" },
-          "position": { "x": 0, "y": 500 },
-          "color": "#DCE7F3",
+          "concept": {
+            "@id": "urn:nesso:example:retrieval"
+          },
+          "position": {
+            "x": 0,
+            "y": 500
+          },
+          "color": "#dce7f3",
           "italic": true
         },
         {
-          "concept": { "@id": "urn:nesso:example:spacing" },
-          "position": { "x": 0, "y": 560 },
-          "color": "#DCE7F3",
+          "concept": {
+            "@id": "urn:nesso:example:spacing"
+          },
+          "position": {
+            "x": 0,
+            "y": 560
+          },
+          "color": "#dce7f3",
           "italic": true
         },
         {
-          "concept": { "@id": "urn:nesso:example:interleaving" },
-          "position": { "x": 0, "y": 620 },
-          "color": "#DCE7F3",
+          "concept": {
+            "@id": "urn:nesso:example:interleaving"
+          },
+          "position": {
+            "x": 0,
+            "y": 620
+          },
+          "color": "#dce7f3",
           "italic": true
         },
         {
-          "concept": { "@id": "urn:nesso:example:memory" },
-          "position": { "x": 0, "y": 380 },
-          "color": "#E5DFF3",
+          "concept": {
+            "@id": "urn:nesso:example:memory"
+          },
+          "position": {
+            "x": 0,
+            "y": 380
+          },
+          "color": "#e5dff3",
           "bold": true
         }
       ]
     },
     {
       "@id": "urn:nesso:example:view:applying",
-      "@type": "View",
+      "@type": "Map",
       "rdfs:label": "Applying ideas",
       "members": [
         {
-          "concept": { "@id": "urn:nesso:example:understanding" },
-          "position": { "x": 280, "y": 380 },
-          "color": "#DDEBD8",
+          "concept": {
+            "@id": "urn:nesso:example:understanding"
+          },
+          "position": {
+            "x": 280,
+            "y": 380
+          },
+          "color": "#ddebd8",
           "bold": true
         },
         {
-          "concept": { "@id": "urn:nesso:example:feedback" },
-          "position": { "x": 280, "y": 540 },
-          "color": "#F6DEDA"
+          "concept": {
+            "@id": "urn:nesso:example:feedback"
+          },
+          "position": {
+            "x": 280,
+            "y": 540
+          },
+          "color": "#f6deda"
         },
         {
-          "concept": { "@id": "urn:nesso:example:explaining" },
-          "position": { "x": 540, "y": 320 },
-          "color": "#F3EBC9"
+          "concept": {
+            "@id": "urn:nesso:example:explaining"
+          },
+          "position": {
+            "x": 540,
+            "y": 320
+          },
+          "color": "#f3ebc9"
         },
         {
-          "concept": { "@id": "urn:nesso:example:solving" },
-          "position": { "x": 540, "y": 380 },
-          "color": "#F3EBC9"
+          "concept": {
+            "@id": "urn:nesso:example:solving"
+          },
+          "position": {
+            "x": 540,
+            "y": 380
+          },
+          "color": "#f3ebc9"
         },
         {
-          "concept": { "@id": "urn:nesso:example:transfer" },
-          "position": { "x": 540, "y": 440 },
-          "color": "#F3EBC9"
+          "concept": {
+            "@id": "urn:nesso:example:transfer"
+          },
+          "position": {
+            "x": 540,
+            "y": 440
+          },
+          "color": "#f3ebc9"
         }
       ]
     }

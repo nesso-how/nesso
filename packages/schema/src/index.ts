@@ -1,4 +1,12 @@
-export { isAbsoluteIri, newIri, relationKey, schemaContext } from './core.ts'
+export {
+  colorPresets,
+  isAbsoluteIri,
+  newIri,
+  relationKey,
+  schemaContext,
+  type ColorPreset,
+} from './core.ts'
+export { migratePresetColor } from './migrations.ts'
 export { SchemaError, type SchemaIssue } from './errors.ts'
 export { parseGraph, serializeGraph } from './jsonld.ts'
 export { validateGraph } from './validate.ts'
@@ -8,9 +16,10 @@ export {
   iriSchema,
   positionSchema,
   presentationSchema,
+  relationBendSchema,
   relationTypeSchema,
-  viewGraphSchema,
-  viewMemberSchema,
+  mapGraphSchema,
+  conceptMapMemberSchema,
 } from './types.ts'
 export type {
   Concept,
@@ -18,7 +27,8 @@ export type {
   Position,
   Presentation,
   Relation,
+  RelationBend,
   RelationType,
-  View,
-  ViewMember,
+  ConceptMap,
+  ConceptMapMember,
 } from './types.ts'

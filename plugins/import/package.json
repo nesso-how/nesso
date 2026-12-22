@@ -1,6 +1,6 @@
 {
   "name": "@nesso-how/import",
-  "version": "1.0.0-beta.21",
+  "version": "1.0.0-beta.51",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -19,32 +19,25 @@
     "metadata": {
       "name": {
         "en": "Import",
-        "es": "Importar",
+        "es": "Import",
         "it": "Import",
         "pt-BR": "Importar",
         "zh-CN": "导入"
       },
       "description": {
-        "en": "Import Nesso concepts and views from a JSON-LD file.",
-        "es": "Importa conceptos y vistas de Nesso desde un archivo JSON-LD.",
-        "it": "Importa concetti e viste di Nesso da un file JSON-LD.",
-        "pt-BR": "Importe conceitos e visualizações do Nesso a partir de um arquivo JSON-LD.",
-        "zh-CN": "从 JSON-LD 文件导入 Nesso 概念和视图。"
+        "en": "Import Nesso concepts and maps from a JSON-LD file.",
+        "es": "Importa conceptos y mapas de Nesso desde un archivo JSON-LD.",
+        "it": "Importa concetti e mappe di Nesso da un file JSON-LD.",
+        "pt-BR": "Importe conceitos e mapas do Nesso a partir de um arquivo JSON-LD.",
+        "zh-CN": "从 JSON-LD 文件导入 Nesso 概念和导图。"
       },
       "documentation": {
-        "en": "Import merges a JSON-LD file into the graph with fresh concept IDs, preserving labels, notes, relations, and relation types. Each view in the file becomes a new view with its layout and styles, named after the file when it has no name. A file without views imports only concepts and relations, without creating views or adding concepts to the active view.",
-        "es": "Importar combina un archivo JSON-LD con el grafo usando nuevos ID de concepto y conserva las etiquetas, notas, relaciones y tipos de relación. Cada vista del archivo se convierte en una vista nueva con su disposición y estilos, y toma el nombre del archivo si no tiene nombre. Un archivo sin vistas importa solo conceptos y relaciones, sin crear vistas ni añadir conceptos a la vista activa.",
-        "it": "Import unisce un file JSON-LD al grafo con nuovi ID di concetto, preservando etichette, note, relazioni e tipi. Ogni vista del file diventa una nuova vista con disposizione e stili, e prende il nome dal file se non ne ha uno. Un file senza viste importa solo concetti e relazioni, senza creare viste o aggiungere concetti alla vista attiva.",
-        "pt-BR": "Importar mescla um arquivo JSON-LD ao grafo com novos IDs de conceito, preservando rótulos, notas, relações e tipos de relação. Cada visualização do arquivo se torna uma nova visualização com o seu layout e estilos, recebendo o nome do arquivo quando não tem nome. Um arquivo sem visualizações importa apenas conceitos e relações, sem criar visualizações nem adicionar conceitos à visualização ativa.",
-        "zh-CN": "导入功能将 JSON-LD 文件合并到图谱中，创建新概念 ID 并保留标签、笔记、关系和类型。文件中的每个视图都会成为带有布局和样式的新视图，未命名时以文件名命名。没有视图的文件仅导入概念和关系，不创建视图，也不向当前视图添加概念。"
+        "en": "Import merges a JSON-LD file into the graph with fresh concept IDs, preserving labels, notes, relations, and relation types. Each map in the file becomes a new map with its layout and styles, named after the file when it has no name. A file without maps imports only concepts and relations, without creating maps or adding concepts to the active map.",
+        "es": "Importar combina un archivo JSON-LD con el grafo usando nuevos ID de concepto y conserva las etiquetas, notas, relaciones y tipos de relación. Cada mapa del archivo se convierte en un mapa nuevo con su disposición y estilos, y toma el nombre del archivo si no tiene nombre. Un archivo sin mapas importa solo conceptos y relaciones, sin crear mapas ni añadir conceptos al mapa activo.",
+        "it": "Import unisce un file JSON-LD al grafo con nuovi ID di concetto, preservando etichette, note, relazioni e tipi. Ogni mappa del file diventa una nuova mappa con disposizione e stili, e prende il nome dal file se non ne ha uno. Un file senza mappe importa solo concetti e relazioni, senza creare mappe o aggiungere concetti alla mappa attiva.",
+        "pt-BR": "Importar mescla um arquivo JSON-LD ao grafo com novos IDs de conceito, preservando rótulos, notas, relações e tipos de relação. Cada mapa do arquivo se torna um novo mapa com o seu layout e estilos, recebendo o nome do arquivo quando não tem nome. Um arquivo sem mapas importa apenas conceitos e relações, sem criar mapas nem adicionar conceitos ao mapa ativo.",
+        "zh-CN": "导入功能将 JSON-LD 文件合并到图谱中，创建新概念 ID 并保留标签、笔记、关系和类型。文件中的每张导图都会成为带有布局和样式的新导图，未命名时以文件名命名。没有导图的文件仅导入概念和关系，不创建导图，也不向当前导图添加概念。"
       }
-    },
-    "label": {
-      "en": "Import json",
-      "es": "Importar json",
-      "it": "Importa json",
-      "pt-BR": "Importar json",
-      "zh-CN": "导入 json"
     },
     "importFailure": {
       "en": "Could not import this file into Nesso.",
@@ -55,8 +48,8 @@
     }
   },
   "nesso": {
-    "apiVersion": 4,
-    "kind": "actions",
+    "apiVersion": "10.0",
+    "kind": "extension",
     "entry": "dist/index.js",
     "writes": [
       "selection.set",
@@ -66,13 +59,28 @@
       "concept.color",
       "concept.bold",
       "concept.italic",
+      "concept.strikethrough",
       "concept.position",
       "relation.connect",
-      "view.create",
-      "view.membership"
+      "map.create",
+      "map.notes",
+      "map.membership"
     ],
     "capabilities": [
       "files"
+    ],
+    "commands": [
+      {
+        "id": "import",
+        "label": {
+          "en": "Import json",
+          "es": "Importar json",
+          "it": "Importa json",
+          "pt-BR": "Importar json",
+          "zh-CN": "导入 json"
+        },
+        "icon": "upload"
+      }
     ]
   }
 }

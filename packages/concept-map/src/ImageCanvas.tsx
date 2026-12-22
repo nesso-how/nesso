@@ -9,14 +9,15 @@ import {
 import { defaultLocale } from '@nesso-how/i18n'
 import { ConceptNodeView } from './ConceptNodeView'
 import { GroupNodeView } from './GroupNodeView'
-import { groupRelations } from './groups'
+import { RelationEdgeView } from './RelationEdgeView'
 import { conceptNode, conceptNodeMinSize, createGraphElements, indexGraph } from './adapters'
 import { StoreContext, type ConceptMapContext } from './store'
-import type { ConceptMapPresentation } from './presentation'
+import { compactRelations, noCompaction, type ConceptMapPresentation } from './presentation'
 import { presentedGraph } from './types'
 import { ConceptMapImageError } from './image-bounds'
 
 const nodeTypes = { concept: ConceptNodeView, relationGroup: GroupNodeView }
+const edgeTypes = { relation: RelationEdgeView }
 type ImageProps = {
   store: ConceptMapContext['store']
   ready: (edges: number) => void
@@ -50,15 +51,11 @@ function ImageFlow({ store, ready, presentation }: ImageProps) {
     ({ id }) => id === state.preferences.activeVocabId,
   )?.defaultTypeId
   const adapt = useMemo(() => createGraphElements(), [])
-  const groups = !(state.preferences.relationGroups ?? true)
-    ? []
-    : presentation?.graph === graph && presentation.viewId === state.workspace.activeViewId
-      ? presentation.groups
-      : groupRelations({
-          concepts: graph.concepts,
-          relations: graph.relations,
-          sizes,
-        })
+  const { groups, bundles } = !(state.preferences.relationGroups ?? true)
+    ? noCompaction
+    : presentation?.graph === graph && presentation.mapId === state.workspace.activeMapId
+      ? presentation
+      : compactRelations({ graph, index: initial.indexed, sizes, defaultTypeId })
   const elements = adapt({
     graph,
     indexed: initial.indexed,
@@ -66,6 +63,7 @@ function ImageFlow({ store, ready, presentation }: ImageProps) {
     sizes,
     defaultTypeId,
     groups,
+    bundles,
     label: () => '',
   })
   useEffect(() => {
@@ -77,6 +75,7 @@ function ImageFlow({ store, ready, presentation }: ImageProps) {
       nodes={elements.nodes}
       edges={elements.edges}
       nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
       connectionMode={ConnectionMode.Loose}
       onNodesChange={onNodesChange}
       nodesDraggable={false}
@@ -98,6 +97,8 @@ export function ImageCanvas({ store, ready, presentation }: ImageProps) {
       value={{
         store,
         commands: {
+          canCut: () => false,
+          selectAll: readOnly,
           deleteSelection: readOnly,
           copy: async () => readOnly(),
           paste: async () => readOnly(),

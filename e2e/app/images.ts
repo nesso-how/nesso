@@ -2,15 +2,13 @@ import assert from 'node:assert/strict'
 import { ipcMain, nativeImage } from 'electron'
 import type { FileSaveOptions } from '@nesso-how/plugin/runtime'
 import { imageBounds } from '../../packages/concept-map/src/image-bounds.ts'
-import { openFixtureWorkspace, waitFor, type CheckContext } from '../helpers.ts'
+import { listPlugins, openFixtureWorkspace, waitFor, type CheckContext } from '../helpers.ts'
 
 export async function verifyImages(context: CheckContext) {
   context.window.setSize(1280, 900)
   const scale = 4
   let written: FileSaveOptions | undefined
-  ipcMain.handle('plugins:list', () => ({
-    value: { safeMode: false, packages: [], incompatible: [], issues: [] },
-  }))
+  listPlugins()
   ipcMain.handle('files:save', (_event, _id: string, options: FileSaveOptions) => {
     written = options
     return { saved: true }
@@ -25,7 +23,108 @@ export async function verifyImages(context: CheckContext) {
     () => evaluate<boolean>(`!!document.querySelector('#canvas .react-flow__edge-path')`),
     Boolean,
   )
-  const before = await evaluate(
+  await waitFor(
+    () =>
+      evaluate<string>(`document.querySelector('#canvas .react-flow__viewport').style.transform`),
+    (transform) => !!transform && transform !== 'translate(0px, 0px) scale(1)',
+  )
+  await evaluate(
+    `document.querySelector('#canvas .react-flow__edge-interaction').dispatchEvent(new MouseEvent('click',{bubbles:true}))`,
+  )
+  await waitFor(
+    () => evaluate<boolean>(`!!document.querySelector('#canvas [data-bend-id]')`),
+    Boolean,
+  )
+  const transform = `document.querySelector('#canvas [data-bend-id]').getAttribute('transform')`
+  const initial = await evaluate<string>(transform)
+  const point = await evaluate<{ x: number; y: number }>(
+    `(()=>{const box=document.querySelector('#canvas [data-bend-id]').getBoundingClientRect();return {x:Math.round(box.x+box.width/2),y:Math.round(box.y+box.height/2)}})()`,
+  )
+  const pointer = (type: 'mouseDown' | 'mouseMove' | 'mouseUp', x = point.x, y = point.y) =>
+    context.window.webContents.sendInputEvent({
+      type,
+      button: 'left',
+      modifiers: type === 'mouseMove' ? ['leftbuttondown'] : [],
+      clickCount: 1,
+      x,
+      y,
+    })
+  context.window.webContents.sendInputEvent({ type: 'mouseMove', x: point.x, y: point.y })
+  await waitFor(
+    () =>
+      evaluate<boolean>(
+        `!!document.elementFromPoint(${point.x},${point.y})?.closest('#canvas [data-bend-id]')`,
+      ),
+    Boolean,
+  )
+  await evaluate(
+    `window.__released=false;addEventListener('pointerup',()=>{window.__released=true},{capture:true,once:true})`,
+  )
+  pointer('mouseDown')
+  pointer('mouseMove', point.x + 40, point.y + 50)
+  pointer('mouseUp', point.x + 40, point.y + 50)
+  await waitFor(() => evaluate<boolean>('window.__released'), Boolean)
+  assert.notEqual(await evaluate<string>(transform), initial)
+  await evaluate(
+    `document.querySelector('#canvas .react-flow__pane').dispatchEvent(new MouseEvent('click',{bubbles:true}))`,
+  )
+  const canvas = '#canvas .react-flow'
+  const { webContents } = context.window
+  const ready = (script: string) => waitFor(() => evaluate<boolean>(script), Boolean)
+  const key = (keyCode: string) => {
+    webContents.sendInputEvent({ type: 'keyDown', keyCode })
+    webContents.sendInputEvent({ type: 'keyUp', keyCode })
+  }
+  const handle = async (label: string) => {
+    const selector = JSON.stringify(`${canvas} [aria-label="${label}"]`)
+    await ready(`document.querySelector(${selector})?.getAttribute('aria-hidden')==='false'`)
+    await evaluate(`document.querySelector(${selector}).focus()`)
+    key('Enter')
+  }
+  const click = (selector: string) =>
+    evaluate(
+      `document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new MouseEvent('click',{bubbles:true}))`,
+    )
+  await click(`${canvas} .react-flow__node[data-id="urn:nesso:example:coffee"]`)
+  await handle('Connect from Coffee')
+  await handle('Connect to Focus')
+  await ready(`document.activeElement?.matches('${canvas} .react-flow__node[aria-label="Focus"]')`)
+  await ready(`!!document.querySelector('#relation-label')`)
+  await evaluate(`document.querySelector('#relation-label').focus()`)
+  await webContents.insertText('can disrupt')
+  key('Enter')
+
+  const shared = `${canvas} .relation-bundle-shared`
+  const branchId = JSON.stringify([
+    'urn:nesso:example:coffee',
+    'urn:nesso:example:disrupts',
+    'urn:nesso:example:focus',
+  ])
+  const branch = `${canvas} .react-flow__edge[data-id="${branchId.replaceAll('"', '\\"')}"]`
+  await ready(
+    `document.querySelector('${shared} .react-flow__edge-text')?.textContent==='can disrupt'`,
+  )
+  await click(`${shared} .react-flow__edge-textbg`)
+  await ready(`document.querySelectorAll('${canvas} .react-flow__edge.selected').length===3`)
+  await click(`${branch} .react-flow__edge-interaction`)
+  await ready(
+    `document.querySelector(${JSON.stringify(`${branch}.selected`)}) &&
+      document.querySelectorAll('${canvas} .react-flow__edge.selected').length===1`,
+  )
+  await click(`${canvas} .react-flow__pane`)
+  if (context.name === 'desktop') {
+    const ratio = await evaluate<number>('devicePixelRatio')
+    webContents.setZoomLevel(1)
+    await ready(`devicePixelRatio > ${ratio}`)
+  }
+  await ready(
+    `!document.getAnimations().some(animation => animation.transitionProperty === 'width')`,
+  )
+  await evaluate(
+    `new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`,
+  )
+
+  const before = await evaluate<{ transform: string; selected: number }>(
     `({transform:document.querySelector('#canvas .react-flow__viewport').style.transform,selected:document.querySelectorAll('#canvas .selected').length})`,
   )
   const geometry = await evaluate<{
@@ -41,14 +140,13 @@ export async function verifyImages(context: CheckContext) {
         return { x: (rect.left - origin.left) / zoom, y: (rect.top - origin.top) / zoom, width: rect.width / zoom, height: rect.height / zoom }
       }),
       edges: [...viewport.querySelectorAll('.react-flow__edge-path')].map(path =>
-        [0.2, 0.35, 0.65, 0.8].map(fraction => {
+        (path.closest('.relation-bundle-shared') ? [0.12, 0.22, 0.78, 0.88] : [0.2, 0.35, 0.65, 0.8]).map(fraction => {
           const point = path.getPointAtLength(path.getTotalLength() * fraction)
           return { x: point.x, y: point.y }
         })),
     }
   })()`)
   assert.ok(geometry.edges.length > 0, 'The export fixture must contain relations')
-  if (context.name === 'desktop') context.window.webContents.setZoomLevel(1)
   const trigger = `#canvas header button[aria-haspopup="menu"]:not(.canvas-tabs-more):not([disabled])`
   await waitFor(
     () => evaluate<boolean>(`!!document.querySelector(${JSON.stringify(trigger)})`),

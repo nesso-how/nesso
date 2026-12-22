@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { locales, type Catalog, type Locale } from '@nesso-how/i18n'
 import { parsePluginI18n } from '@nesso-how/plugin/runtime'
@@ -34,7 +34,7 @@ test('intro descriptions have balanced, nonempty keyword emphasis in every local
     for (const key of [
       'introConceptDescription',
       'introConnectionsDescription',
-      'introViewsDescription',
+      'introMapsDescription',
       'introReviewDescription',
     ]) {
       const parts = catalog[key].split('**')
@@ -48,16 +48,28 @@ test('intro descriptions have balanced, nonempty keyword emphasis in every local
   }
 })
 
+test('every host message is referenced by the app', () => {
+  const app = new URL('..', import.meta.url)
+  const sources = readdirSync(app, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+    .map((file) => readFileSync(new URL(file, app), 'utf8'))
+    .join('\n')
+  const keys = new Set(
+    Object.keys(readCatalog('.', 'en')).map((key) => key.replace(pluralSuffix, '')),
+  )
+  const unused = [...keys].filter((key) => !new RegExp(`['"\`]${key}['"\`]`).test(sources))
+  assert.deepEqual(unused, [])
+})
+
 test('UI catalogs cover the host, site and bundled plugin interfaces in all supported locales with matching placeholders', () => {
   for (const directory of [
     '.',
     '../../site/i18n',
-    '../../electron/menu-locales',
+    '../../electron/shell/menu-locales',
     '../../packages/concept-map/src/i18n',
     '../../plugins/export/package.json',
     '../../plugins/import/package.json',
     '../../plugins/review/package.json',
-    '../../plugins/notes/package.json',
     '../../plugins/base-vocab/package.json',
     '../../plugins/kernel-theme/package.json',
     '../../plugins/paper-theme/package.json',

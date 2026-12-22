@@ -1,5 +1,6 @@
 export type {
   DeepReadonly,
+  GraphFilterTerm,
   GraphSnapshot,
   NessoOperation,
   NessoState,
@@ -9,10 +10,11 @@ export type {
   Notifications,
   PanelSizes,
   Preferences,
-  SavedView,
+  WorkspaceMap,
+  WorkspaceMapGroup,
   SectionId,
   Selection,
-  ViewGraphSnapshot,
+  MapGraphSnapshot,
   Viewport,
   VocabDefinition,
   WorkspaceState,
@@ -20,3 +22,15 @@ export type {
 export { createWriteCommands } from './commands.ts'
 export { resolveRelationTypeLabel } from './vocab.ts'
 export { viewportKey } from './viewport.ts'
+export { textLimits } from './limits.ts'
+export {
+  canvasTabKeys,
+  eventShortcut,
+  isActionShortcut,
+  isShortcut,
+  matchesShortcut,
+  shortcutActions,
+  shortcutDefaults,
+  type ShortcutAction,
+  type Shortcuts,
+} from './shortcuts.ts'

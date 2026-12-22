@@ -5,6 +5,8 @@ import type { Position } from '@nesso-how/schema'
 import { createContext, useContext, useSyncExternalStore, type Ref, type RefObject } from 'react'
 
 export type GraphCommands = {
+  readonly canCut: (state: Pick<NessoState, 'graph' | 'selected'>) => boolean
+  readonly selectAll: () => void
   readonly deleteSelection: () => void
   readonly copy: (cut?: boolean) => Promise<void>
   readonly paste: (text?: string, position?: Position) => Promise<void>
@@ -21,7 +23,9 @@ export type ConceptMapContext = {
 
 export type ConceptMapHandle = {
   readonly focusConcept: (id: string) => void
-  readonly addToView: (id: string) => void
+  readonly addToMap: (id: string) => void
+  readonly flushViewport: () => void
+  readonly pauseViewportSave: (paused: boolean) => void
 }
 
 export type CanvasProps = {
@@ -31,6 +35,9 @@ export type CanvasProps = {
   readonly readOnly?: boolean
   readonly preview?: boolean
   readonly bottomInset?: number
+  readonly floatingControls?: boolean
+  readonly showZoomLevel?: boolean
+  readonly tightFit?: boolean
   readonly conceptLabelMaxLength?: number
   readonly restoreViewport?: boolean
 }

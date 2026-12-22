@@ -1,5 +1,7 @@
 {
   "groupRelations": "Agrupar relações",
+  "resetCurve": "Redefinir curva",
+  "bendInstructions": "Arraste para curvar. Um clique duplo restaura a curva automática.",
   "ungroupRelations": "Desagrupar relações",
   "fitView": "Ajustar à tela",
   "lockInteractions": "Bloquear interações",
@@ -16,9 +18,14 @@
   "paste": "Colar",
   "bold": "Negrito",
   "italic": "Itálico",
+  "strikethrough": "Tachado",
   "connectTo": "Conectar a {{name}}",
   "connectFrom": "Conectar a partir de {{name}}",
   "editConceptLabel": "Editar rótulo do conceito",
+  "labelCharactersRemaining_one": "Resta {{count}} caractere",
+  "labelCharactersRemaining_many": "Restam {{count}} caracteres",
+  "labelCharactersRemaining_other": "Restam {{count}} caracteres",
+  "labelLengthLimitReached": "Limite do rótulo atingido ({{limit}} caracteres). Use as notas do conceito para textos mais longos.",
   "nodeSelectionInstructions": "Pressione Enter ou Espaço para selecionar um conceito. Pressione Delete para removê-lo ou Esc para limpar a seleção.",
   "relationInstructions": "Pressione Enter ou Espaço para selecionar uma relação. Pressione Delete para removê-la ou Esc para limpar a seleção.",
   "relationFromTo": "Relação de {{source}} para {{target}}",
@@ -28,9 +35,7 @@
   "shortcutRename": "Renomear o conceito selecionado",
   "shortcutBold": "Alternar negrito",
   "shortcutItalic": "Alternar itálico",
+  "shortcutStrikethrough": "Alternar tachado",
   "shortcutFitView": "Ajustar à tela",
-  "rearrangeSelection": "Reorganizar seleção",
-  "rearrangeView": "Reorganizar visualização",
-  "shortcutRearrange": "Reorganizar seleção ou visualização",
   "reuseConcept": "Usar um conceito existente"
 }

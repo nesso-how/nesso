@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { locales } from '@nesso-how/i18n'
 import { parseGraph } from '@nesso-how/schema'
 import { build } from 'vite'
@@ -26,6 +26,28 @@ function assertSoftwareApplication(html: string, path: string) {
     assert.ok(download.includes(`/v${app.softwareVersion}/Nesso-`))
 }
 
+function assertFirstPaint(html: string, messages: typeof en) {
+  const head = html.slice(0, html.indexOf('<style>'))
+  assert.match(head, /<script>[^<]*nesso\.site\.locale[^<]*\.desktop[^<]*<\/script>/)
+  assert.doesNotMatch(head, /\bimport\b/)
+  assert.match(html, /data-download-version="\d+\.\d+\.\d+[^"]*"/)
+  assert.equal([...html.matchAll(/data-download-version=/g)].length, 2)
+  assert.doesNotMatch(html, /<a\b[^>]*data-download-version=[^>]*\bhidden\b[^>]*>/)
+  for (const platform of ['macOS', 'Windows', 'Linux']) {
+    const label = messages.downloadPlatform.replace('{{platform}}', platform)
+    assert.equal(html.split(`<span data-platform="${platform}">${label}</span`).length - 1, 2)
+  }
+  assert.ok(html.includes(`<span data-platform="all">${messages.allPlatforms}</span`))
+  assert.match(html, /<img[^>]+src="\/nesso-understanding.webp"[^>]+alt="[^"]+"/)
+  const sources = html.match(/<img[^>]+srcset="([^"]+)"/)
+  assert.ok(sources)
+  for (const source of sources[1].trim().split(/\s*,\s*/)) {
+    const [file, width] = source.split(/\s+/)
+    assert.ok(existsSync(new URL(`./public${file}`, import.meta.url)))
+    assert.match(width, /^\d+w$/)
+  }
+}
+
 test('landing translations cover the same content with concise metadata', () => {
   for (const messages of [en, es, it, ptBR, zhCN]) {
     assert.deepEqual(Object.keys(messages).sort(), Object.keys(en).sort())
@@ -36,11 +58,11 @@ test('landing translations cover the same content with concise metadata', () => 
 })
 
 test('the displayed JSON-LD example is a complete supported graph', () => {
-  const { graph, views } = parseGraph(example)
+  const { graph, maps } = parseGraph(example)
   assert.equal(graph.concepts.length, 2)
   assert.equal(graph.relations.length, 1)
   assert.equal(graph.relationTypes.length, 1)
-  assert.deepEqual(views, [])
+  assert.deepEqual(maps, [])
 })
 
 test('the site build emits complete localized pages with matching language links, metadata and download labels', async () => {
@@ -67,14 +89,7 @@ test('the site build emits complete localized pages with matching language links
     assert.doesNotMatch(html, /<link[^>]*rel="stylesheet"/)
     assert.match(html, new RegExp(`<link rel="canonical" href="https://nesso.how${path}" ?/?>`))
     assert.ok(html.includes(`hreflang="${locale}" aria-current="page"`))
-    assert.match(html, /data-download-version="\d+\.\d+\.\d+[^"]*"/)
-    assert.match(html, /data-download-label="[^"]*\{platform\}[^"]*"/)
-    assert.equal([...html.matchAll(/data-download-version=/g)].length, 2)
-    assert.equal(
-      [...html.matchAll(/<a\b[^>]*data-download-version=[^>]*\bhidden\b[^>]*>/g)].length,
-      2,
-    )
-    assert.match(html, /<img[^>]+src="\/nesso-understanding.webp"[^>]+alt="[^"]+"/)
+    assertFirstPaint(html, messages)
     assert.match(html, /<code><span class="hljs-punctuation">/)
     assert.ok(html.includes('<span class="hljs-attr">'))
     assert.ok(html.includes('<span class="hljs-string">'))
@@ -84,7 +99,7 @@ test('the site build emits complete localized pages with matching language links
       assert.ok(html.includes(`id="${section}"`))
       assert.ok(html.includes(`href="#${section}"`))
     }
-    const navigation = html.match(/<nav class="section-links mono"[^>]*>([\s\S]*?)<\/nav>/)
+    const navigation = html.match(/<nav class="section-links"[^>]*>([\s\S]*?)<\/nav>/)
     assert.ok(navigation)
     assert.deepEqual(
       [...navigation[1].matchAll(/href="#(\w+)"/g)].map((link) => link[1]),
@@ -99,7 +114,7 @@ test('the site build emits complete localized pages with matching language links
     assert.ok(html.includes(messages.createPlugin))
     assert.ok(html.includes(`data-copied="${messages.pluginPromptCopied}"`))
     assert.ok(html.includes(`data-copy-failed="${messages.pluginPromptCopyFailed}"`))
-    assert.ok(html.includes('<span class="mono" role="status" id="plugin-prompt-status">'))
+    assert.ok(html.includes('<span class="caption" role="status" id="plugin-prompt-status">'))
     assert.ok(html.includes(`<summary>${messages.pluginPromptShow}</summary>`))
     const prompt = html.match(/<textarea\b[^>]*readonly[^>]*>([\s\S]*?)<\/textarea>/)
     assert.ok(prompt)
@@ -140,13 +155,18 @@ test('the site build emits complete localized pages with matching language links
   assert.ok(notFound.source.includes(en.notFoundTitle))
   assert.ok(notFound.source.includes('href="/"'))
   assert.doesNotMatch(notFound.source, /{{|%NESSO_VERSION%/)
+  const privacy = result.output.find((file) => file.fileName === 'privacy.html')
+  assert.ok(privacy?.type === 'asset')
+  assert.match(String(privacy.source), /mailto:nesso-how@proton\.me/)
+  assert.doesNotMatch(String(privacy.source), /{{|%NESSO_VERSION%/)
 })
 
-test('the sitemap lists all localized pages and robots references it', () => {
+test('the sitemap lists all localized pages and the privacy page, and robots references it', () => {
   const sitemap = readFileSync(new URL('./public/sitemap.xml', import.meta.url), 'utf8')
   const robots = readFileSync(new URL('./public/robots.txt', import.meta.url), 'utf8')
   assert.match(robots, /Sitemap: https:\/\/nesso.how\/sitemap.xml/)
-  assert.equal([...sitemap.matchAll(/<loc>/g)].length, locales.length)
+  assert.equal([...sitemap.matchAll(/<loc>/g)].length, locales.length + 1)
+  assert.ok(sitemap.includes('<loc>https://nesso.how/privacy</loc>'))
   for (const locale of locales) {
     const url = `https://nesso.how${locale === 'en' ? '/' : `/${locale}/`}`
     assert.ok(sitemap.includes(`<loc>${url}</loc>`))

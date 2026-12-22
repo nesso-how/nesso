@@ -21,7 +21,6 @@ export type PluginStorageWrite =
       readonly kind: 'plugin-storage.set'
       readonly pluginId: string
       readonly local: boolean
-      readonly documentId: string
       readonly revision: number
       readonly record: PluginStorageRecord
     }
@@ -29,7 +28,6 @@ export type PluginStorageWrite =
       readonly kind: 'plugin-storage.delete'
       readonly pluginId: string
       readonly local: boolean
-      readonly documentId: string
       readonly revision: number
       readonly key: PluginStorageKey
     }
@@ -37,7 +35,7 @@ export type PluginStorageWrite =
 const recordId = (record: PluginStorageKey) =>
   JSON.stringify([record.scope?.kind ?? null, record.scope?.id ?? null, record.key])
 
-const pluginIdSchema = z
+export const pluginIdSchema = z
   .string()
   .max(214)
   .refine((id) => validateName(id).validForNewPackages, 'Expected a valid npm package name')
@@ -50,7 +48,7 @@ export const findPluginStorage = (
 ) => plugins.find((entry) => entry.pluginId === pluginId && entry.local === local)
 
 const storageSchema = z.strictObject({
-  version: z.literal(3),
+  version: z.literal(4),
   documentId: iriSchema,
   plugins: z
     .array(
@@ -91,7 +89,7 @@ export function applyPluginStorage(
   plugins: readonly PluginStorageNamespace[],
   write: PluginStorageWrite,
   conceptIds: ReadonlySet<string>,
-  viewIds: ReadonlySet<string>,
+  mapIds: ReadonlySet<string>,
 ): readonly PluginStorageNamespace[] {
   const pluginId = checkPluginId(write.pluginId)
   const local = parseSettings(z.boolean(), write.local, 'local')
@@ -113,8 +111,8 @@ export function applyPluginStorage(
       const { kind, id } = record.scope
       if (kind === 'concept' && !isAbsoluteIri(id))
         fail('storage.scope.id', 'Expected an absolute IRI')
-      if (!(kind === 'concept' ? conceptIds : viewIds).has(id))
-        fail('storage.scope.id', kind === 'concept' ? 'Unknown concept' : 'Unknown view')
+      if (!(kind === 'concept' ? conceptIds : mapIds).has(id))
+        fail('storage.scope.id', kind === 'concept' ? 'Unknown concept' : 'Unknown map')
     }
     records.set(recordId(record), record)
   }

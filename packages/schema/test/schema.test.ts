@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import fc from 'fast-check'
 import { NessoError } from '@nesso-how/errors'
 import {
   parseGraph,
@@ -8,7 +9,10 @@ import {
   schemaContext,
   serializeGraph,
   validateGraph,
+  type Graph,
 } from '../src/index.ts'
+import { migrateGraph } from '../src/migrations.ts'
+import { graphArbitrary, mapsArbitrary } from './arbitraries.ts'
 
 const predicate = 'https://example.org/relation/connects'
 const subject = 'https://example.org/concept/one'
@@ -42,21 +46,47 @@ test('a graph with compact and custom predicates survives a JSON-LD round trip',
   graph.relations.push(...targets.map((target) => ({ source: subject, predicate: custom, target })))
   const original = structuredClone(graph)
   const serialized = serializeGraph(graph)
-  assert.equal(serialized.schemaVersion, 1)
+  assert.equal(serialized.schemaVersion, 4)
   const entry = (serialized['@graph'] as Record<string, unknown>[]).find(
     (entry) => entry['@id'] === subject,
   )!
   assert.equal(entry['rdfs:comment'], graph.concepts[0].notes)
-  const { graph: restored, views } = parseGraph(serialized)
-  assert.deepEqual(views, [])
+  const { graph: restored, maps } = parseGraph(serialized)
+  assert.deepEqual(maps, [])
   const { schemaVersion: _, ...unversioned } = serialized
-  assert.deepEqual(parseGraph(unversioned), { graph, views: [] })
+  assert.deepEqual(parseGraph(unversioned), { graph, maps: [] })
   assert.deepEqual(graph, original)
   assert.deepEqual(restored.concepts, graph.concepts)
   assert.deepEqual(restored.relationTypes, graph.relationTypes)
   assert.deepEqual(
     restored.relations.map(relationKey).sort(),
     graph.relations.map(relationKey).sort(),
+  )
+})
+
+test('generated graphs and maps survive a JSON-LD round trip and need no migration', () => {
+  fc.assert(
+    fc.property(
+      graphArbitrary.chain((graph) => fc.tuple(fc.constant(graph), mapsArbitrary(graph))),
+      ([expectedGraph, expectedMaps]) => {
+        const { graph, maps } = structuredClone({ graph: expectedGraph, maps: expectedMaps })
+        const serialized = serializeGraph(graph, maps)
+        assert.deepEqual(graph, expectedGraph)
+        assert.deepEqual(maps, expectedMaps)
+        const expectedDocument = structuredClone(serialized)
+        assert.deepEqual(migrateGraph(serialized), expectedDocument)
+        assert.deepEqual(serialized, expectedDocument)
+        const restored = parseGraph(serialized)
+        const byRelationKey = (graph: Graph) => ({
+          ...graph,
+          relations: graph.relations.toSorted((a, b) =>
+            relationKey(a).localeCompare(relationKey(b)),
+          ),
+        })
+        assert.deepEqual(byRelationKey(restored.graph), byRelationKey(expectedGraph))
+        assert.deepEqual(restored.maps, expectedMaps)
+      },
+    ),
   )
 })
 
@@ -167,7 +197,7 @@ test('legacy documents preserve presentation and relation aliases when migrated'
     '@context': {
       ...Object.fromEntries(
         Object.entries(fixture['@context']).filter(
-          ([term]) => !['schemaVersion', 'View', 'members', 'concept'].includes(term),
+          ([term]) => !['schemaVersion', 'Map', 'members', 'concept'].includes(term),
         ),
       ),
       schemaVersion: { '@id': predicate, '@type': '@id' },
@@ -187,7 +217,7 @@ test('legacy documents preserve presentation and relation aliases when migrated'
     ],
   }
   const original = structuredClone(legacy)
-  const { graph, views } = parseGraph(legacy)
+  const { graph, maps } = parseGraph(legacy)
   assert.deepEqual(graph.concepts[0], {
     id: subject,
     label: 'One',
@@ -203,37 +233,72 @@ test('legacy documents preserve presentation and relation aliases when migrated'
       .map(relationKey)
       .sort(),
   )
-  assert.equal(views.length, 1)
-  assert.equal(views[0].name, '')
-  assert.deepEqual(views[0].members, [
-    { id: subject, position: { x: 10, y: 20 }, color: '#e1ecde', bold: false, italic: true },
+  assert.equal(maps.length, 1)
+  assert.equal(maps[0].name, '')
+  assert.deepEqual(maps[0].members, [
+    { id: subject, position: { x: 10, y: 20 }, color: 'sage', bold: false, italic: true },
     { id: targets[0], position: { x: 30, y: 40 } },
     { id: targets[1], position: { x: 0, y: 0 } },
   ])
   assert.deepEqual(legacy, original)
 })
 
-test('views keep their members presentation across a JSON-LD round trip', () => {
-  const { graph, views } = parseGraph(fixture)
-  const view = {
-    id: 'https://example.org/view/project',
+test('maps keep their notes and members presentation across a JSON-LD round trip', () => {
+  const { graph, maps } = parseGraph(fixture)
+  const map = {
+    id: 'https://example.org/map/project',
     name: 'Project',
+    notes: '- [ ] Review\n- [x] Draft',
     members: [
-      { id: targets[1], position: { x: -5, y: 7 }, bold: true, italic: true },
-      { ...views[0].members[0] },
+      { id: targets[1], position: { x: -5, y: 7 }, bold: true, italic: true, strikethrough: true },
+      { ...maps[0].members[0], strikethrough: false },
     ],
   }
-  const serialized = serializeGraph(graph, [view])
+  const serialized = serializeGraph(graph, [map])
   const entries = serialized['@graph'] as Record<string, unknown>[]
-  assert.ok(entries.every((entry) => entry['@type'] === 'View' || !('position' in entry)))
-  assert.deepEqual(parseGraph(serialized), { graph, views: [view] })
+  assert.ok(entries.every((entry) => entry['@type'] === 'Map' || !('position' in entry)))
+  assert.equal(entries.find((entry) => entry['@type'] === 'Map')?.['rdfs:comment'], map.notes)
+  assert.deepEqual(parseGraph(serialized), { graph, maps: [map] })
   const { schemaVersion: _, ...unversioned } = serialized
-  assert.deepEqual(parseGraph(unversioned), { graph, views: [view] })
+  assert.deepEqual(parseGraph(unversioned), { graph, maps: [map] })
+})
+
+test('version 3 documents rename views to maps', () => {
+  const { graph, maps } = parseGraph(fixture)
+  const serialized = serializeGraph(graph, maps)
+  const { Map: term, ...context } = serialized['@context'] as Record<string, unknown>
+  const v3 = {
+    ...serialized,
+    schemaVersion: 3,
+    '@context': { ...context, View: term },
+    '@graph': (serialized['@graph'] as Record<string, unknown>[]).map((entry) =>
+      entry['@type'] === 'Map' ? { ...entry, '@type': 'View' } : entry,
+    ),
+  }
+  assert.deepEqual(parseGraph(v3), { graph, maps })
+  const aliased = {
+    ...serializeGraph(graph),
+    schemaVersion: 3,
+    '@context': { ...context, View: { '@id': predicate, '@type': '@id' } },
+  }
+  assert.deepEqual(parseGraph(aliased).graph, graph)
+  assert.deepEqual(parseGraph({ ...v3, '@context': { ...v3['@context'], Map: term } }), {
+    graph,
+    maps,
+  })
+  assert.throws(
+    () =>
+      parseGraph({
+        ...v3,
+        '@context': { ...v3['@context'], Map: { '@id': predicate, '@type': '@id' } },
+      }),
+    /Conflicting context term/,
+  )
 })
 
 test('versioned documents reject unknown versions, invalid mappings and legacy presentation', () => {
   const document = serializeGraph(parse(fixture))
-  for (const schemaVersion of [2, '1'])
+  for (const schemaVersion of [5, '4'])
     assert.throws(
       () => parseGraph({ ...document, schemaVersion }),
       (error: unknown) =>
@@ -255,40 +320,40 @@ test('versioned documents reject unknown versions, invalid mappings and legacy p
   )
 })
 
-test('views are validated against the graph', () => {
+test('maps are validated against the graph', () => {
   const graph = parse(fixture)
-  const view = (members: { id: string; position: { x: number; y: number } }[]) => ({
-    id: 'https://example.org/view/project',
+  const map = (members: { id: string; position: { x: number; y: number } }[]) => ({
+    id: 'https://example.org/map/project',
     name: 'Project',
     members,
   })
   const at = { x: 0, y: 0 }
-  for (const [views, message] of [
-    [[view([{ id: 'urn:uuid:missing', position: at }])], /Unknown view member/],
+  for (const [maps, message] of [
+    [[map([{ id: 'urn:uuid:missing', position: at }])], /Unknown map member/],
     [
       [
-        view([
+        map([
           { id: subject, position: at },
           { id: subject, position: at },
         ]),
       ],
-      /Duplicate view member/,
+      /Duplicate map member/,
     ],
-    [[view([]), view([])], /Duplicate view IRI/],
+    [[map([]), map([])], /Duplicate map IRI/],
   ] as const) {
     assert.match(
-      validateGraph(graph, views)
+      validateGraph(graph, maps)
         .map((issue) => issue.message)
         .join('\n'),
       message,
     )
-    assert.throws(() => serializeGraph(graph, views), SchemaError)
+    assert.throws(() => serializeGraph(graph, maps), SchemaError)
   }
 })
 
-test('documents cannot mix inline concept presentation with views', () => {
+test('documents cannot mix inline concept presentation with maps', () => {
   const { schemaVersion: _, ...serialized } = serializeGraph(parse(fixture), [
-    { id: 'https://example.org/view/project', name: 'Project', members: [] },
+    { id: 'https://example.org/map/project', name: 'Project', members: [] },
   ])
   const entries = serialized['@graph'] as Record<string, unknown>[]
   assert.throws(
@@ -299,15 +364,15 @@ test('documents cannot mix inline concept presentation with views', () => {
           entry['@id'] === subject ? { ...entry, position: { x: 0, y: 0 } } : entry,
         ),
       }),
-    /Concept presentation belongs to views/,
+    /Concept presentation belongs to maps/,
   )
 })
 
-test('colors must be six-digit hex strings at view and JSON-LD boundaries', () => {
-  for (const color of ['e1ecde', '#abc', 42]) {
-    const { graph, views } = parseGraph(fixture)
-    views[0].members[0].color = color as never
-    assert.throws(() => serializeGraph(graph, views), SchemaError)
+test('colors must be six-digit hex strings or preset ids at map and JSON-LD boundaries', () => {
+  for (const color of ['e1ecde', '#abc', 'Sand', 42]) {
+    const { graph, maps } = parseGraph(fixture)
+    maps[0].members[0].color = color as never
+    assert.throws(() => serializeGraph(graph, maps), SchemaError)
     assert.throws(
       () =>
         parseGraph({

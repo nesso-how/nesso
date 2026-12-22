@@ -1,6 +1,7 @@
 {
-  "overview": "Panoramica del grafo",
+  "graph": "Grafo",
   "fitView": "Adatta alla vista",
+  "zoomLevel": "Livello di zoom",
   "undo": "Annulla",
   "redo": "Ripeti"
 }

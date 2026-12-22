@@ -1,12 +1,26 @@
-import type { NessoState } from '@nesso-how/core'
+import { resolveRelationTypeLabel, type NessoState } from '@nesso-how/core'
+import { defaultLocale } from '@nesso-how/i18n'
 import { relationKey } from '@nesso-how/schema'
 import { aiTools, type AiToolResults } from '@nesso-how/ai'
+import { rankSearch } from '../graph/rank-search.ts'
 
 const page = <T>(items: readonly T[], { offset, limit }: { offset: number; limit: number }) => ({
   items: items.slice(offset, offset + limit),
   total: items.length,
   nextOffset: offset + limit < items.length ? offset + limit : null,
 })
+
+const relationTypes = (state: NessoState) => {
+  const vocab = state.vocabs.find(({ id }) => id === state.preferences.activeVocabId)
+  const types = new Map(
+    [...(vocab?.relationTypes ?? []), ...state.graph.relationTypes].map((type) => [type.id, type]),
+  )
+  const locale = state.preferences.locale ?? defaultLocale
+  return [...types.values()].map((type) => ({
+    id: type.id,
+    label: resolveRelationTypeLabel(type, state.vocabs, locale),
+  }))
+}
 
 export function readAiTool(
   state: NessoState,
@@ -16,18 +30,23 @@ export function readAiTool(
   switch (name) {
     case 'context': {
       aiTools.context.inputSchema.parse(input)
-      const view = state.workspace.savedViews.find(({ id }) => id === state.workspace.activeViewId)
+      const map = state.workspace.maps.find(({ id }) => id === state.workspace.activeMapId)
       const vocab = state.vocabs.find(({ id }) => id === state.preferences.activeVocabId)
       return {
-        activeView: { id: view?.id ?? null, name: view?.name ?? 'Overview' },
+        activeMap: {
+          id: map?.id ?? null,
+          name: map?.name ?? 'Graph',
+          groupId: map?.groupId ?? null,
+        },
         counts: {
           concepts: state.graph.concepts.length,
           relations: state.graph.relations.length,
-          views: state.workspace.savedViews.length,
+          maps: state.workspace.maps.length,
+          mapGroups: state.workspace.mapGroups.length,
         },
         visible: {
-          concepts: state.viewGraph.concepts.length,
-          relations: state.viewGraph.relations.length,
+          concepts: state.mapGraph.concepts.length,
+          relations: state.mapGraph.relations.length,
         },
         selection: state.selected.slice(0, 100),
         selectionCount: state.selected.length,
@@ -37,19 +56,17 @@ export function readAiTool(
     }
     case 'concepts': {
       const query = aiTools.concepts.inputSchema.parse(input)
-      const graph = query.scope === 'all' ? state.graph : state.viewGraph
+      const graph = query.scope === 'all' ? state.graph : state.mapGraph
+      const { ids } = query
+      const concepts = ids ? graph.concepts.filter(({ id }) => ids.includes(id)) : graph.concepts
       return page(
-        graph.concepts.filter(
-          (concept) =>
-            (!query.ids || query.ids.includes(concept.id)) &&
-            (!query.query || concept.label.toLowerCase().includes(query.query.toLowerCase())),
-        ),
+        rankSearch(concepts, query.query, ({ label }) => label),
         query,
       )
     }
     case 'relations': {
       const query = aiTools.relations.inputSchema.parse(input)
-      const graph = query.scope === 'all' ? state.graph : state.viewGraph
+      const graph = query.scope === 'all' ? state.graph : state.mapGraph
       return page(
         graph.relations
           .filter(
@@ -63,43 +80,61 @@ export function readAiTool(
         query,
       )
     }
-    case 'views': {
-      const query = aiTools.views.inputSchema.parse(input)
-      if (query.id === undefined)
-        return page(
-          [
-            { id: null, name: 'Overview', concepts: state.graph.concepts.length, pinned: true },
-            ...state.workspace.savedViews.map((view) => ({
-              id: view.id,
-              name: view.name,
-              concepts: view.members.length,
-              pinned: view.pinned,
-            })),
-          ],
+    case 'maps': {
+      const query = aiTools.maps.inputSchema.parse(input)
+      if (query.id === undefined) {
+        const maps =
+          query.groupId === undefined
+            ? [
+                {
+                  id: null,
+                  name: 'Graph',
+                  groupId: null,
+                  notes: undefined,
+                  members: state.graph.concepts,
+                },
+                ...state.workspace.maps,
+              ]
+            : state.workspace.maps.filter((map) => (map.groupId ?? null) === query.groupId)
+        const { items, ...pagination } = page(
+          rankSearch(maps, query.query, ({ name }) => name),
           query,
         )
-      const view = state.workspace.savedViews.find(({ id }) => id === query.id)
-      if (query.id !== null && !view) return undefined
+        return {
+          ...pagination,
+          items: items.map(({ id, name, groupId, members }) => ({
+            id,
+            name,
+            groupId: groupId ?? null,
+            concepts: members.length,
+            pinned: id === null || state.workspace.pinnedMapIds.includes(id),
+          })),
+        }
+      }
+      const map = state.workspace.maps.find(({ id }) => id === query.id)
+      if (query.id !== null && !map) return undefined
       return {
-        id: view?.id ?? null,
-        name: view?.name ?? 'Overview',
+        id: map?.id ?? null,
+        name: map?.name ?? 'Graph',
+        groupId: map?.groupId ?? null,
+        ...(map?.notes ? { notes: map.notes } : {}),
         members: page(
-          (view?.members ?? state.graph.concepts).map(({ id }) => id),
+          (map?.members ?? state.graph.concepts).map(({ id }) => id),
           query,
         ),
       }
     }
-    case 'relation_types': {
-      const query = aiTools.relation_types.inputSchema.parse(input)
-      const vocab = state.vocabs.find(({ id }) => id === state.preferences.activeVocabId)
-      const types = new Map(
-        [...(vocab?.relationTypes ?? []), ...state.graph.relationTypes].map((type) => [
-          type.id,
-          type,
-        ]),
+    case 'map_groups': {
+      const counts = new Map<string, number>()
+      for (const { groupId } of state.workspace.maps)
+        if (groupId !== undefined) counts.set(groupId, (counts.get(groupId) ?? 0) + 1)
+      return page(
+        state.workspace.mapGroups.map((group) => ({ ...group, maps: counts.get(group.id) ?? 0 })),
+        aiTools.map_groups.inputSchema.parse(input),
       )
-      return page([...types.values()], query)
     }
+    case 'relation_types':
+      return page(relationTypes(state), aiTools.relation_types.inputSchema.parse(input))
     case 'selection': {
       const query = aiTools.selection.inputSchema.parse(input)
       return page(state.selected, query)

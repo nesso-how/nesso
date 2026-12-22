@@ -1,6 +1,6 @@
 {
   "name": "@nesso-how/base-vocab",
-  "version": "1.0.0-beta.21",
+  "version": "1.0.0-beta.51",
   "license": "MIT",
   "files": [
     "dist/definition.json"
@@ -19,7 +19,7 @@
     "metadata": {
       "name": {
         "en": "Base Vocabulary",
-        "es": "Vocabulario base",
+        "es": "Base Vocabulary",
         "it": "Base Vocabulary",
         "pt-BR": "Vocabulário base",
         "zh-CN": "基础词汇表"
@@ -41,7 +41,7 @@
     }
   },
   "nesso": {
-    "apiVersion": 4,
+    "apiVersion": "10.0",
     "kind": "vocab",
     "entry": "dist/definition.json",
     "writes": [],

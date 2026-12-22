@@ -1,5 +1,7 @@
 {
   "groupRelations": "Raggruppa le relazioni",
+  "resetCurve": "Ripristina curva",
+  "bendInstructions": "Trascina per curvare. Il doppio clic ripristina la curva automatica.",
   "ungroupRelations": "Separa le relazioni",
   "fitView": "Adatta alla vista",
   "lockInteractions": "Blocca interazioni",
@@ -16,9 +18,14 @@
   "paste": "Incolla",
   "bold": "Grassetto",
   "italic": "Corsivo",
+  "strikethrough": "Barrato",
   "connectTo": "Collega a {{name}}",
   "connectFrom": "Collega da {{name}}",
   "editConceptLabel": "Modifica etichetta concetto",
+  "labelCharactersRemaining_one": "{{count}} carattere rimasto",
+  "labelCharactersRemaining_many": "{{count}} caratteri rimasti",
+  "labelCharactersRemaining_other": "{{count}} caratteri rimasti",
+  "labelLengthLimitReached": "Limite dell’etichetta raggiunto ({{limit}} caratteri). Usa le note del concetto per testi più lunghi.",
   "nodeSelectionInstructions": "Premi Invio o Spazio per selezionare un concetto. Premi Canc per eliminarlo o Esc per annullare la selezione.",
   "relationInstructions": "Premi Invio o Spazio per selezionare una relazione. Premi Canc per eliminarla o Esc per annullare la selezione.",
   "relationFromTo": "Relazione da {{source}} a {{target}}",
@@ -28,9 +35,7 @@
   "shortcutRename": "Rinomina il concetto selezionato",
   "shortcutBold": "Attiva/disattiva grassetto",
   "shortcutItalic": "Attiva/disattiva corsivo",
+  "shortcutStrikethrough": "Attiva/disattiva barrato",
   "shortcutFitView": "Adatta la vista",
-  "rearrangeSelection": "Riordina selezione",
-  "rearrangeView": "Riordina vista",
-  "shortcutRearrange": "Riordina selezione o vista",
   "reuseConcept": "Usa un concetto esistente"
 }

@@ -15,13 +15,14 @@ function useSidebar() {
   return sidebar
 }
 
-export function SidebarProvider({ children, ...props }: ComponentProps<'div'>) {
-  const open = useNessoStore((state) => !state.preferences.collapsedSections?.includes('sidebar'))
-
+export function SidebarProvider({
+  open,
+  onOpenChange,
+  children,
+  ...props
+}: ComponentProps<'div'> & { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
-    <SidebarContext.Provider
-      value={{ open, toggle: () => host.store.setSectionOpen('sidebar', !open) }}
-    >
+    <SidebarContext.Provider value={{ open, toggle: () => onOpenChange(!open) }}>
       <div
         data-slot="sidebar-wrapper"
         className="flex h-dvh w-full flex-col overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]"
@@ -52,7 +53,7 @@ export function Sidebar({ children }: ComponentProps<'div'>) {
       }
       toggleLabel={t(open ? 'collapseSidebar' : 'expandSidebar')}
       resizeLabel={t('resizeSidebar')}
-      className="hidden text-sidebar-foreground md:block"
+      className="text-sidebar-foreground"
     >
       <div data-slot="sidebar-inner" className="flex size-full flex-col bg-sidebar">
         {children}

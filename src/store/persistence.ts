@@ -1,7 +1,7 @@
 import { parseGraph, serializeGraph, type Graph } from '@nesso-how/schema'
 import type { createNessoStore } from './create.ts'
 import { NessoError } from '@nesso-how/errors'
-import { fail, parseWorkspace } from './settings.ts'
+import { fail, parseSavedWorkspace, splitWorkspace } from './settings.ts'
 import type { Preferences, WorkspaceState } from '@nesso-how/core'
 import type { HostState } from './types.ts'
 import {
@@ -10,13 +10,15 @@ import {
   type PersistenceSection as Section,
   type PersistenceStorage,
 } from '../../shared/persistence.ts'
-import { checkGraph, sameGraph, samePreferences, sameWorkspace } from './operations.ts'
+import { sameGraph, samePreferences, sameWorkspace } from './operations.ts'
+import { checkGraph, checkWorkspace } from './validation.ts'
 import { parsePluginStorage } from './plugin-storage.ts'
 import {
-  migrateConversation,
   migrateDocument,
   migratePluginStorage,
   migratePreferences,
+  documentVersion,
+  preferencesVersion,
 } from './migrations.ts'
 
 export type LoadedState = {
@@ -25,7 +27,6 @@ export type LoadedState = {
   pluginStorage?: HostState['pluginStorage']
   workspace?: WorkspaceState
   preferences?: Preferences
-  conversation?: HostState['conversation']
   blocked: Section[]
   issues: PersistenceIssue[]
   upgrades?: Partial<Record<Section, unknown>>
@@ -53,6 +54,25 @@ const storageIssues = (
   }))
 }
 
+export const serializeDocument = (
+  { documentId, graph, workspace }: Pick<HostState, 'documentId' | 'graph' | 'workspace'>,
+  serializedGraph = serializeGraph(graph as Graph),
+) => ({
+  version: documentVersion,
+  documentId,
+  graph: serializedGraph,
+  ...splitWorkspace(workspace),
+})
+
+export const serializePluginStorage = ({
+  documentId,
+  pluginStorage,
+}: Pick<HostState, 'documentId' | 'pluginStorage'>) => ({
+  version: 4,
+  documentId,
+  plugins: pluginStorage,
+})
+
 export const loadPersistence = async (
   storage: Pick<PersistenceStorage, 'read'>,
 ): Promise<LoadedState> => {
@@ -64,13 +84,6 @@ export const loadPersistence = async (
       if (record.status === 'rejected') throw record.reason
       const value = record.value
       if (value === undefined) continue
-      if (section === 'conversation') {
-        const saved = migrateConversation(value)
-        loaded.conversation = { messages: saved.messages }
-        if ((value as { version: number }).version !== saved.version)
-          (loaded.upgrades ??= {}).conversation = saved
-        continue
-      }
       if (section === 'plugin-storage') {
         const migrated = migratePluginStorage(value)
         const saved = parsePluginStorage(migrated)
@@ -79,25 +92,26 @@ export const loadPersistence = async (
         if (saved.documentId !== loaded.documentId)
           fail('documentId', 'Plugin storage belongs to another document')
         loaded.pluginStorage = saved.plugins
-        if ((value as { version: number }).version !== 3)
+        if ((value as { version: number }).version !== 4)
           (loaded.upgrades ??= {})['plugin-storage'] = migrated
         continue
       }
       if (section === 'document') {
-        const saved = migrateDocument(value)
+        const saved = migrateDocument(value, () => {
+          const record = records[sections.indexOf('plugin-storage')]
+          if (record.status === 'rejected') throw record.reason
+          return record.value
+        })
         if (saved.graph === null) {
           if (saved.workspace !== null) fail('workspace', 'Expected no workspace without a graph')
+          if (saved.view !== null) fail('view', 'Expected no view without a graph')
           loaded.graph = null
         } else {
-          const { graph, views } = parseGraph(saved.graph)
-          if (views.length) fail('graph', 'Concept presentation belongs to the workspace')
+          const { graph, maps } = parseGraph(saved.graph)
+          if (maps.length) fail('graph', 'Concept presentation belongs to the workspace')
           checkGraph(graph)
-          const workspace = parseWorkspace(saved.workspace)
-          const ids = new Set(graph.concepts.map((concept) => concept.id))
-          for (const [index, view] of workspace.savedViews.entries()) {
-            if (view.members.some(({ id }) => !ids.has(id)))
-              fail(`workspace.savedViews[${index}].members`, 'Unknown concept')
-          }
+          const workspace = parseSavedWorkspace(saved.workspace, saved.view)
+          checkWorkspace(graph, workspace)
           loaded.graph = graph
           loaded.workspace = workspace
         }
@@ -140,10 +154,6 @@ export const connectPersistence = (
       loaded.upgrades?.preferences !== undefined ||
       !loaded.preferences ||
       !samePreferences(previous.preferences, loaded.preferences),
-    conversation:
-      loaded.upgrades?.conversation !== undefined ||
-      !loaded.conversation ||
-      JSON.stringify(previous.conversation) !== JSON.stringify(loaded.conversation),
     'plugin-storage':
       loaded.upgrades?.['plugin-storage'] !== undefined ||
       (loaded.pluginStorage === undefined
@@ -158,13 +168,18 @@ export const connectPersistence = (
   let serializedGraph:
     | { source: HostState['graph']; value: ReturnType<typeof serializeGraph> }
     | undefined
-  let savedDocumentId = loaded.upgrades?.document === undefined ? loaded.documentId : undefined
+  // Plugin storage waits until its document is saved, also when sync adopts another document.
+  let savedDocumentId =
+    loaded.upgrades?.document === undefined && loaded.documentId === initial.documentId
+      ? initial.documentId
+      : undefined
   let needsBackup = loaded.upgrades !== undefined
 
   const save = async (): Promise<void> => {
     if (needsBackup && pending.size) {
       try {
-        await storage.backup()
+        // The backup rejects unreadable records, so it may omit those the user confirmed replacing.
+        await storage.backup(sections.filter((section) => replacements.has(section)))
         needsBackup = false
       } catch (error) {
         const section = sections.find((section) => loaded.upgrades?.[section] !== undefined)!
@@ -187,29 +202,15 @@ export const connectPersistence = (
           ) {
             fail('documentId', 'Save the document before saving its plugin storage')
           }
-          if (
-            section === 'document' &&
-            savedDocumentId !== undefined &&
-            savedDocumentId !== state.documentId
-          ) {
-            await storage.snapshot?.().catch(() => {})
-          }
           if (section === 'document' && serializedGraph?.source !== state.graph) {
             serializedGraph = { source: state.graph, value: serializeGraph(state.graph as Graph) }
           }
           const saved =
             section === 'document'
-              ? {
-                  version: 4,
-                  documentId: state.documentId,
-                  graph: serializedGraph!.value,
-                  workspace: state.workspace,
-                }
+              ? serializeDocument(state, serializedGraph!.value)
               : section === 'preferences'
-                ? { version: 3, preferences: state.preferences }
-                : section === 'conversation'
-                  ? { version: 2, messages: state.conversation.messages }
-                  : { version: 3, documentId: state.documentId, plugins: state.pluginStorage }
+                ? { version: preferencesVersion, preferences: state.preferences }
+                : serializePluginStorage(state)
           await storage.write(section, saved)
           if (section === 'document') savedDocumentId = state.documentId
           if (replace) {
@@ -223,6 +224,7 @@ export const connectPersistence = (
       }
       host.setPersistenceIssues([...readIssues, ...Object.values(writeIssues).flat()])
     }
+    // Leave failed writes for the next flush so a persistent error can't keep this one running.
     for (const section of sections) {
       if (writeIssues[section] && !blocked.has(section)) pending.add(section)
     }
@@ -243,15 +245,11 @@ export const connectPersistence = (
         pending.size === 0 &&
         [...blocked].every((section) =>
           section === 'document'
-            ? state.documentId === initial.documentId &&
-              sameGraph(state.graph, initial.graph) &&
+            ? sameGraph(state.graph, initial.graph) &&
               sameWorkspace(state.workspace, initial.workspace)
             : section === 'preferences'
               ? samePreferences(state.preferences, initial.preferences)
-              : section === 'conversation'
-                ? JSON.stringify(state.conversation) === JSON.stringify(initial.conversation)
-                : state.documentId === initial.documentId &&
-                  JSON.stringify(state.pluginStorage) === JSON.stringify(initial.pluginStorage),
+              : JSON.stringify(state.pluginStorage) === JSON.stringify(initial.pluginStorage),
         )
       )
     })
@@ -262,6 +260,7 @@ export const connectPersistence = (
     timer = setTimeout(() => {
       void flush()
     }, 200)
+    // Continuous edits can keep moving the debounce timer, so keep the first deadline.
     deadline ??= setTimeout(() => {
       void flush()
     }, 2000)
@@ -271,20 +270,13 @@ export const connectPersistence = (
     const state = host.store.getState()
     const changed = {
       document:
-        state.documentId !== previous.documentId ||
         state.graph !== previous.graph ||
-        state.workspace !== previous.workspace,
+        state.workspace !== previous.workspace ||
+        state.documentId !== previous.documentId,
       preferences: state.preferences !== previous.preferences,
-      conversation: state.conversation !== previous.conversation,
-      'plugin-storage':
-        state.documentId !== previous.documentId || state.pluginStorage !== previous.pluginStorage,
+      'plugin-storage': state.pluginStorage !== previous.pluginStorage,
     }
-    const reset = state.documentId !== previous.documentId
     previous = state
-    if (changed.conversation && !reset && state.conversation.messages.length === 0) {
-      blocked.delete('conversation')
-      readIssues = readIssues.filter((issue) => issue.section !== 'conversation')
-    }
     for (const section of sections) {
       if (changed[section] && !blocked.has(section)) pending.add(section)
     }
@@ -297,6 +289,9 @@ export const connectPersistence = (
   return {
     flush,
     recover: async (section: Section) => {
+      // A running save may have taken its backup before this replacement was confirmed;
+      // otherwise its write loop picks up the replacement.
+      if (needsBackup) await writing
       if (blocked.has(section)) replacements.add(section)
       pending.add(section)
       await flush()

@@ -6,6 +6,7 @@ import type {
 import { NessoError } from '@nesso-how/errors'
 import { persistenceSections } from '../../shared/persistence.ts'
 import { createBackup } from './backup.ts'
+import type { HostStore } from './types.ts'
 
 export function createIndexedDbStorage(source: () => IDBFactory): PersistenceStorage {
   let database: Promise<IDBDatabase> | undefined
@@ -64,8 +65,9 @@ export function createIndexedDbStorage(source: () => IDBFactory): PersistenceSto
     write: async (section, value) => {
       await transaction(section, value, true)
     },
-    backup: async () => {
+    backup: async (omittable = []) => {
       const db = await open()
+      const failures = new Map<PersistenceSection, unknown>()
       const snapshot = await new Promise<Partial<Record<PersistenceSection, unknown>>>(
         (resolve, reject) => {
           const tx = db.transaction('records', 'readonly')
@@ -76,20 +78,46 @@ export function createIndexedDbStorage(source: () => IDBFactory): PersistenceSto
             request.onsuccess = () => {
               snapshot[section] = request.result
             }
+            // Keep the transaction alive so that `createBackup` decides whether to omit the record.
+            request.onerror = (event) => {
+              if (!omittable.includes(section)) return
+              event.preventDefault()
+              failures.set(section, request.error)
+            }
           }
           tx.oncomplete = () => resolve(snapshot)
           tx.onabort = () => reject(tx.error)
         },
       )
-      const text = await createBackup({ read: async (section) => snapshot[section] })
+      const backup = await createBackup(
+        {
+          read: async (section) => {
+            if (failures.has(section)) throw failures.get(section)
+            return snapshot[section]
+          },
+        },
+        { omittable },
+      )
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction('records', 'readwrite')
-        tx.objectStore('records').add(JSON.parse(text), `backup:${crypto.randomUUID()}`)
+        tx.objectStore('records').add(backup, `backup:${crypto.randomUUID()}`)
         tx.oncomplete = () => resolve()
         tx.onabort = () => reject(tx.error)
       })
     },
   }
+}
+
+// Ask at the first undoable edit, so read-only visits never trigger Firefox's permission prompt.
+export function requestPersistentStorage(
+  store: Pick<HostStore, 'getState' | 'subscribe'>,
+  storage: Pick<StorageManager, 'persist'> | undefined,
+): void {
+  const unsubscribe = store.subscribe(() => {
+    if (!store.getState().history.canUndo) return
+    unsubscribe()
+    void storage?.persist().catch(() => {})
+  })
 }
 
 export function createDesktopStorage(bridge: PersistenceBridge): PersistenceStorage {
@@ -103,12 +131,8 @@ export function createDesktopStorage(bridge: PersistenceBridge): PersistenceStor
       const result = await bridge.write(section, value)
       if ('issues' in result) throw new NessoError(result.issues)
     },
-    backup: async () => {
-      const result = await bridge.backup()
-      if ('issues' in result) throw new NessoError(result.issues)
-    },
-    snapshot: async () => {
-      const result = await bridge.snapshot()
+    backup: async (omittable = []) => {
+      const result = await bridge.backup(omittable)
       if ('issues' in result) throw new NessoError(result.issues)
     },
   }

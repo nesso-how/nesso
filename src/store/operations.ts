@@ -1,159 +1,274 @@
 import type {
   GraphSnapshot,
   NessoOperation,
-  NessoState,
   Preferences,
-  SavedView,
+  WorkspaceMap,
+  WorkspaceMapGroup,
   Selection,
-  ViewGraphSnapshot,
+  MapGraphSnapshot,
   WorkspaceState,
 } from '@nesso-how/core'
-import { viewportKey } from '@nesso-how/core'
-import type { ThemeDefinition } from '@nesso-how/plugin'
+import { shortcutActions, viewportKey } from '@nesso-how/core'
 import {
   newIri,
   relationKey,
   SchemaError,
-  validateGraph,
   type Graph,
   type Relation,
   type RelationType,
-  type SchemaIssue,
 } from '@nesso-how/schema'
-import { isLocale } from '@nesso-how/i18n'
-import { aiChatLimits } from '@nesso-how/ai'
+import { fail, parsePreferences } from './settings.ts'
+import { checkGraphChanges, checkWorkspaceChanges, type GraphChanges } from './validation.ts'
+import type { HostOperation, HostState } from './types.ts'
 import {
-  fail,
-  maxConceptLabelLength,
-  maxRelationLabelLength,
-  parseConversation,
-  parsePreferences,
-  parseWorkspace,
-} from './settings.ts'
-import { sectionIds, type HostOperation, type HostState, type RendererDefinition } from './types.ts'
-import { ListEdit, sameConcept, sameMembers, sameType, sameView, viewChanges } from './delta.ts'
+  applyGraphFilterOperation,
+  applyGraphHighlight,
+  pruneGraphFilter,
+  pruneGraphHighlight,
+  pruneHoveredConcept,
+} from './graph-filter.ts'
+import {
+  indexOf,
+  ListEdit,
+  sameBends,
+  sameConcept,
+  sameMembers,
+  sameType,
+  sameMap,
+  sameMapGroup,
+  sameIds,
+  mapChanges,
+} from './delta.ts'
 import { applyPluginStorage } from './plugin-storage.ts'
+import { applyPreferenceOperation, type OperationRegistry } from './preference-operations.ts'
 
 export const conceptPlacementOffset = Object.freeze({ x: 160, y: 100 })
 
-type Removal = Extract<HostOperation, { kind: 'concept.remove' | 'relation.remove' }>
-type Member = SavedView['members'][number]
+type Removal = Extract<
+  HostOperation,
+  { kind: 'concept.remove' | 'concept.delete' | 'relation.remove' }
+>
+type Member = WorkspaceMap['members'][number]
 const isRemoval = (operation: HostOperation): operation is Removal =>
-  operation.kind === 'concept.remove' || operation.kind === 'relation.remove'
+  operation.kind === 'concept.remove' ||
+  operation.kind === 'concept.delete' ||
+  operation.kind === 'relation.remove'
 
-export const relationLabelIssues = (types: readonly { label: string }[]): SchemaIssue[] =>
-  types.flatMap((type, index) =>
-    type.label.length > maxRelationLabelLength
-      ? [
-          {
-            path: `relationTypes[${index}].label`,
-            message: `Relation label must not exceed ${maxRelationLabelLength} characters`,
-          },
-        ]
-      : [],
-  )
+const byId = ({ id }: { readonly id: string }) => id
 
-export const checkGraph = (graph: GraphSnapshot): void => {
-  const issues = validateGraph(graph)
-  if (graph.concepts.length === 0)
-    issues.push({ path: 'concepts', message: 'Graph must keep at least one concept' })
-  graph.concepts.forEach((concept, index) => {
-    if (concept.label.length > maxConceptLabelLength) {
-      issues.push({
-        path: `concepts[${index}].label`,
-        message: `Concept label must not exceed ${maxConceptLabelLength} characters`,
-      })
-    }
-  })
-  issues.push(...relationLabelIssues(graph.relationTypes))
-  if (issues.length > 0) throw new SchemaError(issues)
-}
-
-export const reconcileSelection = (graph: GraphSnapshot, selected: Selection): Selection => {
+const keepSelection = (
+  selected: Selection,
+  available: (item: Selection[number]) => boolean,
+): Selection => {
   if (selected.length === 0) return selected
-  const available = {
-    concept: new Set(graph.concepts.map((concept) => concept.id)),
-    relation: new Set(graph.relations.map(relationKey)),
-  }
-  const next = selected.filter(({ kind, id }) => available[kind].delete(id))
+  const seen = new Set<string>()
+  const next = selected.filter((item) => {
+    const key = `${item.kind} ${item.id}`
+    if (seen.has(key) || !available(item)) return false
+    seen.add(key)
+    return true
+  })
   return next.length === selected.length ? selected : next
 }
+
+export const reconcileSelection = (graph: GraphSnapshot, selected: Selection): Selection =>
+  keepSelection(selected, ({ kind, id }) =>
+    kind === 'concept'
+      ? indexOf(graph.concepts, byId).has(id)
+      : indexOf(graph.relations, relationKey).has(id),
+  )
+
+type Adjacency = {
+  readonly base: GraphSnapshot['relations']
+  readonly positions: ReadonlyMap<string, readonly number[]>
+  readonly updates: ReadonlyMap<string, Relation | undefined>
+}
+
+const adjacency = new WeakMap<GraphSnapshot['relations'], Adjacency>()
+
+const incident = (relations: GraphSnapshot['relations']): Adjacency => {
+  let index = adjacency.get(relations)
+  if (!index) {
+    const next = new Map<string, number[]>()
+    const add = (id: string, at: number) => {
+      const list = next.get(id)
+      if (list) list.push(at)
+      else next.set(id, [at])
+    }
+    relations.forEach(({ source, target }, at) => {
+      add(source, at)
+      add(target, at)
+    })
+    index = { base: relations, positions: next, updates: new Map() }
+    adjacency.set(relations, index)
+  }
+  return index
+}
+
+const carryAdjacency = (
+  before: GraphSnapshot['relations'] | undefined,
+  relations: GraphSnapshot['relations'],
+  changes: GraphChanges['relations'] | undefined,
+): void => {
+  if (!before || !changes || before === relations || adjacency.has(relations)) return
+  const previous = adjacency.get(before)
+  if (!previous) return
+  const updates = new Map(previous.updates)
+  for (const { id, after } of changes) updates.set(id, after?.value)
+  if (updates.size <= 256) adjacency.set(relations, { ...previous, updates })
+}
+
+const relationPositions = (
+  relations: GraphSnapshot['relations'],
+  members: ReadonlySet<string>,
+  previous?: {
+    readonly relations: readonly Relation[]
+    readonly presentation: ReadonlyMap<string, unknown>
+    readonly changes?: GraphChanges
+  },
+): number[] => {
+  const found = new Set<number>()
+  const include = (relation: Relation, position?: number) => {
+    if (!members.has(relation.source) || !members.has(relation.target)) return
+    const at = position ?? indexOf(relations, relationKey).get(relationKey(relation))
+    if (at !== undefined) found.add(at)
+  }
+  for (const relation of previous?.relations ?? []) include(relation)
+  for (const { after } of previous?.changes?.relations ?? [])
+    if (after) include(after.value, after.index)
+  const created = new Set(
+    previous?.changes?.concepts.flatMap(({ id, before }) => (before ? [] : [id])),
+  )
+  let adjacent: Adjacency | undefined
+  // With a previous projection, look up only existing concepts newly added to the map.
+  // Relations for newly created concepts already come from the changes above.
+  for (const id of members) {
+    if (previous?.presentation.has(id) || created.has(id)) continue
+    adjacent ??= incident(relations)
+    for (const at of adjacent.positions.get(id) ?? [])
+      include(adjacent.base[at], adjacent.base === relations ? at : undefined)
+  }
+  for (const relation of adjacent?.updates.values() ?? []) if (relation) include(relation)
+  return [...found].sort((a, b) => a - b)
+}
+
+const incidentKeys = (relations: readonly Relation[], conceptIds: ReadonlySet<string>) =>
+  relations.flatMap((relation) =>
+    conceptIds.has(relation.source) || conceptIds.has(relation.target)
+      ? [relationKey(relation)]
+      : [],
+  )
 
 export const materialize = (
   graph: GraphSnapshot,
   workspace: WorkspaceState,
-  previous?: NessoState,
-): ViewGraphSnapshot => {
-  if (workspace.activeViewId === null) return graph
-  const members =
-    workspace.savedViews.find((view) => view.id === workspace.activeViewId)?.members ?? []
-  const previousMembers =
-    previous && previous.workspace.activeViewId === workspace.activeViewId
-      ? previous.workspace.savedViews.find((view) => view.id === workspace.activeViewId)?.members
+  previous?: HostState,
+  changes?: GraphChanges,
+): MapGraphSnapshot => {
+  carryAdjacency(previous?.graph.relations, graph.relations, changes?.relations)
+  if (workspace.activeMapId === null) return graph
+  const map = workspace.maps.find(({ id }) => id === workspace.activeMapId)
+  const previousMap =
+    previous?.workspace.activeMapId === workspace.activeMapId
+      ? previous.workspace.maps.find(({ id }) => id === workspace.activeMapId)
       : undefined
+  const members = map?.members ?? []
+  const previousMembers = previousMap?.members
   const samePresentation = !!previousMembers && sameMembers(members, previousMembers)
-  if (samePresentation && graph === previous!.graph) return previous!.viewGraph
+  const sameRelationPresentation = sameBends(map?.relationBends, previousMap?.relationBends)
+  if (samePresentation && sameRelationPresentation && graph === previous!.graph)
+    return previous!.mapGraph
   const scoped =
     !!previousMembers &&
     members.length === previousMembers.length &&
     members.every(({ id }, index) => id === previousMembers[index].id)
-  const presentation = new Map(members.map((member) => [member.id, member]))
-  const reusable = new Map(
-    previousMembers ? previous!.viewGraph.concepts.map((concept) => [concept.id, concept]) : [],
-  )
   const previousPresentation = new Map(previousMembers?.map((member) => [member.id, member]))
-  const previousConcepts = new Map(previous?.graph.concepts.map((concept) => [concept.id, concept]))
+  const sameRelations = graph.relations === previous?.graph.relations
+  const mapConcepts = () => {
+    const index = indexOf(graph.concepts, byId)
+    const previousConcepts = previousMembers ? previous!.graph.concepts : undefined
+    const previousView = previousMembers ? previous!.mapGraph.concepts : undefined
+    return members
+      .flatMap((member) => {
+        const at = index.get(member.id)
+        return at === undefined ? [] : [{ at, member }]
+      })
+      .sort((a, b) => a.at - b.at)
+      .map(({ at, member }) => {
+        const concept = graph.concepts[at]
+        if (previousView && previousConcepts && previousPresentation.get(concept.id) === member) {
+          const before = indexOf(previousConcepts, byId).get(concept.id)
+          const reused = indexOf(previousView, byId).get(concept.id)
+          if (before !== undefined && previousConcepts[before] === concept && reused !== undefined)
+            return previousView[reused]
+        }
+        const { id: _, ...style } = member
+        return { ...concept, ...style }
+      })
+  }
+  const mapRelations = () => {
+    const positions = relationPositions(
+      graph.relations,
+      new Set(members.map(byId)),
+      previousMembers && (sameRelations || changes)
+        ? { relations: previous!.mapGraph.relations, presentation: previousPresentation, changes }
+        : undefined,
+    )
+    const bends = new Map(
+      map?.relationBends?.map((relation) => [relationKey(relation), relation.bend]),
+    )
+    if (!bends.size) return positions.map((at) => graph.relations[at])
+    const previousRelations = previous?.mapGraph.relations
+    return positions.map((at) => {
+      const relation = graph.relations[at]
+      const id = relationKey(relation)
+      const bend = bends.get(id)
+      if (bend === undefined) return relation
+      const before = previousRelations && indexOf(previousRelations, relationKey).get(id)
+      const reused = before === undefined ? undefined : previousRelations?.[before]
+      return reused?.bend === bend ? reused : { ...relation, bend }
+    })
+  }
   return {
     concepts:
       samePresentation && graph.concepts === previous!.graph.concepts
-        ? previous!.viewGraph.concepts
-        : graph.concepts.flatMap((concept) => {
-            const member = presentation.get(concept.id)
-            if (!member) return []
-            const reused = reusable.get(concept.id)
-            if (
-              reused &&
-              previousConcepts.get(concept.id) === concept &&
-              previousPresentation.get(concept.id) === member
-            )
-              return [reused]
-            const { id: _, ...view } = member
-            return [{ ...concept, ...view }]
-          }),
+        ? previous!.mapGraph.concepts
+        : mapConcepts(),
     relations:
-      scoped && graph.relations === previous!.graph.relations
-        ? previous!.viewGraph.relations
-        : graph.relations.filter(
-            (relation) => presentation.has(relation.source) && presentation.has(relation.target),
-          ),
+      scoped && sameRelationPresentation && sameRelations
+        ? previous!.mapGraph.relations
+        : mapRelations(),
     relationTypes: graph.relationTypes,
   }
 }
 
-export const defaultViewName = 'View 1'
+export const defaultMapName = 'Map 1'
 
 export const newDocument = (
   conceptId: string,
-  viewId: string,
+  mapId: string,
 ): { graph: Graph; workspace: WorkspaceState } => ({
   graph: { concepts: [{ id: conceptId, label: 'Concept 1' }], relationTypes: [], relations: [] },
   workspace: {
-    activeViewId: viewId,
-    savedViews: [
+    activeMapId: mapId,
+    maps: [
       {
-        id: viewId,
-        name: defaultViewName,
+        id: mapId,
+        name: defaultMapName,
         members: [{ id: conceptId, position: { x: 0, y: 0 } }],
-        pinned: false,
       },
     ],
+    pinnedMapIds: [],
+    mapGroups: [],
     viewports: {},
   },
 })
 
 export const newWorkspace = (): WorkspaceState => ({
-  activeViewId: null,
-  savedViews: [],
+  activeMapId: null,
+  maps: [],
+  pinnedMapIds: [],
+  mapGroups: [],
   viewports: {},
 })
 
@@ -172,29 +287,38 @@ export const sameGraph = (left: GraphSnapshot, right: GraphSnapshot): boolean =>
   sameItems(left.relationTypes, right.relationTypes, (a, b) => a.id === b.id && a.label === b.label)
 
 export const sameWorkspace = (left: WorkspaceState, right: WorkspaceState): boolean =>
-  left.activeViewId === right.activeViewId &&
+  left.activeMapId === right.activeMapId &&
+  sameItems(left.maps, right.maps, sameMap) &&
+  sameIds(left.pinnedMapIds, right.pinnedMapIds) &&
+  sameItems(left.mapGroups, right.mapGroups, sameMapGroup) &&
+  sameIds(left.collapsedMapGroupIds ?? [], right.collapsedMapGroupIds ?? []) &&
   sameItems(
-    left.savedViews,
-    right.savedViews,
-    (a, b) =>
-      a.id === b.id &&
-      a.name === b.name &&
-      a.pinned === b.pinned &&
-      sameMembers(a.members, b.members),
+    left.graphFilterTerms ?? [],
+    right.graphFilterTerms ?? [],
+    (a, b) => a.kind === b.kind && a.id === b.id && a.exclude === b.exclude,
   ) &&
+  sameIds(left.collapsedFilterGroupIds ?? [], right.collapsedFilterGroupIds ?? []) &&
   Object.keys(left.viewports).length === Object.keys(right.viewports).length &&
   Object.entries(left.viewports).every(([id, a]) => {
     const b = right.viewports[id]
     return a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.zoom === b.zoom)
   })
 
+export const pruneCollapsedMapGroups = (workspace: WorkspaceState): WorkspaceState => {
+  const collapsed = workspace.collapsedMapGroupIds
+  if (!collapsed?.length) return workspace
+  const groups = new Set(workspace.mapGroups.map(({ id }) => id))
+  const kept = collapsed.filter((id) => groups.has(id))
+  return kept.length === collapsed.length ? workspace : { ...workspace, collapsedMapGroupIds: kept }
+}
+
 export const samePreferences = (left: Preferences, right: Preferences): boolean =>
   left.locale === right.locale &&
   left.introSeen === right.introSeen &&
   (left.mcpEnabled ?? false) === (right.mcpEnabled ?? false) &&
   sameItems(
-    left.disabledBundledActionPlugins ?? [],
-    right.disabledBundledActionPlugins ?? [],
+    left.disabledBundledExtensions ?? [],
+    right.disabledBundledExtensions ?? [],
     (a, b) => a === b,
   ) &&
   sameItems(left.canvasTabOrder ?? [], right.canvasTabOrder ?? [], (a, b) => a === b) &&
@@ -203,17 +327,16 @@ export const samePreferences = (left: Preferences, right: Preferences): boolean 
   left.activeThemeId === right.activeThemeId &&
   left.panels.explorerWidth === right.panels.explorerWidth &&
   left.panels.inspectorWidth === right.panels.inspectorWidth &&
-  (left.inspectorTab ?? 'details') === (right.inspectorTab ?? 'details') &&
+  (left.appearance ?? 'system') === (right.appearance ?? 'system') &&
   (left.relationGroups ?? true) === (right.relationGroups ?? true) &&
+  shortcutActions.every((action) => left.shortcuts?.[action] === right.shortcuts?.[action]) &&
   sameItems(left.collapsedSections ?? [], right.collapsedSections ?? [], (a, b) => a === b)
 
 export const applyStateOperations = (
   state: HostState,
   operations: readonly HostOperation[],
-  registry: {
-    readonly renderers: ReadonlyMap<string, RendererDefinition>
-    readonly themes: ReadonlyMap<string, ThemeDefinition>
-  },
+  registry: OperationRegistry,
+  useSelectionForNewConcepts = true,
 ) => {
   let concepts = new ListEdit(state.graph.concepts, (item) => item.id, sameConcept)
   let relations = new ListEdit(
@@ -222,33 +345,53 @@ export const applyStateOperations = (
     (a, b) => relationKey(a) === relationKey(b),
   )
   let types = new ListEdit(state.graph.relationTypes, (item) => item.id, sameType)
-  let views = new ListEdit(state.workspace.savedViews, (item) => item.id, sameView)
-  let relationOrigins: Map<string, string> | undefined
-  const origins = () =>
-    (relationOrigins ??= new Map(
-      state.graph.relations
-        .filter((relation) => relations.get(relationKey(relation)) === relation)
-        .map((relation) => [relationKey(relation), relationKey(relation)]),
-    ))
-  const graph = (): GraphSnapshot => ({
-    concepts: concepts.items,
-    relations: relations.items,
-    relationTypes: types.items,
-  })
+  let maps = new ListEdit(state.workspace.maps, (item) => item.id, sameMap)
+  let pins = new ListEdit(
+    state.workspace.pinnedMapIds,
+    (id) => id,
+    (a, b) => a === b,
+  )
+  let mapGroups = new ListEdit(state.workspace.mapGroups, (item) => item.id, sameMapGroup)
+  const relationOrigins = new Map<string, string>()
+  const originalRelations = () => indexOf(state.graph.relations, relationKey)
+  const originOf = (id: string): string | undefined => {
+    const origin = relationOrigins.get(id)
+    if (origin !== undefined) return origin
+    const at = originalRelations().get(id)
+    return at !== undefined && relations.get(id) === state.graph.relations[at] ? id : undefined
+  }
+  const reconcile = (items: Selection) =>
+    keepSelection(items, ({ kind, id }) =>
+      kind === 'concept' ? !!concepts.get(id) : !!relations.get(id),
+    )
   let workspace = state.workspace
   let preferences = state.preferences
-  let conversation = state.conversation
-  let conversationReplaced = false
-  let documentId = state.documentId
   let pluginStorage = state.pluginStorage
   let selected = state.selected
   let explicitSelection = state.selected
+  let graphHighlight = state.graphHighlight
+  let hoveredConceptId = state.hoveredConceptId
   let reset = false
+
+  const creationSource = () => {
+    if (!useSelectionForNewConcepts) return undefined
+    const current = reconcile(selected)
+    return current.length === 1 && current[0].kind === 'concept'
+      ? concepts.get(current[0].id)
+      : undefined
+  }
 
   const activeVocab = () => {
     const vocab = state.vocabs.find((item) => item.id === preferences.activeVocabId)
     if (!vocab) throw new SchemaError([{ path: 'activeVocabId', message: 'No active vocabulary' }])
     return vocab
+  }
+
+  const knownType = (id: string): Readonly<RelationType> => {
+    const type = types.get(id) ?? activeVocab().relationTypes.find((item) => item.id === id)
+    if (!type)
+      throw new SchemaError([{ path: 'relationTypeId', message: `Unknown relation type: ${id}` }])
+    return type
   }
 
   const withType = (type: Readonly<RelationType>): void => {
@@ -266,19 +409,19 @@ export const applyStateOperations = (
 
   const updateMembers = (ids: ReadonlySet<string>, update: (member: Member) => Member): void => {
     for (const id of ids) if (!concepts.get(id)) fail('concept.id', 'Unknown concept')
-    const viewId = workspace.activeViewId ?? fail('workspace.activeViewId', 'No active view')
-    updateView(viewId, (view) => {
+    const mapId = workspace.activeMapId ?? fail('workspace.activeMapId', 'No active map')
+    updateMap(mapId, (map) => {
       let found = 0
       let changed = false
-      const members = view.members.map((member) => {
+      const members = map.members.map((member) => {
         if (!ids.has(member.id)) return member
         found++
         const next = update(member)
         changed ||= next !== member
         return next
       })
-      if (found !== ids.size) fail('view.members', 'Concept is not in the active view')
-      return changed ? { ...view, members } : view
+      if (found !== ids.size) fail('map.members', 'Concept is not in the active map')
+      return changed ? { ...map, members } : map
     })
   }
 
@@ -295,10 +438,23 @@ export const applyStateOperations = (
     })
   }
 
+  const lowestMember = (members: readonly Member[]) =>
+    members.reduce<Member | undefined>(
+      (lowest, member) => (!lowest || member.position.y > lowest.position.y ? member : lowest),
+      undefined,
+    )
+  const beside = (neighbor: Member | undefined) =>
+    neighbor
+      ? {
+          x: neighbor.position.x + conceptPlacementOffset.x,
+          y: neighbor.position.y + conceptPlacementOffset.y,
+        }
+      : { x: 0, y: 0 }
+
   const placeMember = (
     id: string,
     members: readonly Member[],
-    sources: readonly SavedView[] = [],
+    sources: readonly WorkspaceMap[] = [],
   ): Member => {
     for (const source of sources) {
       const copied = source.members.find((member) => member.id === id)
@@ -312,19 +468,8 @@ export const applyStateOperations = (
     )
     const neighbor =
       (relation && placed.get(relation.source === id ? relation.target : relation.source)) ??
-      members.reduce<Member | undefined>(
-        (lowest, member) => (!lowest || member.position.y > lowest.position.y ? member : lowest),
-        undefined,
-      )
-    return {
-      id,
-      position: neighbor
-        ? {
-            x: neighbor.position.x + conceptPlacementOffset.x,
-            y: neighbor.position.y + conceptPlacementOffset.y,
-          }
-        : { x: 0, y: 0 },
-    }
+      lowestMember(members)
+    return { id, position: beside(neighbor) }
   }
 
   const updateRelation = (
@@ -338,10 +483,19 @@ export const applyStateOperations = (
     if (triple === id) return
     if (relations.get(triple)) fail('relation.id', 'Duplicate relation')
     if (type) withType(type)
-    const origin = origins().get(id)
-    relationOrigins!.delete(id)
-    if (origin !== undefined) relationOrigins!.set(triple, origin)
+    const origin = originOf(id)
+    relationOrigins.delete(id)
+    if (origin !== undefined) relationOrigins.set(triple, origin)
     relations.set(id, next)
+    if (next.source === relation.source && next.target === relation.target)
+      for (const map of maps.items)
+        if (map.relationBends?.some((bend) => relationKey(bend) === id))
+          updateMap(map.id, (map) => ({
+            ...map,
+            relationBends: map.relationBends!.map((bend) =>
+              relationKey(bend) === id ? { ...next, bend: bend.bend } : bend,
+            ),
+          }))
     selected = selected.some((item) => item.kind === 'relation' && item.id === id)
       ? selected.map((item) =>
           item.kind === 'relation' && item.id === id ? { kind: 'relation', id: triple } : item,
@@ -349,49 +503,117 @@ export const applyStateOperations = (
       : [{ kind: 'relation', id: triple }]
   }
 
-  const updateView = (id: string, update: (view: SavedView) => SavedView): void => {
-    const view = views.get(id) ?? fail('view.id', 'Unknown view')
-    const next = update(view)
-    views.set(id, next)
-    if (views.items !== workspace.savedViews) workspace = { ...workspace, savedViews: views.items }
+  const updateMap = (id: string, update: (map: WorkspaceMap) => WorkspaceMap): void => {
+    const map = maps.get(id) ?? fail('map.id', 'Unknown map')
+    const next = update(map)
+    const { relationBends, ...metadata } = next
+    maps.set(id, relationBends?.length === 0 ? metadata : next)
+    if (maps.items !== workspace.maps) workspace = { ...workspace, maps: maps.items }
   }
 
-  const viewName = (name: string): string => {
-    if (typeof name !== 'string') fail('view.name', 'Expected a string')
+  const bendRelation = (key: string, value: number): void => {
+    const relation = relations.get(key) ?? fail('relation.id', 'Unknown relation')
+    const mapId = workspace.activeMapId ?? fail('workspace.activeMapId', 'No active map')
+    updateMap(mapId, (map) => {
+      if (
+        !map.members.some(({ id }) => id === relation.source) ||
+        !map.members.some(({ id }) => id === relation.target)
+      )
+        fail('relation.bend', 'Relation is not in the map')
+      const bend = { ...relation, bend: value }
+      const bends = map.relationBends ?? []
+      const relationBends = bends.some((item) => relationKey(item) === key)
+        ? bends.map((item) => (relationKey(item) === key ? bend : item))
+        : [...bends, bend]
+      return { ...map, relationBends: relationBends.filter((item) => item.bend !== 0) }
+    })
+  }
+
+  const placeMap = (id: string, groupId: string | null, beforeId: string | null): void => {
+    const section = maps.items.filter((map) => (map.groupId ?? null) === groupId)
+    const index = section.findIndex((map) => map.id === id)
+    if (index >= 0 && (section[index + 1]?.id ?? null) === beforeId) return
+    updateMap(id, (map) => {
+      if (groupId !== null) return map.groupId === groupId ? map : { ...map, groupId }
+      if (map.groupId === undefined) return map
+      const { groupId: _group, ...ungrouped } = map
+      return ungrouped
+    })
+    const others = maps.items.filter((map) => map.id !== id)
+    const last = others.findLastIndex((map) => (map.groupId ?? null) === groupId)
+    if (beforeId === null && last < 0) return
+    maps.move(id, beforeId ?? others[last + 1]?.id ?? null)
+    workspace = { ...workspace, maps: maps.items }
+  }
+
+  const moveItem = <T>(
+    list: ListEdit<T>,
+    { id, beforeId }: { readonly id: string; readonly beforeId: string | null },
+    path: string,
+    message: string,
+  ): void => {
+    if (!list.get(id)) fail(`${path}.id`, message)
+    if (beforeId !== null && (beforeId === id || !list.get(beforeId)))
+      fail(`${path}.beforeId`, message)
+    list.move(id, beforeId)
+  }
+
+  const checkGroup = (groupId: string | null): void => {
+    if (groupId !== null && !mapGroups.get(groupId)) fail('map.groupId', 'Unknown group')
+  }
+
+  const trimName = (name: string, path: string): string => {
+    if (typeof name !== 'string') fail(path, 'Expected a string')
     return name.trim()
   }
 
   const removedConcepts = new Set<string>()
   const removedRelations = new Set<string>()
+  const unlinked = new Set<string>()
+  const deletesFromGraph = (removal: Extract<Removal, { kind: 'concept.delete' }>): boolean => {
+    const mapId = 'mapId' in removal ? removal.mapId : workspace.activeMapId
+    if (mapId === null || !concepts.get(removal.id)) return true
+    const key = JSON.stringify([mapId, removal.id])
+    const member = (map: WorkspaceMap) => map.members.some(({ id }) => id === removal.id)
+    if (!member(maps.get(mapId) ?? fail('map.id', 'Unknown map')))
+      return unlinked.has(key) ? false : fail('map.members', 'Concept is not in the active map')
+    if (!maps.items.some((map) => map.id !== mapId && member(map))) return true
+    updateMap(mapId, (map) => ({
+      ...map,
+      members: map.members.filter(({ id }) => id !== removal.id),
+    }))
+    unlinked.add(key)
+    return false
+  }
+
   const remove = (removals: readonly Removal[]): void => {
     const conceptIds = new Set<string>()
     const relationIds = new Set<string>()
-    for (const { kind, id } of removals) {
+    for (const removal of removals) {
+      const { kind, id } = removal
       if (kind === 'relation.remove') {
         if (relations.get(id)) {
-          relationOrigins?.delete(id)
+          relationOrigins.delete(id)
           relationIds.add(id)
         } else if (!removedRelations.has(id)) fail('relation.id', 'Unknown relation')
-      } else if (concepts.get(id)) conceptIds.add(id)
+      } else if (conceptIds.has(id)) continue
+      else if (kind === 'concept.delete' && !deletesFromGraph(removal)) continue
+      else if (concepts.get(id)) conceptIds.add(id)
       else if (!removedConcepts.has(id)) fail('concept.id', 'Unknown concept')
     }
     if (conceptIds.size + relationIds.size === 0) return
-    relations.removeWhere((relation) => {
-      const hit =
-        conceptIds.has(relation.source) ||
-        conceptIds.has(relation.target) ||
-        (relationIds.size > 0 && relationIds.has(relationKey(relation)))
-      if (hit) removedRelations.add(relationKey(relation))
-      return hit
-    })
+    if (conceptIds.size)
+      for (const id of incidentKeys(relations.items, conceptIds)) relationIds.add(id)
+    for (const id of relationIds) removedRelations.add(id)
+    relations.remove(relationIds)
     if (conceptIds.size === 0) return
-    concepts.removeWhere((concept) => conceptIds.has(concept.id))
+    concepts.remove(conceptIds)
     for (const id of conceptIds) removedConcepts.add(id)
-    for (const view of views.items)
-      if (view.members.some(({ id }) => conceptIds.has(id)))
-        updateView(view.id, (view) => ({
-          ...view,
-          members: view.members.filter(({ id }) => !conceptIds.has(id)),
+    for (const map of maps.items)
+      if (map.members.some(({ id }) => conceptIds.has(id)))
+        updateMap(map.id, (map) => ({
+          ...map,
+          members: map.members.filter(({ id }) => !conceptIds.has(id)),
         }))
   }
 
@@ -400,39 +622,12 @@ export const applyStateOperations = (
     switch (operation.kind) {
       case 'plugin-storage.set':
       case 'plugin-storage.delete':
-        if (operation.documentId !== documentId)
-          fail('storage.documentId', 'Plugin storage belongs to another document')
         pluginStorage = applyPluginStorage(
           pluginStorage,
           operation,
           new Set(concepts.items.map(({ id }) => id)),
-          new Set(views.items.map(({ id }) => id)),
+          new Set(maps.items.map(({ id }) => id)),
         )
-        break
-      case 'conversation.messages':
-        conversation = parseConversation({ version: 2, messages: operation.value })
-        conversationReplaced = true
-        break
-      case 'conversation.append': {
-        if (typeof operation.text !== 'string') fail('conversation.text', 'Expected a string')
-        const position = conversation.messages.findIndex((message) => message.id === operation.id)
-        if (position < 0) fail('conversation.id', 'Unknown message')
-        if (operation.text === '') break
-        const message = conversation.messages[position]
-        const content = message.content + operation.text
-        if (content.length > aiChatLimits.messageLength)
-          fail(
-            'conversation.content',
-            `Message must not exceed ${aiChatLimits.messageLength} characters`,
-          )
-        const messages = [...conversation.messages]
-        messages[position] = { ...message, content }
-        conversation = { messages }
-        break
-      }
-      case 'conversation.clear':
-        conversation = { messages: [] }
-        conversationReplaced = true
         break
       case 'concept.label':
         updateConcept(operation.id, (concept) =>
@@ -456,8 +651,14 @@ export const applyStateOperations = (
         break
       case 'concept.bold':
       case 'concept.italic':
+      case 'concept.strikethrough':
         updateMembers(new Set([operation.id]), (member) => {
-          const key = operation.kind === 'concept.bold' ? 'bold' : 'italic'
+          const key =
+            operation.kind === 'concept.bold'
+              ? 'bold'
+              : operation.kind === 'concept.italic'
+                ? 'italic'
+                : 'strikethrough'
           if ((member[key] ?? false) === operation.value) return member
           const next = { ...member }
           if (!operation.value) delete next[key]
@@ -472,11 +673,7 @@ export const applyStateOperations = (
         setPositions(operation.updates)
         break
       case 'concept.add': {
-        const current = reconcileSelection(graph(), selected)
-        const source =
-          current.length === 1 && current[0].kind === 'concept'
-            ? concepts.get(current[0].id)
-            : undefined
+        const source = creationSource()
         const vocab = source ? activeVocab() : null
         const type = vocab?.relationTypes.find((item) => item.id === vocab.defaultTypeId)
         if (type) withType(type)
@@ -487,22 +684,19 @@ export const applyStateOperations = (
             predicate: vocab.defaultTypeId,
             target: operation.id,
           }
-          relationOrigins?.delete(relationKey(relation))
+          relationOrigins.delete(relationKey(relation))
           relations.add(relation)
         }
         selected = [{ kind: 'concept', id: operation.id }]
-        if (workspace.activeViewId !== null)
-          updateView(workspace.activeViewId, (view) => {
-            if (view.members.some(({ id }) => id === operation.id)) return view
-            const origin = source && view.members.find(({ id }) => id === source.id)
-            const position = operation.position ?? {
-              x: (origin?.position.x ?? 0) + conceptPlacementOffset.x,
-              y: (origin?.position.y ?? 0) + conceptPlacementOffset.y,
-            }
+        if (workspace.activeMapId !== null)
+          updateMap(workspace.activeMapId, (map) => {
+            if (map.members.some(({ id }) => id === operation.id)) return map
+            const origin = source && map.members.find(({ id }) => id === source.id)
+            const position = operation.position ?? beside(origin ?? lowestMember(map.members))
             return {
-              ...view,
+              ...map,
               members: [
-                ...view.members,
+                ...map.members,
                 {
                   id: operation.id,
                   position: { x: position.x, y: position.y },
@@ -514,6 +708,7 @@ export const applyStateOperations = (
         break
       }
       case 'concept.remove':
+      case 'concept.delete':
       case 'relation.remove': {
         let end = index + 1
         while (end < operations.length && isRemoval(operations[end])) end++
@@ -522,8 +717,10 @@ export const applyStateOperations = (
         break
       }
       case 'relation.connect': {
-        if (!operation.source || !operation.target || operation.source === operation.target) break
-        let type = operation.type
+        let type = 'typeId' in operation ? knownType(operation.typeId) : operation.type
+        const bend = 'bend' in operation ? operation.bend : undefined
+        const self = operation.source === operation.target
+        if (!operation.source || !operation.target || (self && bend === undefined)) break
         if (!type) {
           const vocab = activeVocab()
           type = vocab.relationTypes.find((item) => item.id === vocab.defaultTypeId) ?? {
@@ -533,21 +730,17 @@ export const applyStateOperations = (
         }
         const relation = { source: operation.source, predicate: type.id, target: operation.target }
         const key = relationKey(relation)
-        if (relations.get(key)) break
-        withType(type)
-        relationOrigins?.delete(key)
-        relations.add(relation)
-        selected = [{ kind: 'relation', id: key }]
+        if (!self && !relations.get(key)) {
+          withType(type)
+          relationOrigins.delete(key)
+          relations.add(relation)
+          selected = [{ kind: 'relation', id: key }]
+        }
+        if (bend !== undefined) bendRelation(key, bend)
         break
       }
       case 'relation.type': {
-        const type =
-          types.get(operation.typeId) ??
-          activeVocab().relationTypes.find((item) => item.id === operation.typeId)
-        if (!type)
-          throw new SchemaError([
-            { path: 'relationTypeId', message: `Unknown relation type: ${operation.typeId}` },
-          ])
+        const type = knownType(operation.typeId)
         updateRelation(operation.id, { predicate: type.id }, type)
         break
       }
@@ -574,185 +767,231 @@ export const applyStateOperations = (
           fail('relation.target', 'Relation must connect two different concepts')
         updateRelation(operation.id, { source: operation.source, target: operation.target })
         break
+      case 'relation.bend':
+        bendRelation(operation.id, operation.value)
+        break
       case 'document.reset': {
         const document = newDocument(operation.id, newIri())
-        documentId = newIri()
         pluginStorage = []
-        relationOrigins?.clear()
+        relationOrigins.clear()
         concepts = new ListEdit(document.graph.concepts, (item) => item.id, sameConcept)
         relations = new ListEdit([], relationKey, (a, b) => relationKey(a) === relationKey(b))
         types = new ListEdit([], (item: Readonly<RelationType>) => item.id, sameType)
-        views = new ListEdit(document.workspace.savedViews, (item: SavedView) => item.id, sameView)
+        maps = new ListEdit(document.workspace.maps, (item: WorkspaceMap) => item.id, sameMap)
+        pins = new ListEdit(
+          document.workspace.pinnedMapIds,
+          (id: string) => id,
+          (a, b) => a === b,
+        )
+        mapGroups = new ListEdit(
+          document.workspace.mapGroups,
+          (item: WorkspaceMapGroup) => item.id,
+          sameMapGroup,
+        )
         workspace = document.workspace
-        conversation = { messages: [] }
-        conversationReplaced = true
         selected = []
         explicitSelection = selected
+        graphHighlight = null
+        hoveredConceptId = null
         reset = true
         break
       }
       case 'selection.set':
-        selected = reconcileSelection(
-          graph(),
-          operation.value.map((item) => ({ ...item })),
-        )
+        selected = reconcile(operation.value.map((item) => ({ ...item })))
         explicitSelection = selected
         break
-      case 'view.activate':
-        if (operation.id !== null && !workspace.savedViews.some((view) => view.id === operation.id))
-          fail('workspace.activeViewId', 'Unknown view')
-        if (workspace.activeViewId === operation.id) break
-        workspace = { ...workspace, activeViewId: operation.id }
-        selected = reconcileSelection(materialize(graph(), workspace), selected)
+      case 'map.activate':
+        if (operation.id !== null && !workspace.maps.some((map) => map.id === operation.id))
+          fail('workspace.activeMapId', 'Unknown map')
+        if (workspace.activeMapId === operation.id) break
+        workspace = { ...workspace, activeMapId: operation.id }
+        if (selected.length)
+          selected = reconcileSelection(
+            materialize(
+              {
+                concepts: concepts.snapshot(),
+                relations: relations.snapshot(),
+                relationTypes: types.items,
+              },
+              workspace,
+            ),
+            selected,
+          )
         explicitSelection = selected
         break
-      case 'view.create': {
-        const active =
-          workspace.activeViewId === null ? undefined : views.get(workspace.activeViewId)
-        const sources = active ? [active, ...views.items] : views.items
+      case 'map.create': {
+        if (maps.get(operation.id)) fail('map.id', 'Duplicate map id')
+        const active = workspace.activeMapId === null ? undefined : maps.get(workspace.activeMapId)
+        const sources = active ? [active, ...maps.items] : maps.items
         const members: Member[] = []
         for (const id of new Set(operation.conceptIds))
           members.push(placeMember(id, members, sources))
-        views.add({ id: operation.id, name: viewName(operation.name), members, pinned: false })
-        workspace = { ...workspace, activeViewId: operation.id, savedViews: views.items }
+        maps.add({ id: operation.id, name: trimName(operation.name, 'map.name'), members })
+        workspace = { ...workspace, activeMapId: operation.id, maps: maps.items }
         break
       }
-      case 'view.rename':
-        updateView(operation.id, (view) => {
-          const name = viewName(operation.name)
-          return view.name === name ? view : { ...view, name }
+      case 'map.rename':
+        updateMap(operation.id, (map) => {
+          const name = trimName(operation.name, 'map.name')
+          return map.name === name ? map : { ...map, name }
         })
         break
-      case 'view.pin':
-        updateView(operation.id, (view) =>
-          view.pinned === operation.pinned ? view : { ...view, pinned: operation.pinned },
-        )
+      case 'map.notes':
+        updateMap(operation.id, (map) => {
+          if ((map.notes ?? '') === operation.value) return map
+          const { notes: _, ...next } = map
+          return operation.value === '' ? next : { ...next, notes: operation.value }
+        })
         break
-      case 'view.membership':
-        if (!concepts.get(operation.conceptId)) fail('view.conceptId', 'Unknown concept')
-        if (typeof operation.included !== 'boolean') fail('view.included', 'Expected a boolean')
-        updateView(operation.viewId, (view) =>
-          view.members.some(({ id }) => id === operation.conceptId) === operation.included
-            ? view
+      case 'map.pin':
+        if (!maps.get(operation.id)) fail('map.id', 'Unknown map')
+        if (typeof operation.pinned !== 'boolean') fail('map.pinned', 'Expected a boolean')
+        if (!operation.pinned) pins.remove([operation.id])
+        else if (!pins.get(operation.id)) pins.add(operation.id)
+        break
+      case 'map.pin.move':
+        moveItem(pins, operation, 'map', 'Map is not pinned')
+        break
+      case 'map.group': {
+        const map = maps.get(operation.id) ?? fail('map.id', 'Unknown map')
+        checkGroup(operation.groupId)
+        if ((map.groupId ?? null) !== operation.groupId) placeMap(map.id, operation.groupId, null)
+        break
+      }
+      case 'map.move': {
+        if (!maps.get(operation.id)) fail('map.id', 'Unknown map')
+        checkGroup(operation.groupId)
+        const before = operation.beforeId === null ? null : maps.get(operation.beforeId)
+        if (
+          before !== null &&
+          (!before || before.id === operation.id || (before.groupId ?? null) !== operation.groupId)
+        )
+          fail('map.beforeId', 'Map is not in the target group')
+        placeMap(operation.id, operation.groupId, operation.beforeId)
+        break
+      }
+      case 'map-group.create':
+        if (mapGroups.get(operation.id)) fail('map-group.id', 'Duplicate group id')
+        mapGroups.add({ id: operation.id, name: trimName(operation.name, 'map-group.name') })
+        break
+      case 'map-group.rename': {
+        const group = mapGroups.get(operation.id) ?? fail('map-group.id', 'Unknown group')
+        mapGroups.set(group.id, { ...group, name: trimName(operation.name, 'map-group.name') })
+        break
+      }
+      case 'map-group.move':
+        moveItem(mapGroups, operation, 'map-group', 'Unknown group')
+        break
+      case 'map-group.remove':
+        if (!mapGroups.get(operation.id)) fail('map-group.id', 'Unknown group')
+        mapGroups.remove([operation.id])
+        for (const map of maps.items.filter(({ groupId }) => groupId === operation.id))
+          placeMap(map.id, null, null)
+        break
+      case 'map-group.setOpen': {
+        if (!mapGroups.get(operation.id)) fail('map-group.id', 'Unknown group')
+        if (typeof operation.open !== 'boolean') fail('map-group.open', 'Expected a boolean')
+        const collapsed = workspace.collapsedMapGroupIds ?? []
+        if (!collapsed.includes(operation.id) === operation.open) break
+        workspace = {
+          ...workspace,
+          collapsedMapGroupIds: operation.open
+            ? collapsed.filter((id) => id !== operation.id)
+            : [...collapsed, operation.id],
+        }
+        break
+      }
+      case 'graph-filter.set':
+      case 'graph-filter.setGroupOpen':
+        workspace = applyGraphFilterOperation(workspace, operation, {
+          map: (id) => !!maps.get(id),
+          group: (id) => !!mapGroups.get(id),
+        })
+        break
+      case 'graph-filter.highlight':
+        graphHighlight = applyGraphHighlight(graphHighlight, operation.term, {
+          map: (id) => !!maps.get(id),
+          group: (id) => !!mapGroups.get(id),
+        })
+        break
+      case 'graph.hover':
+        if (operation.id !== null && !concepts.get(operation.id))
+          fail('graph.hover', 'Unknown concept')
+        hoveredConceptId = operation.id
+        break
+      case 'map.membership':
+        if (!concepts.get(operation.conceptId)) fail('map.conceptId', 'Unknown concept')
+        if (typeof operation.included !== 'boolean') fail('map.included', 'Expected a boolean')
+        updateMap(operation.mapId, (map) =>
+          map.members.some(({ id }) => id === operation.conceptId) === operation.included
+            ? map
             : {
-                ...view,
+                ...map,
                 members: operation.included
-                  ? [...view.members, placeMember(operation.conceptId, view.members)]
-                  : view.members.filter(({ id }) => id !== operation.conceptId),
+                  ? [...map.members, placeMember(operation.conceptId, map.members)]
+                  : map.members.filter(({ id }) => id !== operation.conceptId),
               },
         )
         break
-      case 'view.remove':
-        if (!workspace.savedViews.some((view) => view.id === operation.id))
-          fail('view.id', 'Unknown view')
-        views.removeWhere((view) => view.id === operation.id)
+      case 'map.remove':
+        if (!maps.get(operation.id)) fail('map.id', 'Unknown map')
+        maps.remove([operation.id])
+        pins.remove([operation.id])
         workspace = {
           ...workspace,
-          activeViewId: workspace.activeViewId === operation.id ? null : workspace.activeViewId,
-          savedViews: views.items,
+          activeMapId: workspace.activeMapId === operation.id ? null : workspace.activeMapId,
+          maps: maps.items,
         }
         break
       case 'viewport.set': {
         if (!registry.renderers.has(operation.rendererId))
           fail('rendererId', `Unknown renderer: ${operation.rendererId}`)
-        const viewId = operation.viewId === undefined ? workspace.activeViewId : operation.viewId
-        if (viewId !== null && !views.get(viewId)) fail('view.id', 'Unknown view')
-        const key = viewportKey(operation.rendererId, viewId)
+        const mapId = operation.mapId === undefined ? workspace.activeMapId : operation.mapId
+        if (mapId !== null && !maps.get(mapId)) fail('map.id', 'Unknown map')
+        const key = viewportKey(operation.rendererId, mapId)
         workspace = {
           ...workspace,
           viewports: { ...workspace.viewports, [key]: { ...operation.value } },
         }
         break
       }
-      case 'preferences.vocab':
-        if (!state.vocabs.some((vocab) => vocab.id === operation.id)) {
-          throw new SchemaError([
-            { path: 'activeVocabId', message: `Unknown vocabulary: ${operation.id}` },
-          ])
-        }
-        preferences = { ...preferences, activeVocabId: operation.id }
-        break
-      case 'preferences.renderer':
-        if (!registry.renderers.has(operation.id)) {
-          throw new SchemaError([
-            { path: 'activeRendererId', message: `Unknown renderer: ${operation.id}` },
-          ])
-        }
-        preferences = { ...preferences, activeRendererId: operation.id }
-        break
-      case 'preferences.theme':
-        if (!registry.themes.has(operation.id))
-          fail('preferences.activeThemeId', `Unknown theme: ${operation.id}`)
-        preferences = { ...preferences, activeThemeId: operation.id }
-        break
-      case 'preferences.locale':
-        if (!isLocale(operation.value)) fail('preferences.locale', 'Unsupported locale')
-        preferences = { ...preferences, locale: operation.value }
-        break
-      case 'preferences.intro-seen':
-        preferences = { ...preferences, introSeen: true }
-        break
-      case 'preferences.mcpEnabled':
-        if (typeof operation.value !== 'boolean')
-          fail('preferences.mcpEnabled', 'Expected a boolean')
-        preferences = { ...preferences, mcpEnabled: operation.value }
-        break
-      case 'preferences.panels':
-        preferences = { ...preferences, panels: { ...operation.value } }
-        break
-      case 'preferences.disabledBundledActionPlugins':
-        if (!Array.isArray(operation.value))
-          fail('preferences.disabledBundledActionPlugins', 'Expected an array')
-        preferences = { ...preferences, disabledBundledActionPlugins: [...operation.value] }
-        break
-      case 'preferences.canvasTabOrder.append': {
-        if (!Array.isArray(operation.ids)) fail('preferences.canvasTabOrder', 'Expected an array')
-        const order = preferences.canvasTabOrder ?? []
-        const unseen = [...new Set(operation.ids)].filter((id) => !order.includes(id))
-        if (unseen.length) preferences = { ...preferences, canvasTabOrder: [...order, ...unseen] }
-        break
-      }
-      case 'preferences.inspectorTab':
-        preferences = { ...preferences, inspectorTab: operation.value }
-        break
-      case 'preferences.relationGroups':
-        preferences = { ...preferences, relationGroups: operation.value }
-        break
-      case 'preferences.section': {
-        if (!sectionIds.includes(operation.id))
-          fail('preferences.collapsedSections', 'Unknown section')
-        if (typeof operation.open !== 'boolean') fail('section.open', 'Expected a boolean')
-        const collapsed = preferences.collapsedSections ?? []
-        if (!collapsed.includes(operation.id) === operation.open) break
-        preferences = {
-          ...preferences,
-          collapsedSections: operation.open
-            ? collapsed.filter((id) => id !== operation.id)
-            : [...collapsed, operation.id],
-        }
-        break
-      }
-      default:
+      case 'history.undo':
+      case 'history.redo':
         throw new SchemaError([{ path: 'operations', message: 'Unknown operation' }])
+      default:
+        preferences = applyPreferenceOperation(preferences, operation, state.vocabs, registry)
     }
   }
 
   const conceptEdit = concepts.finish()
   const relationEdit = relations.finish()
   if (!reset && relationEdit.items !== state.graph.relations) {
-    const used = new Set(relationEdit.items.map((relation) => relation.predicate))
-    const vocabularyTypes = new Set(
-      state.vocabs.flatMap((vocab) => vocab.relationTypes.map((type) => type.id)),
+    const unused = new Set(
+      relationEdit.changes.flatMap((change) =>
+        change.before ? [change.before.value.predicate] : [],
+      ),
     )
-    const removed = new Set(
-      relationEdit.changes
-        .flatMap((change) => (change.before ? [change.before.value.predicate] : []))
-        .filter((id) => !used.has(id) && !vocabularyTypes.has(id)),
-    )
-    types.removeWhere((type) => removed.has(type.id))
+    for (const vocab of state.vocabs) for (const type of vocab.relationTypes) unused.delete(type.id)
+    for (const relation of relationEdit.items) {
+      if (!unused.size) break
+      unused.delete(relation.predicate)
+    }
+    types.remove(unused)
   }
   const typeEdit = types.finish()
-  const viewEdit = views.finish()
+  for (const map of maps.items) {
+    if (!map.relationBends) continue
+    const members = new Set(map.members.map(({ id }) => id))
+    const kept = map.relationBends.filter(
+      (bend) =>
+        !!relations.get(relationKey(bend)) && members.has(bend.source) && members.has(bend.target),
+    )
+    if (kept.length < map.relationBends.length)
+      updateMap(map.id, (map) => ({ ...map, relationBends: kept }))
+  }
+  const mapEdit = maps.finish()
+  const pinEdit = pins.finish()
+  const mapGroupEdit = mapGroups.finish()
   let candidate: GraphSnapshot = {
     concepts: conceptEdit.items,
     relations: relationEdit.items,
@@ -767,32 +1006,32 @@ export const applyStateOperations = (
     candidate = state.graph
     selected = explicitSelection
   }
-  if (candidate !== state.graph) checkGraph(candidate)
-  if (viewEdit.items !== workspace.savedViews)
-    workspace = { ...workspace, savedViews: viewEdit.items }
+  const changes = reset
+    ? undefined
+    : {
+        concepts: conceptEdit.changes,
+        relations: relationEdit.changes,
+        relationTypes: typeEdit.changes,
+      }
+  if (candidate !== state.graph) checkGraphChanges(candidate, changes)
+  if (mapEdit.items !== workspace.maps) workspace = { ...workspace, maps: mapEdit.items }
+  if (pinEdit.items !== workspace.pinnedMapIds)
+    workspace = { ...workspace, pinnedMapIds: pinEdit.items }
+  if (mapGroupEdit.items !== workspace.mapGroups)
+    workspace = pruneCollapsedMapGroups({ ...workspace, mapGroups: mapGroupEdit.items })
+  workspace = pruneGraphFilter(workspace)
   if (workspace !== state.workspace) {
-    parseWorkspace(workspace)
-    if (
-      viewEdit.changes.some((change) =>
-        change.after?.value.members.some(({ id }) => !concepts.get(id)),
-      )
-    )
-      fail('view.members', 'Unknown concept')
+    checkWorkspaceChanges(candidate, workspace, state.workspace, changes)
     if (sameWorkspace(workspace, state.workspace)) workspace = state.workspace
   }
   if (preferences !== state.preferences) {
     parsePreferences(preferences)
     if (samePreferences(preferences, state.preferences)) preferences = state.preferences
   }
-  const viewGraph = materialize(candidate, workspace, state)
-  selected = reconcileSelection(viewGraph, selected)
-  if (
-    conversationReplaced &&
-    conversation !== state.conversation &&
-    JSON.stringify(conversation) === JSON.stringify(state.conversation) &&
-    !state.persistenceIssues.some(({ path }) => path.startsWith('conversation'))
-  )
-    conversation = state.conversation
+  graphHighlight = pruneGraphHighlight(workspace, graphHighlight)
+  if (candidate !== state.graph) hoveredConceptId = pruneHoveredConcept(candidate, hoveredConceptId)
+  const mapGraph = materialize(candidate, workspace, state, changes)
+  selected = reconcileSelection(mapGraph, selected)
   if (sameItems(selected, state.selected, (a, b) => a.kind === b.kind && a.id === b.id))
     selected = state.selected
   if (
@@ -805,9 +1044,9 @@ export const applyStateOperations = (
     workspace === state.workspace &&
     preferences === state.preferences &&
     selected === state.selected &&
-    conversation === state.conversation &&
-    documentId === state.documentId &&
-    pluginStorage === state.pluginStorage
+    pluginStorage === state.pluginStorage &&
+    graphHighlight === state.graphHighlight &&
+    hoveredConceptId === state.hoveredConceptId
   const next = unchanged
     ? state
     : {
@@ -815,22 +1054,20 @@ export const applyStateOperations = (
         graph: candidate,
         workspace,
         preferences,
-        conversation,
-        documentId,
         pluginStorage,
         selected,
-        viewGraph,
+        graphHighlight,
+        hoveredConceptId,
+        mapGraph,
       }
-  let relationRewrites: { before: string; after: string }[] = []
-  if (relationOrigins?.size) {
-    const originalKeys = new Set(state.graph.relations.map(relationKey))
-    const finalKeys = new Set(candidate.relations.map(relationKey))
-    relationRewrites = [...relationOrigins].flatMap(([after, before]) =>
-      finalKeys.has(after) && !finalKeys.has(before) && !originalKeys.has(after)
-        ? [{ before, after }]
-        : [],
-    )
-  }
+  const relationRewrites = [...relationOrigins].flatMap(([after, before]) => {
+    const finalRelations = indexOf(candidate.relations, relationKey)
+    return finalRelations.has(after) &&
+      !finalRelations.has(before) &&
+      !originalRelations().has(after)
+      ? [{ before, after }]
+      : []
+  })
   return {
     next,
     reset,
@@ -839,7 +1076,9 @@ export const applyStateOperations = (
       concepts: conceptEdit.changes,
       relations: relationEdit.changes,
       relationTypes: typeEdit.changes,
-      views: viewChanges(viewEdit.changes),
+      maps: mapChanges(mapEdit.changes),
+      pinnedMapIds: pinEdit.changes,
+      mapGroups: mapGroupEdit.changes,
     },
   }
 }

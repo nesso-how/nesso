@@ -1,20 +1,14 @@
 import assert from 'node:assert/strict'
 import { parseGraph, serializeGraph } from '@nesso-how/schema'
-import {
-  parseContribution,
-  parseDefinition,
-  type ActionBadgeResult,
-  type ActionState,
-} from '@nesso-how/plugin/runtime'
-import { actionState, waitFor, type CheckContext } from '../helpers.ts'
+import { parseContribution, parseDefinition, type ExtensionState } from '@nesso-how/plugin/runtime'
+import { contributionInvocation, extensionState, waitFor, type CheckContext } from '../helpers.ts'
 
 type Probe = {
   done: boolean
   contribution: unknown
-  discoveryRequests: number
+  loadRequests: number
   requests: { method: string; params: { name?: string; text?: string } }[]
   complete?: { ok: boolean; error?: { code: string } }
-  badge?: ActionBadgeResult
   error?: string
 }
 
@@ -25,25 +19,25 @@ export async function verifyBundled({ window, url }: CheckContext) {
     relations: [],
     relationTypes: [],
   }
-  const state: ActionState = { ...actionState(), viewGraph: graph }
+  const state: ExtensionState = { ...extensionState(), mapGraph: graph }
   const file = {
     name: 'graph.jsonld',
     mediaType: 'application/ld+json',
     text: JSON.stringify(serializeGraph(graph)),
   }
   for (const [name, phase] of [
-    ['import', 'discovery'],
-    ['export', 'discovery'],
+    ['import', 'load'],
+    ['export', 'load'],
     ['import', 'run'],
     ['export', 'run'],
     ['import', 'conflict'],
-    ['review', 'badge'],
+    ['review', 'load'],
   ] as const) {
-    const invocation = phase !== 'discovery'
+    const invocation = phase !== 'load'
     const conflict = phase === 'conflict'
-    const runner = new URL('plugin-runner/actions.html', url)
+    const runner = new URL('plugin-runner/commands.html', url)
     await window.webContents.executeJavaScript(`(async()=>{
-      window.__bundled={done:false,contribution:null,discoveryRequests:0,requests:[]};
+      window.__bundled={done:false,contribution:null,loadRequests:0,requests:[]};
       const response=await fetch(${JSON.stringify(new URL(`preinstalled/${name}/index.js`, url).href)});
       if(!response.ok)throw new Error('Could not load bundled plugin: '+${JSON.stringify(name)});
       const bytes=new Uint8Array(await response.arrayBuffer());
@@ -54,16 +48,14 @@ export async function verifyBundled({ window, url }: CheckContext) {
       channel.port1.onmessage=({data})=>{
         const result=window.__bundled;
         if(data.type==='contribution'){
-          result.contribution=data.value;result.discoveryRequests=result.requests.length;
-           if(${phase === 'badge'}){
-             channel.port1.postMessage({type:'badge',actionId:data.value[0].id,input:{viewId:null,viewGraph:${JSON.stringify(graph)},records:[],now:0}});
-           }else if(${invocation}){
-            channel.port1.postMessage({type:'invoke',actionId:data.value[0].id,state:${JSON.stringify(state)}});
+          result.contribution=data.value;result.loadRequests=result.requests.length;
+          if(${invocation}){
+            channel.port1.postMessage({type:'invoke',contributionId:data.value.commands[0],...${JSON.stringify(contributionInvocation(state))}});
           }else result.done=true;
         }
         if(data.type==='request'){
           result.requests.push({method:data.method,params:data.params});
-          if(data.method==='document.refresh')channel.port1.postMessage({type:'state',state:${JSON.stringify(state)}});
+          if(data.method==='document.refresh')channel.port1.postMessage({type:'state',revision:0,state:${JSON.stringify(state)}});
           if(${conflict}&&data.method==='files.open'){
             channel.port1.postMessage({type:'response',id:data.id,ok:true,value:${JSON.stringify(file)}});return;
           }
@@ -74,7 +66,6 @@ export async function verifyBundled({ window, url }: CheckContext) {
           channel.port1.postMessage({type:'response',id:data.id,ok:allowed,...(allowed?{value:data.method==='files.save'?{saved:false}:null}:{error:{code:'denied',issues:[{path:'probe',message:'Unexpected request'}]}})});
         }
         if(data.type==='complete'){result.complete=data;result.done=true}
-        if(data.type==='badge-result'){result.badge=data.value;result.done=true}
         if(data.type==='close'){result.error=data.reason;result.done=true}
       };
       frame.contentWindow.postMessage({type:'bootstrap',guard:'probe',token:'probe',entry},'*',[channel.port2]);
@@ -85,17 +76,13 @@ export async function verifyBundled({ window, url }: CheckContext) {
         (value) => value.done,
       )
       assert.equal(result.error, undefined, name)
-      assert.equal(result.discoveryRequests, 0, name)
-      const descriptors = parseContribution('actions', result.contribution)
+      assert.equal(result.loadRequests, 0, name)
+      const ids = parseContribution('extension', result.contribution)
       assert.deepEqual(
-        descriptors.map(({ id }) => id),
+        [...ids.commands, ...ids.panels],
         name === 'export' ? ['export', 'export-png'] : [name],
       )
-      if (phase === 'badge') {
-        assert.equal(descriptors[0].badge, true)
-        assert.deepEqual(result.badge, { value: 1 })
-        assert.deepEqual(result.requests, [])
-      } else if (invocation) {
+      if (invocation) {
         assert.equal(result.complete?.ok, !conflict, name)
         if (conflict) assert.equal(result.complete?.error?.code, 'stale-state')
         assert.deepEqual(
@@ -109,7 +96,7 @@ export async function verifyBundled({ window, url }: CheckContext) {
         if (name === 'export') {
           const saved = result.requests.find(({ method }) => method === 'files.save')!.params
           assert.equal(saved.name, 'nesso-graph.jsonld')
-          assert.deepEqual(parseGraph(JSON.parse(saved.text!)), { graph, views: [] })
+          assert.deepEqual(parseGraph(JSON.parse(saved.text!)), { graph, maps: [] })
         }
       } else assert.deepEqual(result.requests, [])
     } finally {

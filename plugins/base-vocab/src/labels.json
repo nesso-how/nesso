@@ -11,9 +11,15 @@
     "es": "es parte de",
     "it": "è parte di",
     "pt-BR": "faz parte de",
-    "zh-CN": "是其一部分"
+    "zh-CN": "属于"
   },
-  "causes": { "en": "causes", "es": "causa", "it": "causa", "pt-BR": "causa", "zh-CN": "导致" },
+  "causes": {
+    "en": "causes",
+    "es": "causa",
+    "it": "causa",
+    "pt-BR": "causa",
+    "zh-CN": "导致"
+  },
   "kindOf": {
     "en": "is a kind of",
     "es": "es un tipo de",
@@ -33,14 +39,14 @@
     "es": "es un ejemplo de",
     "it": "è un esempio di",
     "pt-BR": "é um exemplo de",
-    "zh-CN": "是其示例"
+    "zh-CN": "是…的例子"
   },
   "contradicts": {
     "en": "contradicts",
     "es": "contradice",
     "it": "contraddice",
     "pt-BR": "contradiz",
-    "zh-CN": "与之矛盾"
+    "zh-CN": "与…矛盾"
   },
   "defines": {
     "en": "defines",
@@ -54,7 +60,7 @@
     "es": "hace posible",
     "it": "rende possibile",
     "pt-BR": "possibilita",
-    "zh-CN": "使之成为可能"
+    "zh-CN": "促成"
   },
   "precedes": {
     "en": "precedes",
