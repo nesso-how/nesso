@@ -102,7 +102,7 @@ const id = z.string().min(1).max(2048)
 const position = positionSchema
 const selection = z.array(z.strictObject({ kind: z.enum(['concept', 'relation']), id }))
 const relationType = z.strictObject({ id, label: z.string() })
-const locale = z.enum(['en', 'it', 'zh-CN'])
+const locale = z.enum(['en', 'es', 'it', 'pt-BR', 'zh-CN'])
 const operation = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('concept.label'), id, value: z.string() }),
   z.strictObject({ kind: z.literal('concept.notes'), id, value: z.string() }),

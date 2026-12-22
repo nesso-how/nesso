@@ -25,17 +25,23 @@
     "metadata": {
       "name": {
         "en": "Review",
+        "es": "Repaso",
         "it": "Ripasso",
+        "pt-BR": "Revisão",
         "zh-CN": "复习"
       },
       "description": {
         "en": "Practice recalling the concepts in a view with spaced repetition.",
+        "es": "Practica el recuerdo de los conceptos de una vista con repetición espaciada.",
         "it": "Ripassa i concetti di una vista con la ripetizione dilazionata.",
+        "pt-BR": "Pratique a lembrança dos conceitos de uma visualização com repetição espaçada.",
         "zh-CN": "通过间隔重复练习回忆视图中的概念。"
       },
       "documentation": {
         "en": "Review includes every concept in the invoked view. Explain each concept and recall its in-view connections from their relation types, then reveal notes and connections and rate your recall. FSRS-6 schedules the next review. Private progress follows each concept across views without changing your graph.",
+        "es": "Repaso incluye todos los conceptos de la vista en la que se invoca. Explica cada concepto y recuerda sus conexiones en la vista a partir de sus tipos de relación; luego muestra las notas y las conexiones y valora cuánto recordabas. FSRS-6 programa el siguiente repaso. El progreso privado sigue a cada concepto en todas las vistas sin modificar tu grafo.",
         "it": "Ripasso include tutti i concetti della vista. Spiega ogni concetto e ricorda i suoi collegamenti nella vista partendo dai tipi di relazione, poi mostra note e connessioni e valuta il ricordo. FSRS-6 programma il prossimo ripasso. I progressi privati seguono ogni concetto nelle diverse viste senza modificare il grafo.",
+        "pt-BR": "A Revisão inclui todos os conceitos da visualização invocada. Explique cada conceito e lembre as conexões dele na visualização a partir dos tipos de relação; depois, revele as notas e as conexões e avalie o quanto você lembrou. O FSRS-6 agenda a próxima revisão. O progresso privado acompanha cada conceito em todas as visualizações, sem alterar seu grafo.",
         "zh-CN": "复习包含所选视图的所有概念。解释每个概念，并根据关系类型回忆其在视图内的连接，然后显示笔记和连接并评价回忆程度。FSRS-6 安排下次复习。私人进度随概念跨视图共享，不改变图谱。"
       }
     }

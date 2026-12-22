@@ -19,17 +19,23 @@
     "metadata": {
       "name": {
         "en": "Base Vocabulary",
+        "es": "Vocabulario base",
         "it": "Base Vocabulary",
+        "pt-BR": "Vocabulário base",
         "zh-CN": "基础词汇表"
       },
       "description": {
         "en": "A shared language for relationships between concepts.",
+        "es": "Un lenguaje compartido para las relaciones entre conceptos.",
         "it": "Un linguaggio condiviso per le relazioni tra concetti.",
+        "pt-BR": "Uma linguagem comum para as relações entre conceitos.",
         "zh-CN": "用于表达概念之间关系的通用语言。"
       },
       "documentation": {
         "en": "Base provides linksTo, partOf, causes, kindOf, dependsOn, exampleOf, contradicts, defines, enables, and precedes relation types. Its default linksTo relation is displayed without a label. Switching vocabulary leaves existing relations unchanged.",
+        "es": "Base ofrece los tipos de relación linksTo, partOf, causes, kindOf, dependsOn, exampleOf, contradicts, defines, enables y precedes. Su relación predeterminada, linksTo, se muestra sin etiqueta. Cambiar de vocabulario no modifica las relaciones existentes.",
         "it": "Base fornisce i tipi di relazione linksTo, partOf, causes, kindOf, dependsOn, exampleOf, contradicts, defines, enables e precedes. La relazione predefinita linksTo viene visualizzata senza etichetta. Cambiare vocabolario lascia invariate le relazioni esistenti.",
+        "pt-BR": "O vocabulário base fornece os tipos de relação linksTo, partOf, causes, kindOf, dependsOn, exampleOf, contradicts, defines, enables e precedes. A relação padrão linksTo é exibida sem rótulo. Trocar de vocabulário não altera as relações existentes.",
         "zh-CN": "基础词汇表提供 linksTo、partOf、causes、kindOf、dependsOn、exampleOf、contradicts、defines、enables 和 precedes 关系类型。默认的 linksTo 关系不显示标签。切换词汇表不会改变现有关系。"
       }
     }

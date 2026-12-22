@@ -1,6 +1,7 @@
 import { app, ipcMain } from 'electron'
 import path from 'node:path'
 import prerelease from 'semver/functions/prerelease.js'
+import { isLocale } from '@nesso-how/i18n'
 import { preparePluginPackage, type PluginPackageInput } from '@nesso-how/plugin/package'
 import { PluginError, resolvePluginText } from '@nesso-how/plugin/runtime'
 import { pluginIssues, type InstalledPlugin, type PluginResult } from '../shared/plugins.ts'
@@ -205,7 +206,7 @@ export function connectPlugins(
             const record = await storage.check(prepared, replacing)
             if (pending !== attempt || !trusted(event)) return
             attempt.package = record
-            const language = locale === 'it' || locale === 'zh-CN' ? locale : 'en'
+            const language = isLocale(locale) ? locale : 'en'
             const previous = (await storage.list()).packages.find(
               (entry) => entry.name === record.name,
             )

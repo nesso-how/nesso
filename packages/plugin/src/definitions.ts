@@ -87,7 +87,9 @@ export const vocabRelationType = z.strictObject({
   translations: z
     .strictObject({
       en: z.string().trim().min(1).max(30).optional(),
+      es: z.string().trim().min(1).max(30).optional(),
       it: z.string().trim().min(1).max(30).optional(),
+      'pt-BR': z.string().trim().min(1).max(30).optional(),
       'zh-CN': z.string().trim().min(1).max(30).optional(),
     })
     .optional(),

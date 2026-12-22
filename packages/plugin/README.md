@@ -100,7 +100,7 @@ Declare the operations your action uses in `writes`. Available capabilities are 
 
 `nesso.apiVersion` identifies the plugin API, not the SDK version or your package's version.
 
-`i18n.metadata.name` names the plugin in Settings. Each action defines its own `label` for menus, independently of the plugin name. Labels and metadata use `{ en: string, it?: string, 'zh-CN'?: string }`, with English required as the fallback.
+`i18n.metadata.name` names the plugin in Settings. Each action defines its own `label` for menus, independently of the plugin name. Labels and metadata use `{ en: string, es?: string, it?: string, 'pt-BR'?: string, 'zh-CN'?: string }`, with English required as the fallback.
 
 ### Build and test
 
@@ -360,7 +360,7 @@ Set `nesso.kind` to `"vocab"`, `entry` to a package-local JSON file such as `"di
 
 Use stable absolute IRIs for relation types and choose a default from your own list. See [Base Vocab](../../plugins/base-vocab/) for a larger example.
 
-`label` is the canonical label saved in the graph. Optional `translations` provides display labels for `en`, `it`, and `zh-CN`, each nonempty and at most 30 characters. The app resolves the current locale, then English, then `label`, without changing document data. Translations apply only when the type's IRI and canonical label match an installed vocabulary; custom labels remain unchanged. Missing or disabled vocabularies fall back to the stored label.
+`label` is the canonical label saved in the graph. Optional `translations` provides display labels for `en`, `es`, `it`, `pt-BR`, and `zh-CN`, each nonempty and at most 30 characters. The app resolves the current locale, then English, then `label`, without changing document data. Translations apply only when the type's IRI and canonical label match an installed vocabulary; custom labels remain unchanged. Missing or disabled vocabularies fall back to the stored label.
 
 ## Themes
 

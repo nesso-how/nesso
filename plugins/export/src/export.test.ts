@@ -78,7 +78,9 @@ test('export uses only the supplied target graph and notifies after accepted sav
   assert.ok('text' in written && written.text.includes('urn:concept'))
   assert.deepEqual(notify.mock.calls[0].arguments[0].title, {
     en: 'View exported',
+    es: 'Vista exportada',
     it: 'Vista esportata',
+    'pt-BR': 'Visualização exportada',
     'zh-CN': '视图已导出',
   })
   save.mock.mockImplementationOnce(async () => ({ saved: false }))

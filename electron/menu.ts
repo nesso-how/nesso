@@ -12,7 +12,9 @@ import { ElectronError } from './errors.ts'
 import { menuState, type MenuCommand, type MenuState } from '../shared/menu.ts'
 import { isAllowedExternalLink } from '../shared/link-policy.ts'
 import en from './menu-locales/en.json' with { type: 'json' }
+import es from './menu-locales/es.json' with { type: 'json' }
 import it from './menu-locales/it.json' with { type: 'json' }
+import ptBR from './menu-locales/pt-BR.json' with { type: 'json' }
 import zhCN from './menu-locales/zh-CN.json' with { type: 'json' }
 
 function openLink(url: string) {
@@ -30,7 +32,7 @@ function openLink(url: string) {
 
 function createMenuTemplate(state: MenuState, dev: boolean): MenuItemConstructorOptions[] {
   const mac = process.platform === 'darwin'
-  const t = { en, it, 'zh-CN': zhCN }[state.locale]
+  const t = { en, es, it, 'pt-BR': ptBR, 'zh-CN': zhCN }[state.locale]
   const command = (id: MenuCommand, accelerator?: string): MenuItemConstructorOptions => ({
     id,
     label: t[id],

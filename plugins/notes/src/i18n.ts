@@ -8,6 +8,15 @@ export const messages = {
       'Notes could not be saved. Copy your text before reopening Notes. Check the app’s saving status before closing.',
     reload: 'Reload notes',
   },
+  es: {
+    all: 'Vista general',
+    placeholder: 'Añade notas de proyecto, ideas, preguntas…',
+    loading: 'Cargando notas…',
+    restoreError: 'No se pudieron restaurar las notas guardadas. No se sobrescribió nada.',
+    saveError:
+      'No se pudieron guardar las notas. Copia tu texto antes de volver a abrir Notas. Revisa el estado de guardado de la app antes de cerrar.',
+    reload: 'Recargar notas',
+  },
   it: {
     all: 'Panoramica',
     placeholder: 'Aggiungi note di progetto, idee, domande…',
@@ -16,6 +25,15 @@ export const messages = {
     saveError:
       'Impossibile salvare le note. Copia il testo prima di riaprire Note. Controlla lo stato del salvataggio nell’app prima di chiudere.',
     reload: 'Ricarica note',
+  },
+  'pt-BR': {
+    all: 'Visão geral',
+    placeholder: 'Adicione notas de projeto, ideias, perguntas…',
+    loading: 'Carregando notas…',
+    restoreError: 'Não foi possível restaurar as notas salvas. Nada foi substituído.',
+    saveError:
+      'Não foi possível salvar as notas. Copie seu texto antes de reabrir Notas. Verifique o status de salvamento do aplicativo antes de fechar.',
+    reload: 'Recarregar notas',
   },
   'zh-CN': {
     all: '概览',

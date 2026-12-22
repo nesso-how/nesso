@@ -24,17 +24,23 @@
     "metadata": {
       "name": {
         "en": "Notes",
+        "es": "Notas",
         "it": "Note",
+        "pt-BR": "Notas",
         "zh-CN": "笔记"
       },
       "description": {
         "en": "Write ideas, questions and project notes for each view.",
+        "es": "Escribe ideas, preguntas y notas de proyecto para cada vista.",
         "it": "Scrivi idee, domande e appunti di progetto per ogni vista.",
+        "pt-BR": "Escreva ideias, perguntas e notas de projeto para cada visualização.",
         "zh-CN": "为每个视图记录想法、问题和项目笔记。"
       },
       "documentation": {
         "en": "Open Notes on a view to write freely with live Markdown preview. Notes save automatically in private plugin storage, separately from concept notes and graph history. Overview uses document-level notes. Deleting a view retains its notes; undoing the deletion reconnects them.",
+        "es": "Abre Notas en una vista para escribir libremente con vista previa de Markdown en vivo. Las notas se guardan automáticamente en el almacenamiento privado del plugin, separadas de las notas de los conceptos y del historial del grafo. La Vista general usa notas a nivel de documento. Al eliminar una vista, sus notas se conservan; si deshaces la eliminación, se vuelven a vincular.",
         "it": "Apri Note su una vista per scrivere liberamente con anteprima Markdown. Le note si salvano automaticamente nello storage privato del plugin, separate dalle note dei concetti e dalla cronologia del grafo. Panoramica usa note a livello di documento. Eliminare una vista conserva le note; annullare l’eliminazione le ricollega.",
+        "pt-BR": "Abra Notas em uma visualização para escrever livremente com pré-visualização de Markdown em tempo real. As notas são salvas automaticamente no armazenamento privado do plugin, separadas das notas dos conceitos e do histórico do grafo. A Visão geral usa notas do documento. Excluir uma visualização mantém as notas dela; desfazer a exclusão as reconecta.",
         "zh-CN": "在视图中打开笔记，自由书写并实时预览 Markdown。笔记自动保存到插件私有存储，与概念笔记和图谱历史记录分开。概览使用文档级笔记。删除视图会保留其笔记；撤销删除会重新关联笔记。"
       }
     }

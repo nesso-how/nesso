@@ -1,0 +1,21 @@
+{
+  "conceptLabels": {
+    "urn:nesso:example:coffee": "Café",
+    "urn:nesso:example:energy": "Energia",
+    "urn:nesso:example:sleep": "Sono",
+    "urn:nesso:example:focus": "Foco"
+  },
+  "conceptNotes": {
+    "urn:nesso:example:coffee": "Uma bebida conhecida, normalmente tomada de manhã.",
+    "urn:nesso:example:energy": "Combustível para pensar com mais clareza e fazer as coisas acontecerem.",
+    "urn:nesso:example:sleep": "O descanso que restaura a energia e favorece o foco.",
+    "urn:nesso:example:focus": "A capacidade de manter a atenção no que importa."
+  },
+  "relationTypeLabels": {
+    "urn:nesso:example:boosts": "aumenta",
+    "urn:nesso:example:helps": "ajuda",
+    "urn:nesso:example:disrupts": "pode atrapalhar",
+    "urn:nesso:example:supports": "favorece"
+  },
+  "viewNames": { "coffee": "Café", "energy": "Energia", "rest": "Descanso" }
+}
