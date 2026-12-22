@@ -3,7 +3,9 @@ import reviewPackage from '../../plugins/review/package.json' with { type: 'json
 import { messages as reviewMessages } from '../../plugins/review/src/i18n.ts'
 import { createSeedDocument } from '../../src/data/seed.ts'
 import en from '../../src/i18n/en.json' with { type: 'json' }
+import es from '../../src/i18n/es.json' with { type: 'json' }
 import it from '../../src/i18n/it.json' with { type: 'json' }
+import ptBR from '../../src/i18n/pt-BR.json' with { type: 'json' }
 import zhCN from '../../src/i18n/zh-CN.json' with { type: 'json' }
 import type { HostOperation, HostState } from '../../src/store/types.ts'
 import type { PersistenceSection } from '../../shared/persistence.ts'
@@ -29,7 +31,7 @@ export type Scene = {
   readonly compact?: false
 }
 
-const translate = createTranslator(en, { it, 'zh-CN': zhCN })
+const translate = createTranslator(en, { es, it, 'pt-BR': ptBR, 'zh-CN': zhCN })
 
 export function labels(lang: Locale) {
   const t = translate(lang)

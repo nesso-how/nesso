@@ -1,0 +1,26 @@
+{
+  "conceptLabels": {
+    "urn:nesso:example:coffee": "Café",
+    "urn:nesso:example:energy": "Energía",
+    "urn:nesso:example:sleep": "Sueño",
+    "urn:nesso:example:focus": "Concentración"
+  },
+  "conceptNotes": {
+    "urn:nesso:example:coffee": "Una bebida conocida, que se suele tomar por la mañana.",
+    "urn:nesso:example:energy": "El impulso para pensar con claridad y sacar las cosas adelante.",
+    "urn:nesso:example:sleep": "El descanso que repone la energía y favorece la concentración.",
+    "urn:nesso:example:focus": "La capacidad de mantener la atención en lo que importa."
+  },
+  "relationTypeLabels": {
+    "urn:nesso:example:boosts": "aumenta",
+    "urn:nesso:example:helps": "favorece",
+    "urn:nesso:example:disrupts": "puede alterar",
+    "urn:nesso:example:supports": "sostiene"
+  },
+  "mapNames": { "coffee": "Café", "energy": "Energía", "rest": "Descanso" },
+  "mapNotes": {
+    "coffee": "Una visión general de cómo un café por la mañana se hace sentir durante todo el día. Aumenta la energía, y la energía favorece la concentración, pero también puede alterar el sueño, del que a su vez depende la concentración. Los otros dos mapas siguen cada camino por separado.",
+    "energy": "El camino corto del café a la concentración. El café aumenta la energía durante unas horas, y esa energía te ayuda a mantenerte en lo que estás haciendo. Es el efecto que notas enseguida.",
+    "rest": "El camino lento del café a la concentración. Un café a última hora del día puede alterar el sueño, y es el sueño lo que sostiene la concentración del día siguiente. Es el efecto que más fácilmente pasa desapercibido."
+  }
+}

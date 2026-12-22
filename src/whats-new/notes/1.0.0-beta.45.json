@@ -2,8 +2,14 @@
   "en": [
     "The graph stays in view as it arranges itself. With an Inspector filter active, **Fit view** frames the matching concepts."
   ],
+  "es": [
+    "El grafo permanece a la vista mientras se organiza. Con un filtro del inspector activo, **Ajustar a la vista** encuadra los conceptos que coinciden."
+  ],
   "it": [
     "Il grafo resta visibile mentre i concetti si dispongono. Quando è attivo un filtro nell’Inspector, **Adatta alla vista** inquadra i concetti che corrispondono al filtro."
+  ],
+  "pt-BR": [
+    "O grafo permanece visível enquanto se organiza. Com um filtro do inspetor ativo, **Ajustar à tela** enquadra os conceitos correspondentes."
   ],
   "zh-CN": [
     "图谱在自动布局时会保持在视野内。启用检查器筛选后，点击**适应视图**即可将符合筛选条件的概念纳入视野。"

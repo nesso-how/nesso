@@ -2,8 +2,14 @@
   "en": [
     "See what the AI changed in your document. Expand the details before approving an edit or from the undo notification after it’s applied."
   ],
+  "es": [
+    "Mira lo que cambió la IA en tu documento. Despliega los detalles antes de aprobar un cambio o, una vez aplicado, desde la notificación de deshacer."
+  ],
   "it": [
     "Ora puoi vedere cosa ha cambiato l’AI nel documento. Espandi i dettagli prima di approvare una modifica o dalla notifica che ti permette di annullarla."
+  ],
+  "pt-BR": [
+    "Veja o que a IA mudou no seu documento. Expanda os detalhes antes de aprovar uma edição ou, depois que ela for aplicada, na notificação de desfazer."
   ],
   "zh-CN": [
     "现在可以查看 AI 对文档做了哪些修改。你可以在批准修改前展开详情，也可以在修改应用后从撤销通知中查看。"

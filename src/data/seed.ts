@@ -3,7 +3,9 @@ import type { WorkspaceState } from '@nesso-how/core'
 import { parseGraph, type Graph } from '@nesso-how/schema'
 import seed from './seed-graph.json' with { type: 'json' }
 import seedMaps from './seed-maps.json' with { type: 'json' }
+import es from './seed-translations/es.json' with { type: 'json' }
 import it from './seed-translations/it.json' with { type: 'json' }
+import ptBR from './seed-translations/pt-BR.json' with { type: 'json' }
 import zhCN from './seed-translations/zh-CN.json' with { type: 'json' }
 
 type SeedTranslation = Readonly<{
@@ -14,7 +16,12 @@ type SeedTranslation = Readonly<{
   mapNotes: Readonly<Record<string, string>>
 }>
 
-const translations: Readonly<Partial<Record<Locale, SeedTranslation>>> = { it, 'zh-CN': zhCN }
+const translations: Readonly<Partial<Record<Locale, SeedTranslation>>> = {
+  es,
+  it,
+  'pt-BR': ptBR,
+  'zh-CN': zhCN,
+}
 
 export function createSeedDocument(locale: Locale): { graph: Graph; workspace: WorkspaceState } {
   const { graph } = parseGraph(seed)

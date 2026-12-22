@@ -98,7 +98,9 @@ test('releases commit incremental prerelease notes and roll them up for stable v
 
   const highlights = {
     en: ['Zoom the canvas'],
+    es: ['Amplía el lienzo'],
     it: ['Ingrandisci la mappa'],
+    'pt-BR': ['Ampliar a tela'],
     'zh-CN': ['缩放画布'],
   }
   writeFileSync(project.highlightsFile, JSON.stringify(highlights))

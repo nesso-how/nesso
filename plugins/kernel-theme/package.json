@@ -19,23 +19,29 @@
     "metadata": {
       "name": {
         "en": "Kernel",
+        "es": "Kernel",
         "it": "Kernel",
+        "pt-BR": "Kernel",
         "zh-CN": "Kernel"
       },
       "description": {
         "en": "Nesso's visual identity, with the Kernel theme.",
+        "es": "La identidad visual de Nesso, con el tema Kernel.",
         "it": "L’identità visiva di Nesso, con il tema Kernel.",
+        "pt-BR": "A identidade visual do Nesso, com o tema Kernel.",
         "zh-CN": "通过 Kernel 主题呈现 Nesso 的视觉风格。"
       },
       "documentation": {
         "en": "Kernel supplies the app's light and dark theme tokens. It does not change your graph or maps.",
+        "es": "Kernel proporciona los tokens de los temas claro y oscuro de la app. No modifica tu grafo ni tus mapas.",
         "it": "Kernel fornisce i token dei temi chiaro e scuro dell’app. Non modifica il grafo o le mappe.",
+        "pt-BR": "Kernel fornece os tokens dos temas claro e escuro do aplicativo. Ele não altera seu grafo nem seus mapas.",
         "zh-CN": "Kernel 提供应用的浅色和深色主题设计变量，不会改变你的图谱或导图。"
       }
     }
   },
   "nesso": {
-    "apiVersion": "10.0",
+    "apiVersion": "10.2",
     "kind": "theme",
     "entry": "dist/definition.json",
     "writes": [],

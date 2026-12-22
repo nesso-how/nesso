@@ -6,7 +6,9 @@ import { parseGraph } from '@nesso-how/schema'
 import { build } from 'vite'
 import config from './vite.config.ts'
 import en from './i18n/en.json' with { type: 'json' }
+import es from './i18n/es.json' with { type: 'json' }
 import it from './i18n/it.json' with { type: 'json' }
+import ptBR from './i18n/pt-BR.json' with { type: 'json' }
 import zhCN from './i18n/zh-CN.json' with { type: 'json' }
 import example from './data-example.json' with { type: 'json' }
 
@@ -47,7 +49,7 @@ function assertFirstPaint(html: string, messages: typeof en) {
 }
 
 test('landing translations cover the same content with concise metadata', () => {
-  for (const messages of [en, it, zhCN]) {
+  for (const messages of [en, es, it, ptBR, zhCN]) {
     assert.deepEqual(Object.keys(messages).sort(), Object.keys(en).sort())
     for (const value of Object.values(messages)) assert.ok(value.trim())
     assert.ok(messages.metaDescription.length <= 155)
@@ -72,7 +74,7 @@ test('the site build emits complete localized pages with matching language links
   })
   assert.ok('output' in result)
   for (const locale of locales) {
-    const messages = { en, it, 'zh-CN': zhCN }[locale]
+    const messages = { en, es, it, 'pt-BR': ptBR, 'zh-CN': zhCN }[locale]
     const path = locale === 'en' ? '/' : `/${locale}/`
     const page = result.output.find((file) => file.fileName === `${path.slice(1)}index.html`)
     assert.ok(page?.type === 'asset' && typeof page.source === 'string')
@@ -92,7 +94,7 @@ test('the site build emits complete localized pages with matching language links
     assert.ok(html.includes('<span class="hljs-attr">'))
     assert.ok(html.includes('<span class="hljs-string">'))
     assert.match(html, /<meta property="og:locale" content="[^"]+"/)
-    assert.equal([...html.matchAll(/property="og:locale:alternate"/g)].length, 2)
+    assert.equal([...html.matchAll(/property="og:locale:alternate"/g)].length, locales.length - 1)
     for (const section of ['why', 'elements', 'plugins', 'data']) {
       assert.ok(html.includes(`id="${section}"`))
       assert.ok(html.includes(`href="#${section}"`))
@@ -168,6 +170,9 @@ test('the sitemap lists all localized pages and the privacy page, and robots ref
   for (const locale of locales) {
     const url = `https://nesso.how${locale === 'en' ? '/' : `/${locale}/`}`
     assert.ok(sitemap.includes(`<loc>${url}</loc>`))
-    assert.equal([...sitemap.matchAll(new RegExp(`hreflang="${locale}"`, 'g'))].length, 3)
+    assert.equal(
+      [...sitemap.matchAll(new RegExp(`hreflang="${locale}"`, 'g'))].length,
+      locales.length,
+    )
   }
 })

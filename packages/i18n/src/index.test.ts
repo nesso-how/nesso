@@ -29,6 +29,11 @@ test('locale detection follows language preference order, matches regional varia
     [['en-GB', 'it-IT'], 'en'],
     [['it-CH', 'en-US'], 'it'],
     [['fr-FR', 'it-IT'], 'it'],
+    [['es-MX'], 'es'],
+    [['es-419', 'it-IT'], 'es'],
+    [['pt-BR'], 'pt-BR'],
+    [['pt-PT'], 'pt-BR'],
+    [['pt'], 'pt-BR'],
   ] as const)
     assert.equal(detectLocale(languages), expected, languages.join(', '))
 })

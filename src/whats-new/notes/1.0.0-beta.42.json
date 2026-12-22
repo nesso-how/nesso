@@ -4,10 +4,20 @@
     "New groups of concepts with no links to the existing graph now start together at the edge and settle into place on their own.",
     "Double-clicking blank space on a map to clear a selection or finish editing a label no longer adds an unintended concept."
   ],
+  "es": [
+    "Conecta Nesso a **LM Studio** desde Configuración → IA y luego confirma en LM Studio. Probado en macOS; en Windows y Linux aún no se ha verificado.",
+    "Los nuevos grupos de conceptos sin vínculos con el grafo existente ahora empiezan juntos en el borde y se colocan solos en su sitio.",
+    "Hacer doble clic en un espacio vacío de un mapa para borrar una selección o terminar de editar una etiqueta ya no añade un concepto por error."
+  ],
   "it": [
     "Collega Nesso a **LM Studio** da Impostazioni → AI, poi conferma in LM Studio. La procedura è stata verificata su macOS ed è ancora da verificare su Windows e Linux.",
     "I nuovi gruppi di concetti senza collegamenti al grafo esistente ora compaiono uniti ai margini e si dispongono da soli.",
     "Un doppio clic su uno spazio vuoto della mappa per deselezionare o finire di modificare un’etichetta non aggiunge più un concetto per errore."
+  ],
+  "pt-BR": [
+    "Conecte o Nesso ao **LM Studio** em Configurações → IA e depois confirme no LM Studio. Testado no macOS; no Windows e no Linux ainda não foi verificado.",
+    "Novos grupos de conceitos sem ligações com o grafo existente agora começam juntos na borda e se acomodam sozinhos.",
+    "Clicar duas vezes em um espaço vazio do mapa para limpar a seleção ou terminar de editar um rótulo não adiciona mais um conceito sem querer."
   ],
   "zh-CN": [
     "在设置 → AI 中将 Nesso 连接到 **LM Studio**，然后在 LM Studio 中确认。已在 macOS 上验证，Windows 和 Linux 尚未验证。",

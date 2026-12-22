@@ -90,7 +90,7 @@ export const themeTokens = [
 ] as const
 
 const id = z.string().min(1).max(2048)
-const locale = z.enum(['en', 'it', 'zh-CN'])
+const locale = z.enum(['en', 'es', 'it', 'pt-BR', 'zh-CN'])
 
 const options = z.strictObject({ historyGroup: id.optional() })
 const metadata = z.strictObject({
@@ -109,7 +109,7 @@ export function parsePluginI18n(value: unknown): PluginI18n {
   return parseOrThrow(pluginI18n, value, 'i18n.')
 }
 
-export const pluginApiVersion = '10.1'
+export const pluginApiVersion = '10.2'
 const apiVersionPattern = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/
 const apiVersionParts = (value: string) => {
   const match = apiVersionPattern.exec(value)

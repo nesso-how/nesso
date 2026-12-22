@@ -19,23 +19,29 @@
     "metadata": {
       "name": {
         "en": "Paper",
+        "es": "Paper",
         "it": "Paper",
+        "pt-BR": "Paper",
         "zh-CN": "Paper"
       },
       "description": {
         "en": "A warm theme with ivory surfaces, ink text, and terracotta accents, in light and dark.",
+        "es": "Un tema cálido con superficies marfil, texto tinta y acentos terracota, en claro y oscuro.",
         "it": "Un tema caldo con superfici avorio, testo inchiostro e accenti terracotta, chiaro e scuro.",
+        "pt-BR": "Um tema quente, com superfícies cor de marfim, texto cor de tinta e detalhes em terracota, nos modos claro e escuro.",
         "zh-CN": "暖色调主题，搭配象牙色界面、墨色文字和陶土色点缀，支持浅色和深色模式。"
       },
       "documentation": {
         "en": "Paper brings an understated editorial palette to Nesso, with Geist and IBM Plex Mono fonts. It does not change your graph or maps.",
+        "es": "Paper aporta a Nesso una paleta editorial sobria, con las fuentes Geist e IBM Plex Mono. No modifica tu grafo ni tus mapas.",
         "it": "Paper porta in Nesso una palette editoriale sobria, con i font Geist e IBM Plex Mono. Non modifica il grafo o le mappe.",
+        "pt-BR": "Paper traz ao Nesso uma paleta editorial discreta, com as fontes Geist e IBM Plex Mono. Ele não altera seu grafo nem seus mapas.",
         "zh-CN": "Paper 为 Nesso 带来简约的编辑风格配色，采用 Geist 和 IBM Plex Mono 字体，不会改变你的图谱或导图。"
       }
     }
   },
   "nesso": {
-    "apiVersion": "10.0",
+    "apiVersion": "10.2",
     "kind": "theme",
     "entry": "dist/definition.json",
     "writes": [],

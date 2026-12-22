@@ -2,8 +2,14 @@
   "en": [
     "You can now change keyboard shortcuts in **Settings → Shortcuts**: click a shortcut and press the new combination. Nesso warns you if it’s already in use, and **Restore all defaults** brings back the originals."
   ],
+  "es": [
+    "Ahora puedes cambiar los atajos de teclado en **Configuración → Atajos**: haz clic en un atajo y presiona la nueva combinación. Nesso te avisa si ya está en uso, y **Restaurar todos los valores predeterminados** recupera los originales."
+  ],
   "it": [
     "Ora puoi cambiare le scorciatoie da tastiera in **Impostazioni → Scorciatoie**: fai clic su una scorciatoia e premi la nuova combinazione. Nesso ti avvisa se è già in uso, e **Ripristina tutte le predefinite** riporta quelle originali."
+  ],
+  "pt-BR": [
+    "Agora você pode alterar os atalhos de teclado em **Configurações → Atalhos**: clique em um atalho e pressione a nova combinação. O Nesso avisa se ela já estiver em uso, e **Restaurar todos os padrões** traz de volta os originais."
   ],
   "zh-CN": [
     "现在可以在**设置 → 快捷键**中修改键盘快捷键：点击某个快捷键，然后按下新的组合键。如果组合键已被占用，Nesso 会提醒你；点击**全部恢复默认**即可还原。"

@@ -4,7 +4,7 @@ A framework-independent i18next wrapper with typed keys, interpolation, plurals,
 
 ## Usage
 
-Create `en.json`, `it.json`, and `zh-CN.json` alongside your host or plugin:
+Create `en.json` plus one catalog per supported locale (`es.json`, `it.json`, `pt-BR.json`, `zh-CN.json`) alongside your host or plugin. Missing locales fall back to English:
 
 `en.json`:
 
@@ -48,7 +48,7 @@ console.log(t('greeting', { name: 'Omar' }))
 console.log(t('conceptCount', { count: 2 }))
 ```
 
-Catalogs use native i18next JSON, with placeholders like `{{name}}` and plural suffixes such as `_one` and `_other`. Italian also needs `_many`, while Simplified Chinese uses only `_other` for every count. Call a plural message by its base key with a finite `count`. Bundled resources initialize synchronously, and i18next handles interpolation and plural selection.
+Catalogs use native i18next JSON, with placeholders like `{{name}}` and plural suffixes such as `_one` and `_other`. Italian, Spanish, and Portuguese also need `_many`, while Simplified Chinese uses only `_other` for every count. Call a plural message by its base key with a finite `count`. Bundled resources initialize synchronously, and i18next handles interpolation and plural selection.
 
 The host uses the saved `preferences.locale` when there is one. Otherwise it detects a supported locale from `navigator.languages`, falls back to English if none matches, and persists the choice. Plugins read the locale and subscribe to it through their injected store.
 
@@ -59,9 +59,9 @@ Translate interface text, but leave document contents and vocabulary IRIs untran
 Use `@nesso-how/i18n/locale` for locale utilities without loading i18next.
 
 - `createTranslator`: infer base keys from the English catalog and return a locale-bound translator with English fallback.
-- `locales`, `defaultLocale`, `localeNames`: the supported locales (English, Italian, and Simplified Chinese as `zh-CN`), the English default, and native display names.
+- `locales`, `defaultLocale`, `localeNames`: the supported locales (English, Spanish as `es`, Italian, Brazilian Portuguese as `pt-BR`, and Simplified Chinese as `zh-CN`), the English default, and native display names.
 - `isLocale`: check whether a value is a supported locale.
-- `detectLocale(languages)`: find the first supported language in an ordered list of BCP 47 tags, or fall back to English. Regional variants and Simplified Chinese scripts match, but Traditional Chinese does not match Simplified Chinese.
+- `detectLocale(languages)`: find the first supported language in an ordered list of BCP 47 tags, or fall back to English. Regional variants and Simplified Chinese scripts match, but Traditional Chinese does not match Simplified Chinese. Every Portuguese variant matches Brazilian Portuguese.
 
 Unknown keys, missing interpolation values, and invalid plural counts throw `I18nError` with structured `issues`. Returned strings are unescaped, so render them as text and never as HTML. See [src/index.ts](src/index.ts) for signatures and types.
 

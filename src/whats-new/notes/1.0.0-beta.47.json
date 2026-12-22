@@ -2,8 +2,14 @@
   "en": [
     "Maps and the Graph keep your view when the window or side panels change size. Opening, closing, or resizing a panel no longer moves the content, and resizing the window or switching monitors keeps the view centered."
   ],
+  "es": [
+    "Los mapas y el Grafo conservan tu vista cuando cambia el tamaño de la ventana o de los paneles laterales. Abrir, cerrar o cambiar el tamaño de un panel ya no mueve el contenido, y la vista sigue centrada al cambiar el tamaño de la ventana o de monitor."
+  ],
   "it": [
     "Mappe e Grafo mantengono la vista quando cambiano le dimensioni della finestra o dei pannelli laterali. Aprire, chiudere o ridimensionare un pannello non sposta più il contenuto e, se ridimensioni la finestra o cambi monitor, la vista resta centrata."
+  ],
+  "pt-BR": [
+    "Os mapas e o Grafo mantêm o enquadramento quando a janela ou os painéis laterais mudam de tamanho. Abrir, fechar ou redimensionar um painel não move mais o conteúdo, e redimensionar a janela ou trocar de monitor mantém o conteúdo centralizado."
   ],
   "zh-CN": [
     "窗口或侧边面板大小变化时，导图和图谱会保持当前视图。打开、关闭或调整面板大小不会再移动内容；调整窗口大小或切换显示器时，视图会保持居中。"

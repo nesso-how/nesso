@@ -95,7 +95,9 @@ test('export uses only the supplied target graph and notifies after accepted sav
   )
   assert.deepEqual(notify.mock.calls[0].arguments[0].title, {
     en: 'Map exported',
+    es: 'Mapa exportado',
     it: 'Mappa esportata',
+    'pt-BR': 'Mapa exportado',
     'zh-CN': '导图已导出',
   })
   save.mock.mockImplementationOnce(async () => ({ saved: false }))

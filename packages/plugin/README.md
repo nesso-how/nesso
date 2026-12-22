@@ -102,7 +102,7 @@ Declare each command and panel under `commands` or `panels`, with the same ID th
 
 `nesso.apiVersion` identifies the plugin API as a `"major.minor"` string. It is separate from the SDK version and from your package's version. Nesso loads a plugin when the major matches its own and the plugin's minor is not newer, so declare the minor that introduced the newest API you use. See the [compatibility guide](../../docs/compatibility.md#plugin-api) for what each kind of change means.
 
-`i18n.metadata.name` is the plugin's name in Settings, while each command and panel declares its own `label` in the manifest, which can differ from the plugin name. Labels and metadata use `{ en: string, it?: string, 'zh-CN'?: string }`, and English is required because it is the fallback.
+`i18n.metadata.name` is the plugin's name in Settings, while each command and panel declares its own `label` in the manifest, which can differ from the plugin name. Labels and metadata use `{ en: string, es?: string, it?: string, 'pt-BR'?: string, 'zh-CN'?: string }`, and English is required because it is the fallback.
 
 ### Build and test
 
@@ -380,7 +380,7 @@ Set `nesso.kind` to `"vocab"`, set `entry` to a JSON file inside the package, su
 
 Use stable absolute IRIs for relation types and pick the default from your own list. [Base Vocab](../../plugins/base-vocab/) is a larger example.
 
-`label` is the canonical label saved in the graph, and the optional `translations` field gives display labels for `en`, `it`, and `zh-CN`, each nonempty and at most 30 characters. Write every label so it reads between the two concepts, as in "Coffee _boosts_ Energy", because the app shows relations as short phrases in that order. The app tries the current locale first, then English, then `label`, and leaves document data unchanged. Translations apply only when the type's IRI and canonical label match an installed vocabulary, so custom labels stay as they are. When the vocabulary is missing or disabled, the app shows the stored label.
+`label` is the canonical label saved in the graph, and the optional `translations` field gives display labels for `en`, `es`, `it`, `pt-BR`, and `zh-CN`, each nonempty and at most 30 characters. Write every label so it reads between the two concepts, as in "Coffee _boosts_ Energy", because the app shows relations as short phrases in that order. The app tries the current locale first, then English, then `label`, and leaves document data unchanged. Translations apply only when the type's IRI and canonical label match an installed vocabulary, so custom labels stay as they are. When the vocabulary is missing or disabled, the app shows the stored label.
 
 ## Themes
 

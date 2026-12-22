@@ -1,4 +1,5 @@
 import { NessoError } from '@nesso-how/errors'
+import { isLocale } from '@nesso-how/i18n'
 import { preparePluginPackage, type PluginPackageInput } from '@nesso-how/plugin/package'
 import { PluginError, resolvePluginText } from '@nesso-how/plugin/runtime'
 import {
@@ -163,7 +164,7 @@ export function createPluginService({
           const record = await storage.check(prepared, replacing)
           if (!current()) return
           attempt.package = record
-          const language = locale === 'it' || locale === 'zh-CN' ? locale : 'en'
+          const language = isLocale(locale) ? locale : 'en'
           const previous = await installed(record.name)
           if (!current()) return
           const approval = createPluginApproval(record, previous, source === 'npm', beta)

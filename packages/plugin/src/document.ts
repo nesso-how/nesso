@@ -3,7 +3,7 @@ import { positionSchema } from '@nesso-how/schema'
 
 export type Position = { readonly x: number; readonly y: number }
 
-export type PluginLocale = 'en' | 'it' | 'zh-CN' | (string & {})
+export type PluginLocale = 'en' | 'es' | 'it' | 'pt-BR' | 'zh-CN' | (string & {})
 
 export type ConceptSnapshot = {
   readonly id: string

@@ -5,6 +5,8 @@ import { siteLocaleRedirect } from './locale.ts'
 test('site language redirects only the root, honoring saved choices before browser preferences', () => {
   assert.equal(siteLocaleRedirect('/', null, ['fr-FR', 'it-IT']), '/it/')
   assert.equal(siteLocaleRedirect('/', null, ['zh-SG']), '/zh-CN/')
+  assert.equal(siteLocaleRedirect('/', null, ['es-AR']), '/es/')
+  assert.equal(siteLocaleRedirect('/', null, ['pt-PT']), '/pt-BR/')
   assert.equal(siteLocaleRedirect('/', null, ['zh-Hant']), null)
   assert.equal(siteLocaleRedirect('/', null, ['fr-FR']), null)
   assert.equal(siteLocaleRedirect('/', 'en', ['it-IT']), null)

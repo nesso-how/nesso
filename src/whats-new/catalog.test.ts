@@ -18,7 +18,13 @@ test('bundled notes have exact version filenames and matching highlights in ever
 })
 
 test('notes include skipped releases in version order, but never future or already launched releases', () => {
-  const messages = { en: ['New'], it: ['Novità'], 'zh-CN': ['更新内容'] }
+  const messages = {
+    en: ['New'],
+    es: ['Novedades'],
+    it: ['Novità'],
+    'pt-BR': ['Novidades'],
+    'zh-CN': ['更新内容'],
+  }
   const files = Object.fromEntries(
     ['0.9.0', '1.0.0-beta.8', '1.0.0-beta.9', '1.0.0-beta.10', '1.0.0', '1.1.0', '1.2.0'].map(
       (version) => [`./notes/${version}.json`, messages],

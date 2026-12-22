@@ -19,23 +19,29 @@
     "metadata": {
       "name": {
         "en": "Mist",
+        "es": "Mist",
         "it": "Mist",
+        "pt-BR": "Mist",
         "zh-CN": "Mist"
       },
       "description": {
         "en": "A cool theme with misty blue surfaces, slate text, and steel blue accents, in light and dark.",
+        "es": "Un tema frío con superficies azul bruma, texto pizarra y acentos azul acero, en claro y oscuro.",
         "it": "Un tema freddo con superfici azzurrate, testo ardesia e accenti blu acciaio, chiaro e scuro.",
+        "pt-BR": "Um tema frio, com superfícies em azul nebuloso, texto cor de ardósia e detalhes em azul-aço, nos modos claro e escuro.",
         "zh-CN": "冷色调主题，搭配雾蓝色界面、石板灰文字和钢蓝色点缀，支持浅色和深色模式。"
       },
       "documentation": {
         "en": "Mist brings a cool, calm palette to Nesso, with Geist and IBM Plex Mono fonts. It does not change your graph or maps.",
+        "es": "Mist aporta a Nesso una paleta fría y serena, con las fuentes Geist e IBM Plex Mono. No modifica tu grafo ni tus mapas.",
         "it": "Mist porta in Nesso una palette fredda e calma, con i font Geist e IBM Plex Mono. Non modifica il grafo o le mappe.",
+        "pt-BR": "Mist traz ao Nesso uma paleta fria e calma, com as fontes Geist e IBM Plex Mono. Ele não altera seu grafo nem seus mapas.",
         "zh-CN": "Mist 为 Nesso 带来冷静的冷色调，采用 Geist 和 IBM Plex Mono 字体，不会改变你的图谱或导图。"
       }
     }
   },
   "nesso": {
-    "apiVersion": "10.0",
+    "apiVersion": "10.2",
     "kind": "theme",
     "entry": "dist/definition.json",
     "writes": [],

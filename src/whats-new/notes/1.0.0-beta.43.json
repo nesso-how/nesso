@@ -4,10 +4,20 @@
     "Search now finds maps by the text in their notes and shows a matching excerpt.",
     "Connect OpenCode V2 in one click from Settings → AI. After updating, reconnect your assistants there. For clients you configured manually over HTTP, use the new command under Other clients."
   ],
+  "es": [
+    "Incluye o excluye mapas desde el inspector del Grafo. Los conceptos fuera del filtro se atenúan, y los colores de los mapas te ayudan a detectar conceptos y conexiones compartidos.",
+    "La búsqueda ahora encuentra mapas por el texto de sus notas y muestra un fragmento coincidente.",
+    "Conecta OpenCode V2 con un clic desde Configuración → IA. Después de actualizar, vuelve a conectar tus asistentes allí. Para los clientes que configuraste manualmente por HTTP, usa el nuevo comando de Otros clientes."
+  ],
   "it": [
     "Includi o escludi mappe dall’Inspector del Grafo. I concetti fuori dal filtro si attenuano e i colori delle mappe aiutano a riconoscere concetti e relazioni in comune.",
     "La ricerca trova le mappe anche dal testo delle note e mostra un estratto corrispondente.",
     "Collega OpenCode V2 con un clic da Impostazioni → AI. Dopo l’aggiornamento, ricollega gli assistenti da lì. Per i client configurati a mano via HTTP, usa il nuovo comando in Altri client."
+  ],
+  "pt-BR": [
+    "Inclua ou exclua mapas pelo inspetor do Grafo. Os conceitos fora do filtro ficam esmaecidos, e as cores dos mapas ajudam você a identificar conceitos e conexões compartilhados.",
+    "A pesquisa agora encontra mapas pelo texto das notas deles e mostra um trecho correspondente.",
+    "Conecte o OpenCode V2 com um clique em Configurações → IA. Depois de atualizar, reconecte seus assistentes lá. Para clientes que você configurou manualmente via HTTP, use o novo comando em Outros clientes."
   ],
   "zh-CN": [
     "在图谱的检查器中纳入或排除导图。不符合筛选条件的概念会变淡，导图颜色有助于辨认共有的概念和连线。",

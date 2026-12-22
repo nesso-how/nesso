@@ -13,7 +13,7 @@ The desktop app and [published npm packages](../scripts/release-packages.json) s
 
 Run `pnpm release <version> --preview` to see the generated changelog entry without changing any files or touching Git.
 
-If some changes are worth highlighting, prepare a JSON file outside the checkout with one to three short highlights in each app language (`en`, `it`, `zh-CN`), in the same order. Each highlight should explain what changes for users instead of copying the changelog, and use `**bold**` or `*italic*` sparingly. See the [example notes](../src/whats-new/notes/1.0.0-beta.25.json).
+If some changes are worth highlighting, prepare a JSON file outside the checkout with one to three short highlights in each app language (`en`, `es`, `it`, `pt-BR`, `zh-CN`), in the same order. Each highlight should explain what changes for users instead of copying the changelog, and use `**bold**` or `*italic*` sparingly. See the [example notes](../src/whats-new/notes/1.0.0-beta.25.json).
 
 Stable highlights summarize changes since the previous stable release. An upgrade from one stable version to another shows only stable highlights, including those from skipped stable releases, while other upgrades can include prerelease highlights. Nesso shows them in a single banner, and only when it has a prior version on record and there are highlights to show. The full history stays available offline under **Help → What’s New** and **Settings → About**.
 

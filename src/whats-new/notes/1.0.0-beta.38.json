@@ -4,10 +4,20 @@
     "Right-click a plugin tab to disable its plugin, enable another one or open its **Details**. Right-click an empty part of the tab bar to bring back a disabled plugin.",
     "The **Rearrange** command has been removed from maps because it didn’t really improve how concepts were laid out."
   ],
+  "es": [
+    "Ahora puedes buscar una nueva versión cuando quieras: elige **Buscar actualizaciones** en el menú de la app o en **Configuración → Acerca de**.",
+    "Haz clic derecho en la pestaña de un plugin para desactivarlo, activar otro o abrir sus **Detalles**. Haz clic derecho en una zona vacía de la barra de pestañas para recuperar un plugin desactivado.",
+    "Se quitó el comando **Reorganizar** de los mapas porque no mejoraba realmente la disposición de los conceptos."
+  ],
   "it": [
     "Ora puoi cercare una nuova versione quando vuoi: scegli **Controlla aggiornamenti** dal menu dell’app o in **Impostazioni → Informazioni**.",
     "Fai clic destro su una scheda di un plugin per disabilitarlo, abilitarne un altro o aprirne i **Dettagli**. Fai clic destro su uno spazio vuoto della barra delle schede per riattivare un plugin disabilitato.",
     "Il comando **Riordina** è stato rimosso dalle mappe perché non migliorava davvero la disposizione dei concetti."
+  ],
+  "pt-BR": [
+    "Agora você pode procurar uma nova versão quando quiser: escolha **Verificar atualizações** no menu do aplicativo ou em **Configurações → Sobre**.",
+    "Clique com o botão direito na aba de um plugin para desativá-lo, ativar outro ou abrir os **Detalhes** dele. Clique com o botão direito em uma área vazia da barra de abas para trazer de volta um plugin desativado.",
+    "O comando **Reorganizar** foi removido dos mapas porque não melhorava de fato a disposição dos conceitos."
   ],
   "zh-CN": [
     "现在可以随时检查新版本：在应用菜单或**设置 → 关于**中选择**检查更新**。",

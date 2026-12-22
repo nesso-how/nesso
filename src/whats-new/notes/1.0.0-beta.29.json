@@ -3,9 +3,17 @@
     "**Drag maps** in the sidebar to reorder them or move them to another group. Pinned maps and groups can be reordered too, or use **Move up** and **Move down** in their menus.",
     "Installed plugins are now grouped by type in Settings."
   ],
+  "es": [
+    "**Arrastra los mapas** en la barra lateral para reordenarlos o moverlos a otro grupo. Los mapas fijados y los grupos también se pueden reordenar, o puedes usar **Subir** y **Bajar** en sus menús.",
+    "Los plugins instalados ahora se agrupan por tipo en Configuración."
+  ],
   "it": [
     "**Trascina le mappe** nella barra laterale per riordinarle o spostarle in un altro gruppo. Puoi riordinare anche le mappe fissate e i gruppi, oppure usare **Sposta su** e **Sposta giù** dai loro menu.",
     "Nelle Impostazioni, i plugin installati sono ora raggruppati per tipo."
+  ],
+  "pt-BR": [
+    "**Arraste os mapas** na barra lateral para reordená-los ou movê-los para outro grupo. Os mapas fixados e os grupos também podem ser reordenados; você também pode usar **Mover para cima** e **Mover para baixo** nos menus deles.",
+    "Os plugins instalados agora aparecem agrupados por tipo nas Configurações."
   ],
   "zh-CN": [
     "在侧边栏中**拖动导图**，即可调整顺序或移到其他分组。置顶导图和分组也能调整顺序，或在菜单中选择**上移**和**下移**。",

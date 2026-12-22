@@ -4,10 +4,20 @@
     "Notifications are now more compact, sit in the bottom-right corner and stay visible above *Settings* and other dialogs.",
     "**Sync** no longer turns your own earlier note drafts into conflict copies when you edit a note again before it syncs."
   ],
+  "es": [
+    "Selecciona varios conceptos y **elimínalos** juntos desde el inspector, en un mapa o en el grafo.",
+    "Las notificaciones ahora son más compactas, aparecen en la esquina inferior derecha y permanecen visibles sobre *Configuración* y otros diálogos.",
+    "La **sincronización** ya no convierte tus propios borradores anteriores de notas en copias en conflicto cuando vuelves a editar una nota antes de que se sincronice."
+  ],
   "it": [
     "Seleziona più concetti ed **eliminali** insieme dal pannello dettagli, in una mappa o nel grafo.",
     "Le notifiche ora sono più compatte, compaiono in basso a destra e restano visibili sopra le *Impostazioni* e le altre finestre.",
     "La **sincronizzazione** non trasforma più le tue bozze precedenti di una nota in copie in conflitto quando la modifichi di nuovo prima che venga sincronizzata."
+  ],
+  "pt-BR": [
+    "Selecione vários conceitos e **exclua-os** juntos pelo inspetor, em um mapa ou no grafo.",
+    "As notificações agora são mais compactas, ficam no canto inferior direito e permanecem visíveis sobre as *Configurações* e outras caixas de diálogo.",
+    "A **sincronização** não transforma mais seus próprios rascunhos anteriores de notas em cópias de conflito quando você edita uma nota de novo antes de ela ser sincronizada."
   ],
   "zh-CN": [
     "选中多个概念后，可以在检查器中一次**删除**它们，导图和图谱中均可。",

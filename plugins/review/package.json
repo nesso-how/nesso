@@ -25,23 +25,29 @@
     "metadata": {
       "name": {
         "en": "Review",
+        "es": "Repaso",
         "it": "Ripasso",
+        "pt-BR": "Revisão",
         "zh-CN": "复习"
       },
       "description": {
         "en": "Practice recalling the concepts in a map with spaced repetition.",
+        "es": "Practica el recuerdo de los conceptos de un mapa con repetición espaciada.",
         "it": "Ripassa i concetti di una mappa con la ripetizione dilazionata.",
+        "pt-BR": "Pratique a lembrança dos conceitos de um mapa com repetição espaçada.",
         "zh-CN": "通过间隔重复练习回忆导图中的概念。"
       },
       "documentation": {
         "en": "Review includes every concept in the invoked map. Explain each concept and recall its in-map connections from their relation types, then reveal notes and connections and rate your recall. FSRS-7 schedules the next review. Private progress follows each concept across maps without changing your graph.",
+        "es": "Repaso incluye todos los conceptos del mapa en el que se invoca. Explica cada concepto y recuerda sus conexiones en el mapa a partir de sus tipos de relación; luego muestra las notas y las conexiones y valora cuánto recordabas. FSRS-7 programa el siguiente repaso. El progreso privado sigue a cada concepto en todos los mapas sin modificar tu grafo.",
         "it": "Ripasso include tutti i concetti della mappa. Spiega ogni concetto e ricorda i suoi collegamenti nella mappa partendo dai tipi di relazione, poi mostra note e connessioni e valuta il ricordo. FSRS-7 programma il prossimo ripasso. I progressi privati seguono ogni concetto nelle diverse mappe senza modificare il grafo.",
+        "pt-BR": "A Revisão inclui todos os conceitos do mapa invocado. Explique cada conceito e lembre as conexões dele no mapa a partir dos tipos de relação; depois, revele as notas e as conexões e avalie o quanto você lembrou. O FSRS-7 agenda a próxima revisão. O progresso privado acompanha cada conceito em todos os mapas, sem alterar seu grafo.",
         "zh-CN": "复习涵盖导图中的所有概念。先用自己的话解释每个概念，并根据关系类型回忆它在导图中的连接，然后查看笔记和连接，为回忆效果评分。FSRS-7 会安排下次复习的时间。个人进度跟随概念在各导图间共享，不会修改图谱。"
       }
     }
   },
   "nesso": {
-    "apiVersion": "10.1",
+    "apiVersion": "10.2",
     "kind": "extension",
     "entry": "dist/index.js",
     "writes": [],
@@ -54,7 +60,9 @@
         "id": "review",
         "label": {
           "en": "Review",
+          "es": "Repaso",
           "it": "Ripasso",
+          "pt-BR": "Revisão",
           "zh-CN": "复习"
         },
         "icon": "repeat"

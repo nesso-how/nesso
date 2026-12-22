@@ -67,7 +67,11 @@ export class PluginError extends NessoError {
     if (displayMessage)
       this.displayMessage = {
         en: boundText(displayMessage.en, 2048),
+        ...(displayMessage.es !== undefined ? { es: boundText(displayMessage.es, 2048) } : {}),
         ...(displayMessage.it !== undefined ? { it: boundText(displayMessage.it, 2048) } : {}),
+        ...(displayMessage['pt-BR'] !== undefined
+          ? { 'pt-BR': boundText(displayMessage['pt-BR'], 2048) }
+          : {}),
         ...(displayMessage['zh-CN'] !== undefined
           ? { 'zh-CN': boundText(displayMessage['zh-CN'], 2048) }
           : {}),
